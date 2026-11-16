@@ -4,6 +4,7 @@ namespace App\Livewire\Sales\Wholesale;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\PaymentTerm;
 use App\Models\SalesInvoice;
 use App\Services\CreditService;
 use App\Services\InvoiceService;
@@ -28,6 +29,7 @@ class CustomerCreditManagement extends Component
     public string $customerName = '';
     public string $customerCode = '';
     public float $creditLimit = 0.0;
+    public ?int $paymentTermId = null;
     public int $paymentTermsDays = 30;
     public string $creditStatus = 'ACTIVE';
 
@@ -92,9 +94,24 @@ class CustomerCreditManagement extends Component
         $this->customerCode = $customer->customer_code;
         $this->creditLimit = (float) $customer->getEffectiveCreditLimit();
         $this->paymentTermsDays = (int) $customer->getEffectivePaymentTermsDays();
+        $this->paymentTermId = $customer->payment_term_id;
+        if (! $this->paymentTermId) {
+            $matchingTerm = PaymentTerm::where('days', $this->paymentTermsDays)->first();
+            $this->paymentTermId = $matchingTerm?->payment_term_id;
+        }
         $this->creditStatus = $customer->credit_status ?? 'ACTIVE';
 
         $this->showModal = true;
+    }
+
+    public function updatedPaymentTermId($value): void
+    {
+        if ($value) {
+            $term = PaymentTerm::find($value);
+            if ($term) {
+                $this->paymentTermsDays = (int) $term->days;
+            }
+        }
     }
 
     public function saveCreditTerms(): void
@@ -115,12 +132,14 @@ class CustomerCreditManagement extends Component
 
         $this->validate([
             'creditLimit' => ['required', 'numeric', 'min:0'],
+            'paymentTermId' => ['nullable', 'exists:payment_terms,payment_term_id'],
             'paymentTermsDays' => ['required', 'integer', 'min:0'],
             'creditStatus' => ['required', 'in:ACTIVE,ON_HOLD'],
         ]);
 
         $customer = Customer::findOrFail($this->selectedCustomerId);
         $customer->credit_limit = $this->creditLimit;
+        $customer->payment_term_id = $this->paymentTermId ?: null;
         $customer->payment_terms_days = $this->paymentTermsDays;
         $customer->credit_status = $this->creditStatus;
         $customer->save();
@@ -322,6 +341,7 @@ class CustomerCreditManagement extends Component
 
         return view('livewire.sales.wholesale.customer-credit-management', [
             'customers' => $customers,
+            'paymentTerms' => PaymentTerm::where('is_active', true)->orderBy('sort_order')->orderBy('days')->get(),
         ])->layout('layouts.app');
     }
 }

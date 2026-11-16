@@ -234,7 +234,7 @@
                                 <div>
                                     <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Bonded Warehouse</label>
                                     <select wire:model.live="bonded_warehouse_id"
-                                            class="w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer @error('bonded_warehouse_id') border-rose-300 @else border-slate-200 @enderror">
+                                            class="min-w-0 w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer @error('bonded_warehouse_id') border-rose-300 @else border-slate-200 @enderror truncate">
                                         <option value="">Select duty-free warehouse...</option>
                                         @foreach ($bondedWarehouses as $wh)
                                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_code }} — {{ $wh->warehouse_name }}</option>
@@ -246,7 +246,7 @@
                                 <div>
                                     <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Bonded Stock Batch</label>
                                     <select wire:model.live="bonded_batch_id" @disabled(! $bonded_warehouse_id)
-                                            class="w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-mono text-slate-800 transition pl-3 pr-8 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed @error('bonded_batch_id') border-rose-300 @else border-slate-200 @enderror">
+                                            class="min-w-0 w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-mono text-slate-800 transition pl-3 pr-9 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed @error('bonded_batch_id') border-rose-300 @else border-slate-200 @enderror truncate">
                                         <option value="">{{ $bonded_warehouse_id ? 'Select bonded batch...' : 'Select a warehouse first' }}</option>
                                         @foreach ($availableBatches as $stock)
                                             <option value="{{ $stock->batch_id }}">
@@ -298,7 +298,7 @@
                                     <div>
                                         <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Main Warehouse</label>
                                         <select wire:model="destination_warehouse_id"
-                                                class="w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer @error('destination_warehouse_id') border-rose-300 @else border-slate-200 @enderror">
+                                                class="min-w-0 w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer @error('destination_warehouse_id') border-rose-300 @else border-slate-200 @enderror truncate">
                                             <option value="">Select main warehouse...</option>
                                             @foreach ($mainWarehouses as $wh)
                                                 <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_code }} — {{ $wh->warehouse_name }}</option>

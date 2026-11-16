@@ -13,6 +13,7 @@ use App\Services\SalesOrderService;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -43,6 +44,18 @@ class SalesOrderManagement extends Component
     // Dynamic line items
     public array $items = [];
 
+    // Packing Charge & VAT
+    public $packing_charge = 0.0;
+    public $packing_vat_rate = 5.0;
+    public float $packing_vat_amount = 0.0;
+    public string $payment_term_name = '';
+
+    // Customer Credit & Standing Panel
+    public float $customer_outstanding = 0.0;
+    public float $customer_credit_limit = 0.0;
+    public float $customer_available_credit = 0.0;
+    public bool $customer_has_overdue = false;
+
     // Totals
     public float $subtotal = 0.0;
     public float $vat_total = 0.0;
@@ -71,8 +84,16 @@ class SalesOrderManagement extends Component
         return [
             'customer_id' => ['required', 'exists:customers,customer_id'],
             'branch_id' => ['required', 'exists:branches,branch_id'],
-            'warehouse_id' => ['required', 'exists:warehouses,warehouse_id'],
+            'warehouse_id' => [
+                'required',
+                Rule::exists('warehouses', 'warehouse_id')->where(function ($query) {
+                    $query->where('is_active', true)
+                          ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED');
+                }),
+            ],
             'payment_terms_days' => ['nullable', 'integer', 'min:0'],
+            'packing_charge' => ['nullable', 'numeric', 'min:0'],
+            'packing_vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,product_id'],
@@ -129,9 +150,10 @@ class SalesOrderManagement extends Component
 
             $user = auth()->user();
             $this->resetValidation();
-            $this->reset(['order_id', 'so_no', 'customer_id', 'notes']);
+            $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'packing_charge', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
             $this->isEdit = false;
             $this->payment_terms_days = 30;
+            $this->packing_vat_rate = 5.0;
 
             if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin')) {
                 $this->branch_id = session('active_branch_id') ?: Branch::where('is_active', true)->value('branch_id');
@@ -139,7 +161,7 @@ class SalesOrderManagement extends Component
                 $this->branch_id = $user->default_branch_id;
             }
 
-            // Set default non-bonded warehouse for selected branch
+            // Set default non-bonded wholesale warehouse for selected branch
             $this->updateWarehousesForBranch();
 
             $this->items = [];
@@ -165,8 +187,16 @@ class SalesOrderManagement extends Component
         if ($this->branch_id) {
             $firstWh = Warehouse::where('branch_id', $this->branch_id)
                 ->where('is_active', true)
+                ->where('sales_channel', 'WHOLESALE')
                 ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
                 ->first();
+
+            if (! $firstWh) {
+                $firstWh = Warehouse::where('branch_id', $this->branch_id)
+                    ->where('is_active', true)
+                    ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+                    ->first();
+            }
 
             $this->warehouse_id = $firstWh?->warehouse_id;
         }
@@ -175,11 +205,43 @@ class SalesOrderManagement extends Component
     public function updatedCustomerId($val): void
     {
         if ($val) {
-            $cust = Customer::find($val);
-            if ($cust && $cust->payment_terms_days !== null) {
-                $this->payment_terms_days = (int) $cust->payment_terms_days;
+            $cust = Customer::with('paymentTerm')->find($val);
+            if ($cust) {
+                if ($cust->payment_terms_days !== null) {
+                    $this->payment_terms_days = (int) $cust->payment_terms_days;
+                }
+                $this->payment_term_name = $cust->paymentTerm?->term_name ?? ($cust->paymentTerm?->term_code ?? ($cust->payment_terms_days !== null ? "{$cust->payment_terms_days} Days" : ''));
+
+                $creditService = app(CreditService::class);
+                $this->customer_outstanding = $creditService->getOutstandingBalance($cust);
+                $this->customer_credit_limit = (float) $cust->getEffectiveCreditLimit();
+                $this->customer_available_credit = max(0.0, round($this->customer_credit_limit - $this->customer_outstanding, 3));
+                $this->customer_has_overdue = $creditService->hasOverdueInvoices($cust);
+            }
+        } else {
+            $this->payment_term_name = '';
+            $this->customer_outstanding = 0.0;
+            $this->customer_credit_limit = 0.0;
+            $this->customer_available_credit = 0.0;
+            $this->customer_has_overdue = false;
+        }
+
+        foreach ($this->items as $idx => $item) {
+            if (! empty($item['product_id']) && ($item['price_source'] ?? '') !== 'MANUAL') {
+                $this->resolveLinePrice($idx, (int) $item['product_id'], (float) ($item['quantity'] ?? 1));
+                $this->calculateLine($idx);
             }
         }
+    }
+
+    public function updatedPackingCharge(): void
+    {
+        $this->recalculateTotals();
+    }
+
+    public function updatedPackingVatRate(): void
+    {
+        $this->recalculateTotals();
     }
 
     public function addItem(): void
@@ -190,6 +252,7 @@ class SalesOrderManagement extends Component
             'sku_code' => '',
             'quantity' => 1,
             'unit_price' => 0.0,
+            'price_source' => 'TIER',
             'vat_rate' => 5.0,
             'uom_id' => null,
             'uom_code' => '',
@@ -209,6 +272,50 @@ class SalesOrderManagement extends Component
         }
     }
 
+    protected function resolveLinePrice(int $index, ?int $productId = null, ?float $qty = null, bool $force = false): void
+    {
+        if (! isset($this->items[$index])) return;
+
+        $prodId = (int) ($productId ?? $this->items[$index]['product_id']);
+        if (! $prodId) return;
+
+        $quantity = (float) ($qty ?? $this->items[$index]['quantity'] ?? 1.0);
+        $currentSource = $this->items[$index]['price_source'] ?? 'TIER';
+
+        if ($currentSource === 'MANUAL' && ! $force) {
+            return;
+        }
+
+        $customerId = $this->customer_id ? (int) $this->customer_id : null;
+        $date = now()->toDateString();
+        $priceService = app(\App\Services\PriceMasterService::class);
+
+        $customerPrice = $customerId ? $priceService->customerPrice($customerId, $prodId, $quantity, $date) : null;
+
+        if ($customerPrice !== null) {
+            $this->items[$index]['unit_price'] = (float) $customerPrice;
+            $this->items[$index]['price_source'] = 'CUSTOMER';
+        } else {
+            $product = Product::with('pricingTiers')->find($prodId);
+            $wholesaleTier = $product?->pricingTiers
+                ->where('price_tier', 'WHOLESALE')
+                ->where('min_quantity', '<=', $quantity)
+                ->sortByDesc('min_quantity')
+                ->first()
+                ?? $product?->pricingTiers->firstWhere('price_tier', 'WHOLESALE')
+                ?? $product?->pricingTiers->firstWhere('tier_name', 'WHOLESALE');
+
+            if ($wholesaleTier) {
+                $this->items[$index]['unit_price'] = (float) $wholesaleTier->unit_price;
+            } else {
+                $retailTier = $product?->pricingTiers->firstWhere('price_tier', 'RETAIL')
+                    ?? $product?->pricingTiers->firstWhere('tier_name', 'RETAIL');
+                $this->items[$index]['unit_price'] = (float) ($retailTier?->unit_price ?? 0.0);
+            }
+            $this->items[$index]['price_source'] = 'TIER';
+        }
+    }
+
     public function updatedItemProduct(int $index, $productId): void
     {
         if (! isset($this->items[$index])) return;
@@ -223,13 +330,8 @@ class SalesOrderManagement extends Component
 
             $this->items[$index]['vat_rate'] = (float) ($product->taxRate?->rate_percent ?? $product->taxRate?->rate_percentage ?? 5.0);
 
-            $wholesaleTier = $product->pricingTiers->firstWhere('price_tier', 'WHOLESALE') ?? $product->pricingTiers->firstWhere('tier_name', 'WHOLESALE');
-            if ($wholesaleTier) {
-                $this->items[$index]['unit_price'] = (float) $wholesaleTier->unit_price;
-            } else {
-                $retailTier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL') ?? $product->pricingTiers->firstWhere('tier_name', 'RETAIL');
-                $this->items[$index]['unit_price'] = (float) ($retailTier?->unit_price ?? 0.0);
-            }
+            // Unit price from PriceMasterService or wholesale tier
+            $this->resolveLinePrice($index, (int) $productId, (float) ($this->items[$index]['quantity'] ?? 1), force: true);
 
             $this->calculateLine($index);
         }
@@ -244,7 +346,15 @@ class SalesOrderManagement extends Component
 
             if ($field === 'product_id') {
                 $this->updatedItemProduct($index, $value);
-            } elseif (in_array($field, ['quantity', 'unit_price', 'vat_rate'])) {
+            } elseif ($field === 'unit_price') {
+                $this->items[$index]['price_source'] = 'MANUAL';
+                $this->calculateLine($index);
+            } elseif ($field === 'quantity') {
+                if (($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
+                    $this->resolveLinePrice($index, null, (float) $value);
+                }
+                $this->calculateLine($index);
+            } elseif ($field === 'vat_rate') {
                 $this->calculateLine($index);
             }
         }
@@ -273,22 +383,34 @@ class SalesOrderManagement extends Component
     {
         $sub = 0.0;
         $vat = 0.0;
-        $grand = 0.0;
 
         foreach ($this->items as $item) {
             $sub += (float) ($item['line_subtotal'] ?? 0);
             $vat += (float) ($item['line_vat'] ?? 0);
-            $grand += (float) ($item['line_total'] ?? 0);
         }
 
         $this->subtotal = round($sub, 3);
-        $this->vat_total = round($vat, 3);
-        $this->grand_total = round($grand, 3);
+        $packing = (float) ($this->packing_charge ?? 0);
+        $pVatRate = (float) ($this->packing_vat_rate ?? 0);
+        $this->packing_vat_amount = round($packing * ($pVatRate / 100), 3);
+        $this->vat_total = round($vat + $this->packing_vat_amount, 3);
+        $this->grand_total = round($this->subtotal + $packing + $this->vat_total, 3);
     }
 
     public function saveSalesOrder(SalesOrderService $salesOrderService): void
     {
         $this->validate();
+
+        $targetWh = Warehouse::find($this->warehouse_id);
+        if ($targetWh && $targetWh->sales_channel === 'RETAIL') {
+            $hasWholesale = Warehouse::where('branch_id', $targetWh->branch_id)
+                ->where('sales_channel', 'WHOLESALE')
+                ->exists();
+            if ($hasWholesale || $targetWh->sales_channel === 'RETAIL') {
+                $this->addError('warehouse_id', 'Selected warehouse is not a WHOLESALE facility.');
+                return;
+            }
+        }
 
         try {
             $user = auth()->user();
@@ -299,6 +421,8 @@ class SalesOrderManagement extends Component
                 'branch_id' => $this->branch_id,
                 'warehouse_id' => $this->warehouse_id,
                 'payment_terms_days' => $this->payment_terms_days,
+                'packing_charge' => $this->packing_charge,
+                'packing_vat_rate' => $this->packing_vat_rate,
                 'notes' => $this->notes,
             ], $this->items, $user);
 
@@ -320,7 +444,8 @@ class SalesOrderManagement extends Component
     {
         $this->showModal = false;
         $this->resetValidation();
-        $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total']);
+        $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
+        $this->packing_vat_rate = 5.0;
         $this->isEdit = false;
     }
 
@@ -552,8 +677,16 @@ class SalesOrderManagement extends Component
         $targetBranchId = $this->branch_id ?: ($branches->first()?->branch_id);
         $warehouses = Warehouse::where('is_active', true)
             ->where('branch_id', $targetBranchId)
+            ->where('sales_channel', 'WHOLESALE')
             ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
             ->get();
+
+        if ($warehouses->isEmpty()) {
+            $warehouses = Warehouse::where('is_active', true)
+                ->where('branch_id', $targetBranchId)
+                ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+                ->get();
+        }
 
         $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers'])->orderBy('product_name')->get();
 

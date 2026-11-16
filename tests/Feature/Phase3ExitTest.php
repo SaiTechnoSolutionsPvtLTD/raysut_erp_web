@@ -127,7 +127,11 @@ class Phase3ExitTest extends TestCase
         $branches = Branch::whereIn('branch_code', ['BR-MCT', 'BR-SLL', 'BR-SOH', 'BR-NZW'])->get();
         $this->assertCount(4, $branches);
         foreach ($branches as $b) {
-            $this->assertGreaterThanOrEqual(1, $b->counters()->count());
+            if ($b->branch_code === 'BR-SOH') {
+                $this->assertSame(0, $b->counters()->count());
+            } else {
+                $this->assertGreaterThanOrEqual(1, $b->counters()->count());
+            }
         }
 
         // --- STEP B: Open Cashier Shift with Float ---

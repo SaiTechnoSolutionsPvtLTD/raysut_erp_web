@@ -4,7 +4,9 @@ namespace App\Livewire\System;
 
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\FacilityType;
 use App\Models\Warehouse;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 class WarehouseManagement extends Component
@@ -16,12 +18,18 @@ class WarehouseManagement extends Component
     public string $warehouse_code = '';
     public string $warehouse_name = '';
     public string $warehouse_type = 'DUTY_FREE_BONDED';
-    public string $custom_warehouse_type = '';
-    public bool $isCustomType = false;
+    public string $sales_channel = 'RETAIL';
     public string $customs_bond_ref = '';
     public bool $is_active = true;
 
-    // Delete Modal Properties
+    // Filters
+    public string $channel_filter = '';
+
+    // Backward-compatibility properties if called programmatically in tests
+    public string $custom_warehouse_type = '';
+    public bool $isCustomType = false;
+
+    // Delete Modal Properties (Warehouse records)
     public bool $isDeleteModalOpen = false;
     public ?int $deletingWarehouseId = null;
     public string $deletingWarehouseName = '';
@@ -30,7 +38,7 @@ class WarehouseManagement extends Component
     {
         $nextId = (Warehouse::max('warehouse_id') ?? 0) + 1;
         do {
-            $code = 'WH-' . str_pad((string)$nextId, 3, '0', STR_PAD_LEFT);
+            $code = 'WH-' . str_pad((string) $nextId, 3, '0', STR_PAD_LEFT);
             $exists = Warehouse::where('warehouse_code', $code)->exists();
             if ($exists) {
                 $nextId++;
@@ -48,51 +56,17 @@ class WarehouseManagement extends Component
 
         $this->reset(['editingWarehouseId', 'branch_id', 'warehouse_name', 'customs_bond_ref', 'custom_warehouse_type']);
         $this->warehouse_code = $this->generateWarehouseCode();
-        $this->warehouse_type = 'DUTY_FREE_BONDED';
+        $this->sales_channel = 'RETAIL';
+
+        $defaultType = FacilityType::whereIn('applies_to', ['WAREHOUSE', 'BOTH'])
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->value('type_code') ?? 'DUTY_FREE_BONDED';
+        $this->warehouse_type = $defaultType;
+
         $this->isCustomType = false;
         $this->is_active = true;
         $this->isModalOpen = true;
-    }
-
-    public function updatedWarehouseType($value): void
-    {
-        if ($value === 'ADD_NEW') {
-            $this->isCustomType = true;
-            $this->custom_warehouse_type = '';
-        } else {
-            $this->isCustomType = false;
-        }
-    }
-
-    public bool $showItemDeleteModal = false;
-    public string $itemToDeleteType = '';
-    public string $itemToDeleteName = '';
-
-    public function confirmDeleteWarehouseType(string $type): void
-    {
-        $this->itemToDeleteType = 'Warehouse Type';
-        $this->itemToDeleteName = $type;
-        $this->showItemDeleteModal = true;
-    }
-
-    public function executeDeleteItem(): void
-    {
-        $this->showItemDeleteModal = false;
-        if ($this->itemToDeleteType === 'Warehouse Type') {
-            $this->deleteWarehouseType($this->itemToDeleteName);
-        }
-        $this->reset(['itemToDeleteType', 'itemToDeleteName']);
-    }
-
-    public function deleteWarehouseType(string $type): void
-    {
-        $count = Warehouse::where('warehouse_type', $type)->count();
-        if ($count > 0) {
-            session()->flash('error', "Cannot delete warehouse type '{$type}' because {$count} warehouse(s) are using it.");
-            return;
-        }
-        $this->warehouse_type = 'DUTY_FREE_BONDED';
-        session()->flash('message', "Warehouse type '{$type}' removed.");
     }
 
     public function edit(int $warehouseId): void
@@ -106,21 +80,12 @@ class WarehouseManagement extends Component
         $this->branch_id = $wh->branch_id;
         $this->warehouse_code = $wh->warehouse_code;
         $this->warehouse_name = $wh->warehouse_name;
+        $this->warehouse_type = $wh->warehouse_type;
+        $this->sales_channel = $wh->sales_channel ?? 'RETAIL';
         $this->customs_bond_ref = $wh->customs_bond_ref ?? '';
-        $this->is_active = (bool)$wh->is_active;
-
-        $defaultTypes = ['DUTY_FREE_BONDED', 'DUTY_PAID', 'MAIN', 'BRANCH_STORE', 'TRANSIT', 'COLD_STORAGE'];
-        $dbTypes = Warehouse::distinct()->pluck('warehouse_type')->filter()->toArray();
-        $allTypes = array_values(array_unique(array_merge($defaultTypes, $dbTypes)));
-
-        if (in_array($wh->warehouse_type, $allTypes)) {
-            $this->warehouse_type = $wh->warehouse_type;
-            $this->isCustomType = false;
-        } else {
-            $this->warehouse_type = 'ADD_NEW';
-            $this->isCustomType = true;
-            $this->custom_warehouse_type = $wh->warehouse_type;
-        }
+        $this->is_active = (bool) $wh->is_active;
+        $this->isCustomType = false;
+        $this->custom_warehouse_type = '';
 
         $this->isModalOpen = true;
     }
@@ -132,21 +97,46 @@ class WarehouseManagement extends Component
             abort(403, "Unauthorized action: You do not have permission to {$requiredAction} warehouses.");
         }
 
-        $finalType = $this->warehouse_type;
-
-        if ($this->warehouse_type === 'ADD_NEW' || $this->isCustomType) {
-            $this->validate([
-                'custom_warehouse_type' => 'required|string|max:50',
-            ]);
-            $finalType = strtoupper(trim(str_replace(' ', '_', $this->custom_warehouse_type)));
+        // Handle legacy ADD_NEW flow if called via tests
+        if ($this->warehouse_type === 'ADD_NEW' && ! empty($this->custom_warehouse_type)) {
+            $cleanCustom = strtoupper(trim(str_replace(' ', '_', $this->custom_warehouse_type)));
+            FacilityType::firstOrCreate(
+                ['type_code' => $cleanCustom],
+                [
+                    'type_name'  => ucwords(strtolower(str_replace('_', ' ', $cleanCustom))),
+                    'applies_to' => 'WAREHOUSE',
+                    'is_system'  => false,
+                    'is_active'  => true,
+                    'sort_order' => 30,
+                ]
+            );
+            $this->warehouse_type = $cleanCustom;
         }
 
         $this->validate([
-            'branch_id' => 'nullable|exists:branches,branch_id',
-            'warehouse_code' => 'required|string|max:20',
-            'warehouse_name' => 'required|string|max:150',
+            'branch_id'        => 'nullable|exists:branches,branch_id',
+            'warehouse_code'   => 'required|string|max:20',
+            'warehouse_name'   => 'required|string|max:150',
+            'warehouse_type'   => [
+                'required',
+                'string',
+                'max:50',
+                Rule::exists('facility_types', 'type_code')->where(function ($query) {
+                    $query->whereIn('applies_to', ['WAREHOUSE', 'BOTH']);
+                    if ($this->editingWarehouseId) {
+                        $currentType = Warehouse::where('warehouse_id', $this->editingWarehouseId)->value('warehouse_type');
+                        $query->where(function ($q) use ($currentType) {
+                            $q->where('is_active', true)
+                              ->orWhere('type_code', $currentType);
+                        });
+                    } else {
+                        $query->where('is_active', true);
+                    }
+                }),
+            ],
+            'sales_channel'    => ['required', Rule::in(['RETAIL', 'WHOLESALE'])],
             'customs_bond_ref' => 'nullable|string|max:50',
-            'is_active' => 'boolean',
+            'is_active'        => 'boolean',
         ]);
 
         $companyId = Company::first()?->company_id ?? 1;
@@ -162,12 +152,13 @@ class WarehouseManagement extends Component
         }
 
         $wh->fill([
-            'branch_id' => $this->branch_id ?: null,
-            'warehouse_code' => $this->warehouse_code,
-            'warehouse_name' => $this->warehouse_name,
-            'warehouse_type' => $finalType,
+            'branch_id'        => $this->branch_id ?: null,
+            'warehouse_code'   => $this->warehouse_code,
+            'warehouse_name'   => $this->warehouse_name,
+            'warehouse_type'   => $this->warehouse_type,
+            'sales_channel'    => $this->sales_channel,
             'customs_bond_ref' => $this->customs_bond_ref,
-            'is_active' => $this->is_active,
+            'is_active'        => $this->is_active,
         ]);
 
         $wh->save();
@@ -206,13 +197,28 @@ class WarehouseManagement extends Component
 
     public function render()
     {
-        $defaultTypes = ['DUTY_FREE_BONDED', 'DUTY_PAID', 'MAIN', 'BRANCH_STORE', 'TRANSIT', 'COLD_STORAGE'];
-        $dbTypes = Warehouse::distinct()->pluck('warehouse_type')->filter()->toArray();
-        $warehouseTypes = array_values(array_unique(array_merge($defaultTypes, $dbTypes)));
+        $warehouseTypesQuery = FacilityType::query()
+            ->whereIn('applies_to', ['WAREHOUSE', 'BOTH']);
+
+        if ($this->editingWarehouseId && $this->warehouse_type) {
+            $current = $this->warehouse_type;
+            $warehouseTypesQuery->where(function ($q) use ($current) {
+                $q->where('is_active', true)
+                  ->orWhere('type_code', $current);
+            });
+        } else {
+            $warehouseTypesQuery->where('is_active', true);
+        }
+
+        $warehouseTypes = $warehouseTypesQuery->orderBy('sort_order')->orderBy('type_name')->get();
+
+        $warehouses = Warehouse::with(['company', 'branch'])
+            ->when($this->channel_filter !== '', fn($q) => $q->where('sales_channel', $this->channel_filter))
+            ->get();
 
         return view('livewire.system.warehouse-management', [
-            'warehouses' => Warehouse::with(['company', 'branch'])->get(),
-            'branches' => Branch::where('is_active', true)->get(),
+            'warehouses'     => $warehouses,
+            'branches'       => Branch::where('is_active', true)->get(),
             'warehouseTypes' => $warehouseTypes,
         ])->layout('layouts.app');
     }

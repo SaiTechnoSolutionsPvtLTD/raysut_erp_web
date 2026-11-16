@@ -4,6 +4,7 @@ namespace App\Livewire\MasterData;
 
 use App\Models\Customer;
 use App\Models\CustomerCreditTerm;
+use App\Models\PaymentTerm;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -29,6 +30,7 @@ class CustomerManagement extends Component
     public $email;
     public $oman_card_no;
     public $credit_limit = 5000.00;
+    public ?int $payment_term_id = null;
     public $payment_terms_days = 30;
     public $outstanding_balance = 0.00;
     public $is_active = true;
@@ -38,6 +40,16 @@ class CustomerManagement extends Component
     public string $itemToDeleteType = '';
     public int $itemToDeleteId = 0;
     public string $itemToDeleteName = '';
+
+    public function updatedPaymentTermId($value): void
+    {
+        if ($value) {
+            $term = PaymentTerm::find($value);
+            if ($term) {
+                $this->payment_terms_days = (int) $term->days;
+            }
+        }
+    }
 
     public function updatedCustomerSegment($value): void
     {
@@ -74,7 +86,10 @@ class CustomerManagement extends Component
         $this->customer_code = $this->generateCustomerCode();
         $this->customer_segment = 'HORECA';
         $this->credit_limit = 5000.00;
-        $this->payment_terms_days = 30;
+        $defaultTerm = PaymentTerm::where('is_active', true)->where('days', 30)->first()
+            ?? PaymentTerm::where('is_active', true)->orderBy('sort_order')->first();
+        $this->payment_term_id = $defaultTerm?->payment_term_id;
+        $this->payment_terms_days = $defaultTerm ? (int) $defaultTerm->days : 30;
         $this->outstanding_balance = 0.00;
         $this->is_active = true;
         $this->isEdit = false;
@@ -100,8 +115,13 @@ class CustomerManagement extends Component
         $this->is_active = (bool)$customer->is_active;
 
         $credit = $customer->creditTerms;
-        $this->credit_limit = $credit?->credit_limit ?? 0.00;
-        $this->payment_terms_days = $credit?->payment_terms_days ?? 30;
+        $this->credit_limit = $credit?->credit_limit ?? $customer->credit_limit ?? 0.00;
+        $this->payment_terms_days = $customer->payment_terms_days ?? $credit?->payment_terms_days ?? 30;
+        $this->payment_term_id = $customer->payment_term_id;
+        if (! $this->payment_term_id) {
+            $matchingTerm = PaymentTerm::where('days', $this->payment_terms_days)->first();
+            $this->payment_term_id = $matchingTerm?->payment_term_id;
+        }
         $this->outstanding_balance = $credit?->outstanding_balance ?? 0.00;
 
         $this->isEdit = true;
@@ -134,6 +154,7 @@ class CustomerManagement extends Component
             'email' => 'nullable|email|max:100',
             'oman_card_no' => 'nullable|string|max:50',
             'credit_limit' => 'required|numeric|min:0',
+            'payment_term_id' => 'nullable|exists:payment_terms,payment_term_id',
             'payment_terms_days' => 'required|integer|min:0|max:365',
             'outstanding_balance' => 'required|numeric|min:0',
             'is_active' => 'boolean',
@@ -149,6 +170,9 @@ class CustomerManagement extends Component
                     'phone' => $this->phone ? trim($this->phone) : null,
                     'email' => $this->email ? strtolower(trim($this->email)) : null,
                     'oman_card_no' => $this->oman_card_no ? trim($this->oman_card_no) : null,
+                    'payment_term_id' => $this->payment_term_id ?: null,
+                    'payment_terms_days' => (int) $this->payment_terms_days,
+                    'credit_limit' => (float) $this->credit_limit,
                     'is_active' => $this->is_active,
                 ]
             );
@@ -213,7 +237,7 @@ class CustomerManagement extends Component
 
     public function render()
     {
-        $query = Customer::with('creditTerms');
+        $query = Customer::with(['creditTerms', 'paymentTerm']);
 
         if ($this->search) {
             $query->where(function ($q) {
@@ -241,6 +265,7 @@ class CustomerManagement extends Component
         return view('livewire.master-data.customer-management', [
             'customers' => $query->orderBy('customer_id', 'desc')->paginate(10),
             'allSegments' => array_values($allSegments),
+            'paymentTerms' => PaymentTerm::where('is_active', true)->orderBy('sort_order')->orderBy('days')->get(),
         ])->layout('layouts.app');
     }
 }

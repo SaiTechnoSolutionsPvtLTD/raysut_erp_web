@@ -24,6 +24,9 @@ class SalesOrder extends Model
         'warehouse_id',
         'status',
         'subtotal',
+        'packing_charge',
+        'packing_vat_rate',
+        'packing_vat_amount',
         'vat_total',
         'grand_total',
         'payment_terms_days',
@@ -37,6 +40,9 @@ class SalesOrder extends Model
 
     protected $casts = [
         'subtotal' => 'decimal:3',
+        'packing_charge' => 'decimal:3',
+        'packing_vat_rate' => 'decimal:2',
+        'packing_vat_amount' => 'decimal:3',
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'payment_terms_days' => 'integer',

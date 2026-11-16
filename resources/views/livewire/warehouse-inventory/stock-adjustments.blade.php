@@ -121,7 +121,7 @@
                     </div>
 
                     <!-- Warehouse Select Filter -->
-                    <select wire:model.live="warehouse_id_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
+                    <select wire:model.live="warehouse_id_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[200px] truncate">
                         <option value="">All Warehouses</option>
                         @foreach($warehouses as $wh)
                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }}</option>
@@ -129,7 +129,7 @@
                     </select>
 
                     <!-- Reason Code Select Filter -->
-                    <select wire:model.live="reason_code_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="reason_code_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Reason Codes</option>
                         <option value="RECOUNT">Routine Physical Count / Recount</option>
                         <option value="BREAKAGE">Damage / Breakage Loss</option>
@@ -139,7 +139,7 @@
                     </select>
 
                     <!-- Variance Type Filter -->
-                    <select wire:model.live="variance_type_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="variance_type_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Variances</option>
                         <option value="surplus">Surplus (+)</option>
                         <option value="deficit">Deficit (-)</option>
@@ -317,7 +317,7 @@
                         <!-- Target Warehouse -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Target Warehouse Depot *</label>
-                            <select wire:model.live="warehouse_id" class="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                            <select wire:model.live="warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                 <option value="">Select Warehouse...</option>
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
@@ -329,7 +329,7 @@
                         <!-- Reason Code -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Audit Reason Code *</label>
-                            <select wire:model="reason_code" class="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                            <select wire:model="reason_code" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                 <option value="RECOUNT">Routine Physical Count / Recount</option>
                                 <option value="BREAKAGE">Damage / Breakage Loss</option>
                                 <option value="THEFT">Theft / Unexplained Loss</option>
@@ -363,7 +363,7 @@
                                         <!-- Batch Selection -->
                                         <div>
                                             <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stock Batch *</label>
-                                            <select wire:model.live="items.{{ $index }}.batch_id" class="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                                            <select wire:model.live="items.{{ $index }}.batch_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                                 <option value="">-- Select Batch to Count --</option>
                                                 @foreach($availableBatches as $batch)
                                                     <option value="{{ $batch->batch_id }}">

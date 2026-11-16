@@ -114,7 +114,7 @@
                     </div>
 
                     <!-- Warehouse Select -->
-                    <select wire:model.live="warehouse_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
+                    <select wire:model.live="warehouse_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[200px] truncate">
                         <option value="">All Warehouses</option>
                         @foreach($warehouses as $wh)
                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
@@ -122,14 +122,14 @@
                     </select>
 
                     <!-- Duty Status Select -->
-                    <select wire:model.live="duty_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="duty_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Duty Statuses</option>
                         <option value="DUTY_FREE_BONDED">Duty Free Bonded</option>
                         <option value="DUTY_PAID">Duty Paid</option>
                     </select>
 
                     <!-- Stock Filter Select -->
-                    <select wire:model.live="stock_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="stock_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Stock Levels</option>
                         <option value="available">In Stock (Available &gt; 0)</option>
                         <option value="reserved">Has Reserved Holds</option>
@@ -151,60 +151,74 @@
                         <table class="w-full text-left border-collapse text-xs">
                             <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
                                 <tr>
-                                    <th class="py-2.5 px-4">Warehouse</th>
-                                    <th class="py-2.5 px-4">Product / SKU</th>
-                                    <th class="py-2.5 px-4">Batch Number</th>
-                                    <th class="py-2.5 px-4">Duty Status</th>
-                                    <th class="py-2.5 px-4 text-right">On-Hand Qty</th>
-                                    <th class="py-2.5 px-4 text-right">Reserved Qty</th>
-                                    <th class="py-2.5 px-4 text-right">Available Qty</th>
-                                    <th class="py-2.5 px-4 text-right">Valuation (OMR)</th>
-                                    <th class="py-2.5 px-4 text-center">Actions</th>
+                                    <th class="py-2.5 px-3">Warehouse</th>
+                                    <th class="py-2.5 px-3">Product / SKU</th>
+                                    <th class="py-2.5 px-3">Batch Number</th>
+                                    <th class="py-2.5 px-3 hidden sm:table-cell">Duty Status</th>
+                                    <th class="py-2.5 px-3 text-right">On-Hand Qty</th>
+                                    <th class="py-2.5 px-3 text-right hidden lg:table-cell">Reserved Qty</th>
+                                    <th class="py-2.5 px-3 text-right">Available Qty</th>
+                                    <th class="py-2.5 px-3 text-right hidden xl:table-cell">Valuation</th>
+                                    <th class="py-2.5 px-3 text-center">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
                                 @forelse($stocks as $stock)
                                     <tr class="hover:bg-slate-50/80 transition">
                                         <!-- Warehouse -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <div class="font-semibold text-slate-900">{{ $stock->warehouse?->warehouse_name ?? 'N/A' }}</div>
-                                            <span class="font-mono text-[10px] font-bold px-2 py-0.5 border border-slate-200 rounded text-slate-700 bg-white inline-block mt-0.5">{{ $stock->warehouse?->warehouse_code ?? '-' }}</span>
+                                        <td class="py-2.5 px-3 max-w-[180px]">
+                                            <div class="font-semibold text-slate-900 leading-snug">{{ $stock->warehouse?->warehouse_name ?? 'N/A' }}</div>
+                                            <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 border border-slate-200 rounded text-slate-700 bg-white inline-block mt-0.5">{{ $stock->warehouse?->warehouse_code ?? '-' }}</span>
                                         </td>
 
                                         <!-- Product / SKU -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <span class="font-bold text-slate-900 block">{{ $stock->product?->product_name ?? 'Unassigned' }}</span>
+                                        <td class="py-2.5 px-3 max-w-[220px]">
+                                            <div class="flex items-center space-x-1.5 flex-wrap">
+                                                <span class="font-bold text-slate-900 leading-snug">{{ $stock->product?->product_name ?? 'Unassigned' }}</span>
+                                                @php
+                                                    $sellable = (float) ($sellableTotals[$stock->product_id] ?? 0);
+                                                    $reorder = (float) ($stock->product?->reorder_level ?? 0);
+                                                @endphp
+                                                @if($sellable <= 0)
+                                                    <span class="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-rose-100 text-rose-800">OUT</span>
+                                                @elseif($reorder > 0 && $sellable <= $reorder)
+                                                    <span class="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-amber-100 text-amber-800">LOW</span>
+                                                @endif
+                                            </div>
                                             <span class="text-[10px] text-slate-500 font-mono block mt-0.5">SKU: {{ $stock->product?->sku_code ?? '-' }}</span>
                                         </td>
 
                                         <!-- Batch -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
                                             <span class="font-mono text-rmsc-red font-bold block">{{ $stock->batch?->batch_number ?? 'No Batch' }}</span>
                                             <span class="text-[10px] text-slate-400 font-mono block mt-0.5">Exp: {{ $stock->batch?->expiry_date ? \Carbon\Carbon::parse($stock->batch->expiry_date)->format('d M Y') : 'N/A' }}</span>
                                         </td>
 
                                         <!-- Duty Status -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap hidden sm:table-cell">
                                             @if(($stock->batch?->duty_status ?? '') === 'DUTY_FREE_BONDED')
-                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Duty Free Bonded</span>
+                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Bonded</span>
                                             @else
                                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">Duty Paid</span>
                                             @endif
                                         </td>
 
                                         <!-- On-Hand -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                             {{ number_format((float)$stock->quantity_on_hand, 2) }}
                                             <span class="text-[10px] text-slate-400 font-normal ml-0.5">{{ $stock->product?->uom?->uom_code ?? '' }}</span>
+                                            @if((float)$stock->quantity_reserved > 0)
+                                                <span class="lg:hidden text-[10px] text-amber-600 block font-normal">Res: {{ number_format((float)$stock->quantity_reserved, 2) }}</span>
+                                            @endif
                                         </td>
 
                                         <!-- Reserved -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-amber-600 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-amber-600 whitespace-nowrap hidden lg:table-cell">
                                             {{ number_format((float)$stock->quantity_reserved, 2) }}
                                         </td>
 
                                         <!-- Available -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
                                             @if((float)$stock->quantity_available > 0)
                                                 <span class="text-emerald-600">{{ number_format((float)$stock->quantity_available, 2) }}</span>
                                             @else
@@ -213,7 +227,7 @@
                                         </td>
 
                                         <!-- Valuation -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap hidden xl:table-cell">
                                             @php
                                                 $unitCost = (float) ($stock->batch?->unit_cost ?? 0);
                                                 $valuation = $unitCost * (float) $stock->quantity_on_hand;
@@ -222,7 +236,7 @@
                                         </td>
 
                                         <!-- Actions -->
-                                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                             <div class="flex items-center justify-center space-x-1.5">
                                                 <!-- View Details Button -->
                                                 <button wire:click="openViewModal({{ $stock->stock_id }})" class="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition cursor-pointer" title="View Stock Ledger & Batch Details">
@@ -230,13 +244,13 @@
                                                 </button>
 
                                                 <!-- Reserve Button -->
-                                                <button wire:click="openActionModal({{ $stock->stock_id }}, 'reserve')" class="px-2.5 py-1 text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition cursor-pointer" title="Reserve Stock">
+                                                <button wire:click="openActionModal({{ $stock->stock_id }}, 'reserve')" class="px-2 py-0.5 text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition cursor-pointer" title="Reserve Stock">
                                                     Reserve
                                                 </button>
 
                                                 <!-- Release Button -->
                                                 @if((float)$stock->quantity_reserved > 0)
-                                                    <button wire:click="openActionModal({{ $stock->stock_id }}, 'release')" class="px-2.5 py-1 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition cursor-pointer" title="Release Reservation">
+                                                    <button wire:click="openActionModal({{ $stock->stock_id }}, 'release')" class="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition cursor-pointer" title="Release Reservation">
                                                         Release
                                                     </button>
                                                 @endif

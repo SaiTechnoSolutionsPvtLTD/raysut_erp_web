@@ -136,7 +136,7 @@
                     </div>
 
                     <!-- Stage Filter -->
-                    <select wire:model.live="stage_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="stage_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Customs Stages</option>
                         @foreach($stages as $key => $label)
                             <option value="{{ $key }}">{{ $label }}</option>
@@ -144,7 +144,7 @@
                     </select>
 
                     <!-- Port of Entry Filter -->
-                    <select wire:model.live="port_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[180px]">
+                    <select wire:model.live="port_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[180px] truncate">
                         <option value="">All Ports of Entry</option>
                         @foreach($portsList as $port)
                             @if($port !== 'Other (Custom Port)')
@@ -154,7 +154,7 @@
                     </select>
 
                     <!-- Associated PO Filter -->
-                    <select wire:model.live="po_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
+                    <select wire:model.live="po_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[200px] truncate">
                         <option value="">All Purchase Orders</option>
                         @foreach($purchaseOrders as $p)
                             <option value="{{ $p->po_id }}">{{ $p->po_number }} ({{ $p->supplier?->supplier_name }})</option>
@@ -373,7 +373,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Associated Purchase Order *</label>
-                                        <select wire:model.live="po_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model.live="po_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             <option value="">-- Select Purchase Order --</option>
                                             @foreach($purchaseOrders as $p)
                                                 <option value="{{ $p->po_id }}">
@@ -417,7 +417,7 @@
                                 <!-- Port of Entry -->
                                 <div>
                                     <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Port of Entry *</label>
-                                    <select wire:model.live="port_of_entry" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                    <select wire:model.live="port_of_entry" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                         @foreach($standardPorts as $port)
                                             <option value="{{ $port }}">{{ $port }}</option>
                                         @endforeach
@@ -451,7 +451,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Customs Stage *</label>
-                                        <select wire:model="stage" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model="stage" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             @foreach($stages as $key => $label)
                                                 <option value="{{ $key }}">{{ $label }}</option>
                                             @endforeach

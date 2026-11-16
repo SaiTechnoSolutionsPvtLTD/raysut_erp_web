@@ -86,7 +86,7 @@ class SalesOrderService
 
                 $unitPrice = isset($item['unit_price'])
                     ? (float) $item['unit_price']
-                    : $this->resolveWholesalePrice($product->product_id, $qty);
+                    : $this->resolveWholesalePrice($product->product_id, $qty, $customer->customer_id);
 
                 $vatRate = isset($item['vat_rate'])
                     ? (float) $item['vat_rate']
@@ -113,9 +113,17 @@ class SalesOrderService
                 $vatTotal += $vatAmount;
             }
 
+            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
+            $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
+            $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
+
+            $order->packing_charge = $packingCharge;
+            $order->packing_vat_rate = $packingVatRate;
+            $order->packing_vat_amount = $packingVatAmount;
             $order->subtotal = $subtotal;
-            $order->vat_total = $vatTotal;
-            $order->grand_total = round($subtotal + $vatTotal, 3);
+            $order->vat_total = round($vatTotal + $packingVatAmount, 3);
+            $order->grand_total = round($subtotal + $packingCharge + $order->vat_total, 3);
             $order->save();
 
             AuditLog::create([
@@ -316,15 +324,23 @@ class SalesOrderService
     }
 
     /**
-     * Resolve wholesale price for product from ProductPricingTier (WHOLESALE).
+     * Resolve wholesale price for product from CustomerPrice first, then fallback to ProductPricingTier (WHOLESALE).
      */
-    public function resolveWholesalePrice(int $productId, float $quantity = 1.0): float
+    public function resolveWholesalePrice(int $productId, float $quantity = 1.0, ?int $customerId = null, ?string $date = null): float
     {
+        if ($customerId) {
+            $customerPrice = app(PriceMasterService::class)->customerPrice($customerId, $productId, $quantity, $date);
+            if ($customerPrice !== null) {
+                return $customerPrice;
+            }
+        }
+
         $tier = ProductPricingTier::where('product_id', $productId)
             ->where('price_tier', 'WHOLESALE')
             ->where('min_quantity', '<=', $quantity)
-            ->where(function ($q) {
-                $q->whereNull('effective_to')->orWhere('effective_to', '>=', now()->toDateString());
+            ->where(function ($q) use ($date) {
+                $checkDate = $date ?? now()->toDateString();
+                $q->whereNull('effective_to')->orWhere('effective_to', '>=', $checkDate);
             })
             ->orderBy('min_quantity', 'desc')
             ->first();

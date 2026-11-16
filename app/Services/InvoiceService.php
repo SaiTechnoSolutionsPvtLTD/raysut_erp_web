@@ -65,6 +65,17 @@ class InvoiceService
             $paymentTermsDays = (int) ($meta['payment_terms_days'] ?? $order->payment_terms_days ?? $customer->getEffectivePaymentTermsDays());
             $dueDate = $invoiceDate->copy()->addDays($paymentTermsDays);
 
+            $orderPacking = (float) ($order->packing_charge ?? 0);
+            $orderPackingVatRate = (float) ($order->packing_vat_rate ?? 0);
+            $billedPacking = (float) SalesInvoice::where('sales_order_id', $order->order_id)
+                ->where('status', '!=', 'VOIDED')
+                ->sum('packing_charge');
+            $unbilledPacking = max(0.0, round($orderPacking - $billedPacking, 3));
+            $packingVatAmount = 0.0;
+            if ($unbilledPacking > 0) {
+                $packingVatAmount = round($unbilledPacking * ($orderPackingVatRate / 100), 3);
+            }
+
             $invoice = SalesInvoice::create([
                 'invoice_no' => $invoiceNo,
                 'sales_order_id' => $order->order_id,
@@ -75,6 +86,9 @@ class InvoiceService
                 'invoice_date' => $invoiceDate->toDateString(),
                 'due_date' => $dueDate->toDateString(),
                 'payment_terms_days' => $paymentTermsDays,
+                'packing_charge' => $unbilledPacking,
+                'packing_vat_rate' => $orderPackingVatRate,
+                'packing_vat_amount' => $packingVatAmount,
                 'subtotal' => 0,
                 'vat_total' => 0,
                 'grand_total' => 0,
@@ -123,8 +137,8 @@ class InvoiceService
             }
 
             $invoice->subtotal = $subtotal;
-            $invoice->vat_total = $vatTotal;
-            $invoice->grand_total = round($subtotal + $vatTotal, 3);
+            $invoice->vat_total = round($vatTotal + $packingVatAmount, 3);
+            $invoice->grand_total = round($subtotal + $unbilledPacking + $invoice->vat_total, 3);
             $invoice->save();
 
             // Perform atomic stock deduction & reservation release

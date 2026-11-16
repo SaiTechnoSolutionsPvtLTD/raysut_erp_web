@@ -1,219 +1,514 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tax Invoice - {{ $invoice->invoice_no }}</title>
-    <style>
-        @page { size: A4; margin: 12mm; }
-        * { box-sizing: border-box; }
-        body { font-family: 'Helvetica Neue', Arial, sans-serif; color: #0f172a; margin: 0; padding: 24px; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .page { max-width: 800px; margin: auto; }
-        .mono { font-family: 'Courier New', monospace; }
-        .text-right { text-align: right; }
-        .text-center { text-align: center; }
+@extends('sales.wholesale.print.layout')
 
-        /* Header */
-        .header { display: flex; justify-content: space-between; align-items: flex-start; }
-        .logo { height: 64px; width: auto; display: block; margin-bottom: 18px; }
-        .company-name { font-size: 17px; font-weight: 800; color: #0f172a; margin-bottom: 4px; }
-        .company-sub { font-size: 11px; color: #64748b; margin-bottom: 2px; }
-        .company-sub .vat { font-family: 'Courier New', monospace; color: #94a3b8; }
-        .doc-title { font-size: 28px; font-weight: 800; color: #c8151c; text-align: right; line-height: 1.05; letter-spacing: .5px; }
-        .doc-subtitle { font-size: 10.5px; font-weight: 600; letter-spacing: 2.4px; color: #64748b; text-align: right; text-transform: uppercase; margin-top: 4px; }
-        .doc-no { font-family: 'Courier New', monospace; font-size: 15px; font-weight: bold; color: #0f172a; text-align: right; margin-top: 14px; }
-        .status-wrap { text-align: right; margin-top: 10px; }
-        .status { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 999px; padding: 4px 16px; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
-        .rule { border-top: 5px solid #c8151c; border-bottom: 1px solid #0f172a; height: 8px; margin: 14px 0 22px; }
+@section('title', 'Tax Invoice - ' . $invoice->invoice_no)
 
-        /* Info cards */
-        .cards { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 26px; align-items: flex-start; }
-        .card { width: 49%; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
-        .card-head { background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 9px 14px; font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #475569; text-transform: uppercase; }
-        .card-body { padding: 12px 14px; }
-        .cust-name { font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
-        .kv { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; color: #64748b; }
-        .kv b { color: #0f172a; font-weight: 700; text-align: right; }
-        .kv b.mono { font-size: 11px; }
-        .cust .kv { justify-content: flex-start; }
-        .cust .kv span { width: 60px; }
+@section('back_button')
+    @if(Route::has('wholesale.invoices.show'))
+        <a href="{{ route('wholesale.invoices.show', $invoice->invoice_id) }}">&larr; Back to Invoice Details</a>
+    @endif
+@endsection
 
-        /* Items table */
-        table.items { width: 100%; border-collapse: separate; border-spacing: 0; margin-bottom: 18px; }
-        table.items thead th { background: #0f172a; color: #fff; font-size: 9.5px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; padding: 12px 8px; text-align: left; line-height: 1.3; }
-        table.items thead th:first-child { border-top-left-radius: 8px; padding-left: 14px; }
-        table.items thead th:last-child { border-top-right-radius: 8px; padding-right: 14px; }
-        table.items td { padding: 11px 8px; border-bottom: 1px solid #e2e8f0; font-size: 12px; vertical-align: middle; }
-        table.items td:first-child { padding-left: 14px; color: #94a3b8; }
-        table.items td:last-child { padding-right: 14px; }
-        table.items tbody tr:nth-child(even) td { background: #f8fafc; }
-        .prod { font-weight: 700; color: #0f172a; }
-        .sku { font-family: 'Courier New', monospace; font-size: 9px; color: #94a3b8; margin-top: 2px; }
-        .num { font-family: 'Courier New', monospace; color: #475569; }
-        .num-strong { font-family: 'Courier New', monospace; font-weight: 800; color: #0f172a; }
+@section('watermark')
+    @if(in_array(strtoupper($invoice->status ?? ''), ['DRAFT', 'CANCELLED', 'VOID']))
+        <div class="watermark">{{ strtoupper($invoice->status) }}</div>
+    @endif
+@endsection
 
-        /* Terms + totals */
-        .bottom { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; margin-bottom: 38px; }
-        .terms { width: 52%; }
-        .terms-title { font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #475569; text-transform: uppercase; margin-bottom: 8px; }
-        .terms ul { margin: 0; padding-left: 18px; font-size: 11.5px; color: #475569; line-height: 1.6; }
-        .terms ul li { margin-bottom: 2px; }
-        .bank { margin-top: 12px; font-size: 11px; color: #475569; line-height: 1.6; }
-        .bank .mono { color: #0f172a; font-weight: 700; }
-        .totals { width: 42%; }
-        .totals-box { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; }
-        .t-row { display: flex; justify-content: space-between; padding: 11px 14px; border-bottom: 1px solid #e2e8f0; font-size: 12.5px; color: #0f172a; }
-        .t-row .mono { font-weight: 700; }
-        .t-grand { background: #0f172a; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 14px; font-size: 14.5px; font-weight: 800; border-bottom: 0; }
-        .t-grand .mono { font-weight: 800; }
-        .currency { font-size: 10px; color: #94a3b8; text-align: right; margin-top: 6px; }
+@section('content')
 
-        /* Signatures & footer */
-        .signatures { display: flex; justify-content: space-between; gap: 40px; margin-top: 20px; }
-        .sig { width: 48%; border-top: 1px solid #94a3b8; padding-top: 8px; text-align: center; font-size: 11px; }
-        .sig b { display: block; color: #0f172a; font-size: 11px; }
-        .sig span { color: #94a3b8; }
-        .footer { border-top: 1px solid #e2e8f0; margin-top: 40px; padding-top: 12px; text-align: center; font-size: 10px; color: #94a3b8; }
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap');
 
-        @media print {
-            body { padding: 0; }
-            .no-print { display: none !important; }
+    .wq, .wq * { box-sizing: border-box; font-family: 'Poppins', 'Tahoma', sans-serif; }
+    .wq {
+        --ink:     #1E293B;
+        --soft:    #F8FAFC;
+        --line:    #E2E8F0;
+        --line-2:  #CBD5E1;
+        --muted:   #64748B;
+        --muted-2: #94A3B8;
+        --accent:  #E31E24;
+
+        font-size: 9.5px; line-height: 1.5; color: var(--ink);
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        padding: 18px 24px 16px;
+        background: #fff;
+    }
+    .wq table { width: 100%; border-collapse: collapse; }
+    .wq td, .wq th { vertical-align: top; }
+    .wq .r { text-align: right; }
+    .wq .c { text-align: center; }
+    .wq .b { font-weight: 600; }
+    .wq .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wq .lbl { font-size: 8.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--ink); }
+    .wq .muted { color: var(--muted); }
+
+    /* ================= HEADER ================= */
+    .wq-head td { vertical-align: top; }
+    .wq-title-bar { width: 34px; height: 5px; background: var(--accent); margin-bottom: 8px; }
+    .wq-title { font-size: 34px; font-weight: 900; letter-spacing: 3px; line-height: 1; text-transform: uppercase; color: var(--ink); }
+    .wq-title-tag { margin-top: 5px; font-size: 7.5px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: var(--muted); }
+    .wq-biz-name { margin-top: 16px; font-size: 13px; font-weight: 700; letter-spacing: .2px; line-height: 1.3; }
+    .wq-biz-addr { font-size: 9.5px; color: #334155; margin-top: 2px; max-width: 300px; }
+
+    .wq-logo { text-align: right; min-height: 10px; }
+    .wq-logo img { max-width: 170px; max-height: 76px; display: inline-block; }
+
+    .wq-sumbox { margin-top: 8px; text-align: right; }
+    .wq-sumbox .k { font-size: 8px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+    .wq-sumbox .qno { font-size: 12.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+    .wq-sumbox .tot { margin-top: 4px; font-size: 8px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+    .wq-sumbox .amt { font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; border-bottom: 2px solid var(--accent); display: inline-block; padding-bottom: 1px; }
+    .wq-sumbox .amt small { font-size: 8.5px; font-weight: 600; letter-spacing: 1px; margin-right: 3px; }
+
+    .wq-pill { display: inline-block; margin-top: 5px; padding: 1px 10px; border-radius: 10px; font-size: 8px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; }
+    .wq-pill.ok   { background: #DCFCE7; color: #166534; }
+    .wq-pill.warn { background: #FEF3C7; color: #92400E; }
+    .wq-pill.bad  { background: #FEE2E2; color: #991B1B; }
+    .wq-pill.info { background: #E0E7FF; color: #3730A3; }
+
+    .wq-rule { height: 1.5px; background: var(--ink); margin: 14px 0 14px; }
+
+    /* ================= PARTIES / META ================= */
+    .wq-two td.col { width: 50%; padding-right: 14px; }
+    .wq-two td.col:last-child { padding-right: 0; }
+    .wq-party-name { font-style: italic; font-size: 10.5px; font-weight: 600; margin-top: 3px; }
+    .wq-party-line { font-style: italic; font-size: 9.5px; color: #334155; }
+    .wq-meta td { padding: 1.5px 0; font-size: 9.5px; }
+    .wq-meta td.k { width: 118px; color: #334155; font-style: italic; }
+    .wq-meta td.v { font-weight: 600; }
+    .wq-ship { margin-top: 8px; }
+
+    /* ================= ITEMS ================= */
+    .wq-items thead th { padding: 6px 4px 7px; font-size: 8.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; border-bottom: 1px solid var(--ink); }
+    .wq-items tbody td { padding: 6px 4px; font-size: 9.5px; border-bottom: 1px solid var(--line); }
+    .wq-items tbody tr:last-child td { border-bottom: 0; }
+    .wq-items tr { page-break-inside: avoid; }
+    .wq-items .desc { font-style: italic; font-size: 10px; }
+    .wq-items .sku { font-size: 8px; color: var(--muted-2); letter-spacing: .3px; }
+    .wq-items .hsn { font-size: 8.5px; word-break: break-all; color: #334155; }
+    .wq-items .unit { font-size: 7.5px; color: var(--muted-2); margin-left: 2px; }
+
+    /* ================= TOTALS ================= */
+    .wq-sum td.left { width: 50%; padding-right: 16px; }
+    .wq-sum td.right { width: 50%; }
+    .wq-words { font-style: italic; font-weight: 600; font-size: 9.5px; margin-top: 2px; }
+    .wq-tax { margin-top: 10px; }
+    .wq-tax th { text-align: left; font-size: 7.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--muted-2); padding: 3px; border-bottom: 1px solid var(--line-2); }
+    .wq-tax th.r { text-align: right; }
+    .wq-tax td { padding: 3px; font-size: 8.5px; border-bottom: 1px solid var(--line); }
+    .wq-tax tfoot td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--line-2); }
+
+    .wq-tot td { padding: 2.5px 0; font-size: 9.5px; }
+    .wq-tot td.k { text-align: right; color: #334155; padding-right: 20px; }
+    .wq-tot td.v { text-align: right; width: 38%; }
+    .wq-tot tr.rule-top td { border-top: 1px solid var(--ink); padding-top: 6px; }
+    .wq-tot tr.total td { border-top: 1px solid var(--ink); padding-top: 9px; }
+    .wq-tot tr.total td.k { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--ink); }
+    .wq-tot tr.total td.v { font-size: 15px; font-weight: 600; }
+    .wq-tot tr.total .cur { font-size: 8.5px; font-weight: 700; letter-spacing: 1px; margin-right: 4px; color: var(--accent); }
+    .wq-tot tr.paid td { color: #166534; }
+    .wq-tot tr.due td { border-top: 1px solid var(--line-2); padding-top: 6px; font-weight: 700; }
+    .wq-tot tr.due td.v { color: var(--accent); }
+    .wq-tot tr.outs td { font-size: 8.5px; color: var(--muted); }
+    .wq-tot .sm { font-size: 8px; color: var(--muted-2); }
+
+    /* ================= BOTTOM ================= */
+    .wq-bottom { padding-top: 18px; }
+    .wq-terms ul { margin: 3px 0 0; padding-left: 13px; font-size: 9px; font-style: italic; }
+    .wq-terms li { margin-bottom: 1.5px; }
+    .wq-notes { white-space: pre-line; font-size: 9px; font-style: italic; margin-top: 4px; }
+    .wq-thanks { text-align: center; }
+    .wq-thanks .script { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriting", "Apple Chancery", cursive; font-size: 30px; line-height: 1.1; color: var(--ink); }
+    .wq-thanks .sub { font-size: 7.5px; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; margin-top: 4px; color: var(--muted); }
+
+    .wq-sign { margin-top: 16px; page-break-inside: avoid; }
+    .wq-sign td { width: 50%; padding-right: 26px; vertical-align: bottom; }
+    .wq-sign td:last-child { padding-right: 0; }
+    .wq-sign .for { font-size: 8px; color: var(--muted); height: 12px; }
+    .wq-sign .space { height: 40px; }
+    .wq-sign .ln { border-top: 1px solid var(--ink); padding-top: 3px; font-size: 8px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    .wq-sign .ln span { display: block; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+    .wq-end { margin-top: 10px; font-size: 7.5px; color: var(--muted-2); letter-spacing: .3px; }
+</style>
+
+@php
+    /* =========================================================
+       COMPANY — edit here (or define config/company.php)
+       ========================================================= */
+    $co = [
+        'name'    => config('company.name',    'RAYSUT MARKETING & SUPPLY CO LLC.'),
+        'address' => config('company.address', 'Way 3508, Muscat Central Industrial Area, Sultanate of Oman'),
+    ];
+
+    /* =========================================================
+       LOGO — resolved in this order:
+       1) config('company.logo')
+       2) the <img>/background logo your existing letterhead partial already uses
+       3) common files inside /public
+       ========================================================= */
+    $logoUrl = null;
+
+    $cfgLogo = config('company.logo');
+    if ($cfgLogo) {
+        if (preg_match('#^(https?:)?//#', $cfgLogo) || str_starts_with($cfgLogo, 'data:')) {
+            $logoUrl = $cfgLogo;
+        } elseif (file_exists(public_path(ltrim($cfgLogo, '/')))) {
+            $logoUrl = asset(ltrim($cfgLogo, '/'));
         }
-    </style>
-</head>
-<body>
-    <div class="no-print" style="max-width: 800px; margin: 0 auto 16px; display: flex; justify-content: space-between; align-items: center;">
-        @if(Route::has('wholesale.invoices.show'))
-            <a href="{{ route('wholesale.invoices.show', $invoice->invoice_id) }}" style="color: #64748b; text-decoration: none; font-size: 13px;">&larr; Back to Invoice Details</a>
-        @endif
-        <button onclick="window.print()" style="background: #0f172a; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; cursor: pointer;">Print / Save as PDF</button>
-    </div>
+    }
 
-    <div class="page">
-        {{-- HEADER --}}
-        <div class="header">
-            <div>
-                {{-- Use the same logo path as the quotation view if it differs --}}
-                <img class="logo" src="{{ asset('images/rmsc-logo-full.jpg') }}" alt="RMSC">
-                <div class="company-name">RAYSUT MARKETING &amp; SUPPLY CO. LLC</div>
-                <div class="company-sub">Port of Salalah &amp; Muscat Branches, Sultanate of Oman</div>
-                <div class="company-sub">VAT Reg. No: <span class="vat">{{ config('rmsc.company_vat_no', 'OM1100000001') }}</span></div>
-            </div>
-            <div>
-                <div class="doc-title">TAX INVOICE</div>
-                <div class="doc-subtitle">فاتورة ضريبية &bull; Official Tax Document</div>
-                <div class="doc-no">{{ $invoice->invoice_no }}</div>
-                <div class="status-wrap"><span class="status">{{ str_replace('_', ' ', $invoice->status) }}</span></div>
-            </div>
-        </div>
-        <div class="rule"></div>
+    if (!$logoUrl) {
+        try {
+            $lhHtml = view('sales.wholesale.print.partials.letterhead', ['invoice' => $invoice])->render();
+            if (preg_match('/<img[^>]+src\s*=\s*["\']([^"\']+)["\']/i', $lhHtml, $lm)) {
+                $logoUrl = html_entity_decode($lm[1]);
+            } elseif (preg_match('/url\(\s*["\']?([^"\')]+)["\']?\s*\)/i', $lhHtml, $lm)) {
+                $logoUrl = html_entity_decode($lm[1]);
+            }
+        } catch (\Throwable $e) {
+            $logoUrl = null;
+        }
+    }
 
-        {{-- INFO CARDS --}}
-        <div class="cards">
-            <div class="card cust">
-                <div class="card-head">Invoice To</div>
-                <div class="card-body">
-                    <div class="cust-name">{{ $invoice->customer?->customer_name ?? 'N/A' }}</div>
-                    <div class="kv"><span>Code</span><b class="mono">{{ $invoice->customer?->customer_code ?? 'N/A' }}</b></div>
-                    <div class="kv"><span>VAT No</span><b class="mono">{{ $invoice->customer?->vat_number ?? 'NOT REGISTERED' }}</b></div>
-                    <div class="kv"><span>Phone</span><b class="mono">{{ $invoice->customer?->phone ?? 'N/A' }}</b></div>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-head">Invoice Details</div>
-                <div class="card-body">
-                    <div class="kv"><span>Date Issued</span><b>{{ $invoice->invoice_date ? $invoice->invoice_date->format('d M Y') : now()->format('d M Y') }}</b></div>
-                    <div class="kv"><span>Due Date</span><b>{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : 'N/A' }}</b></div>
-                    <div class="kv"><span>Payment Terms</span><b>{{ $invoice->payment_terms_days ?? 0 }} days</b></div>
-                    <div class="kv"><span>Sales Order Ref</span><b class="mono">{{ $invoice->salesOrder?->so_no ?? 'N/A' }}</b></div>
-                    @if($invoice->deliveryNote)
-                        <div class="kv"><span>Delivery Note Ref</span><b class="mono">{{ $invoice->deliveryNote?->dn_no ?? '' }}</b></div>
+    if (!$logoUrl) {
+        foreach ([
+            'images/rmsc-logo.png', 'images/rmsc-logo.jpg', 'images/rmsc-logo.svg',
+            'images/logo.png', 'images/logo.jpg', 'images/logo.svg',
+            'img/logo.png', 'assets/images/logo.png', 'assets/img/logo.png', 'logo.png',
+        ] as $cand) {
+            if (file_exists(public_path($cand))) { $logoUrl = asset($cand); break; }
+        }
+    }
+
+    /* ---------- Status pill ---------- */
+    $statusRaw   = strtoupper($invoice->status ?? '');
+    $statusClass = match (true) {
+        in_array($statusRaw, ['PAID', 'POSTED', 'ISSUED', 'APPROVED', 'CONFIRMED']) => 'ok',
+        in_array($statusRaw, ['CANCELLED', 'VOID', 'OVERDUE'])                      => 'bad',
+        in_array($statusRaw, ['DRAFT', 'PENDING', 'PARTIAL', 'PARTIALLY_PAID'])     => 'warn',
+        default                                                                     => 'info',
+    };
+
+    /* ---------- Dates / terms ---------- */
+    $datedStr   = $invoice->invoice_date ? $invoice->invoice_date->format('d-M-Y') : now()->format('d-M-Y');
+    $dueStr     = $invoice->due_date ? $invoice->due_date->format('d-M-Y') : '-';
+    $dueLongStr = $invoice->due_date ? $invoice->due_date->format('d M Y') : null;
+    $dnDateStr  = $invoice->deliveryNote?->dispatched_at ? $invoice->deliveryNote->dispatched_at->format('d-M-Y') : '-';
+    $termsDays  = (int) ($invoice->payment_terms_days ?? 0);
+    $termsLabel = 'Net ' . $termsDays . ' (' . $termsDays . ' days)';
+
+    /* ---------- Customer (Billed To / Ship To) ---------- */
+    $cust = $invoice->customer;
+    $custAddress = trim(implode(', ', array_filter([
+        $cust?->address,
+        $cust?->city,
+        'Sultanate of Oman',
+    ])));
+    $billTo = [
+        'name'    => $cust?->customer_name ?? 'N/A',
+        'address' => $custAddress,
+        'vat_no'  => $cust?->vat_number ?? 'NOT REGISTERED',
+        'phone'   => $cust?->phone ?? 'N/A',
+        'code'    => $cust?->customer_code ?? 'N/A',
+    ];
+    $shipTo    = $billTo;
+    $sameParty = ($billTo === $shipTo);
+
+    /* ---------- Tax groups + calculated subtotal ---------- */
+    $taxGroups = [];
+    $calcSubtotal = 0.0;
+    foreach ($invoice->items as $it) {
+        $q  = (float) ($it->quantity ?? 0.0);
+        $up = (float) ($it->unit_price ?? 0.0);
+        $lt = $q * $up;
+        $calcSubtotal += $lt;
+        $vr = (float) ($it->vat_rate ?? 0.0);
+        $va = (float) ($it->vat_amount ?? 0.0);
+        $hs = $it->product?->hs_code ?? ($it->product?->sku_code ?? '-');
+        $key = $hs . '_' . $vr;
+        if (!isset($taxGroups[$key])) {
+            $taxGroups[$key] = ['hsn' => $hs, 'rate' => $vr, 'taxable' => 0.0, 'vat_amount' => 0.0];
+        }
+        $taxGroups[$key]['taxable']    += $lt;
+        $taxGroups[$key]['vat_amount'] += $va;
+    }
+    $taxTotalTaxable = array_sum(array_column($taxGroups, 'taxable'));
+    $taxTotalVat     = array_sum(array_column($taxGroups, 'vat_amount'));
+
+    /* ---------- Totals ---------- */
+    $subtotal         = (float) ($invoice->subtotal ?? $calcSubtotal);
+    $packingCharge    = (float) ($invoice->packing_charge ?? 0.0);
+    $packingVatRate   = (float) ($invoice->packing_vat_rate ?? 5.0);
+    $packingVatAmount = (float) ($invoice->packing_vat_amount ?? 0.0);
+    $vatTotal         = (float) ($invoice->vat_total ?? 0.0);
+    $grandTotal       = (float) ($invoice->grand_total ?? 0.0);
+    $amountPaid       = (float) ($invoice->amount_paid ?? 0.0);
+    $balanceDue       = max(0.0, $grandTotal - $amountPaid);
+    $itemsVat         = max(0.0, $vatTotal - $packingVatAmount);
+    $customerOutstanding = $invoice->customer
+        ? (float) app(\App\Services\CreditService::class)->getOutstandingBalance($invoice->customer)
+        : 0.0;
+
+    /* ---------- Total in words (pure PHP, no intl) ---------- */
+    $ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+             'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    $toWords = function (int $n) use (&$toWords, $ones, $tens): string {
+        if ($n < 20)   return $ones[$n];
+        if ($n < 100)  return trim($tens[intdiv($n, 10)] . ' ' . $ones[$n % 10]);
+        if ($n < 1000) return trim($ones[intdiv($n, 100)] . ' Hundred ' . ($n % 100 ? $toWords($n % 100) : ''));
+        foreach ([1000000000 => 'Billion', 1000000 => 'Million', 1000 => 'Thousand'] as $v => $name) {
+            if ($n >= $v) {
+                return trim($toWords(intdiv($n, $v)) . ' ' . $name . ' ' . ($n % $v ? $toWords($n % $v) : ''));
+            }
+        }
+        return '';
+    };
+    $rials = (int) floor($grandTotal);
+    $baisa = (int) round(($grandTotal - $rials) * 1000);
+    if ($baisa >= 1000) { $rials++; $baisa -= 1000; }
+    $amountInWords = 'Omani Rial ' . ($rials > 0 ? $toWords($rials) : 'Zero')
+        . ($baisa > 0 ? ' and ' . $toWords($baisa) . ' Baisa' : '') . ' Only';
+@endphp
+
+<div class="wq">
+
+    {{-- Header: title + company name/address | logo + summary --}}
+    <table class="wq-head">
+        <tr>
+            <td>
+                <div class="wq-title-bar"></div>
+                <div class="wq-title">Tax Invoice</div>
+                <div class="wq-title-tag">فاتورة ضريبية &middot; Official Tax Document</div>
+
+                <div class="wq-biz-name">{{ $co['name'] }}</div>
+                <div class="wq-biz-addr">{{ $co['address'] }}</div>
+            </td>
+            <td style="width: 200px;">
+                <div class="wq-logo">
+                    @if($logoUrl)
+                        <img src="{{ $logoUrl }}" alt="" onerror="this.style.display='none'">
                     @endif
                 </div>
-            </div>
-        </div>
+                <div class="wq-sumbox">
+                    <div class="k">Invoice No.</div>
+                    <div class="qno num">{{ $invoice->invoice_no }}</div>
+                    <div class="tot">Total Amount</div>
+                    <div class="amt num"><small>OMR</small>{{ number_format($grandTotal, 3) }}</div>
+                    <div><span class="wq-pill {{ $statusClass }}">{{ $invoice->status }}</span></div>
+                </div>
+            </td>
+        </tr>
+    </table>
 
-        {{-- ITEMS --}}
-        <table class="items">
-            <thead>
+    <div class="wq-rule"></div>
+
+    {{-- Billed to + Invoice meta --}}
+    <table class="wq-two">
+        <tr>
+            <td class="col">
+                <div class="lbl">Billed To (Buyer):</div>
+                <div class="wq-party-name">{{ $billTo['name'] }}</div>
+                <div class="wq-party-line">{{ $billTo['address'] }}</div>
+                <div class="wq-party-line">VAT No: <strong>{{ $billTo['vat_no'] }}</strong></div>
+                <div class="wq-party-line">Phone: {{ $billTo['phone'] }}</div>
+                <div class="wq-party-line">Customer Code: {{ $billTo['code'] }}</div>
+
+                <div class="wq-ship">
+                    <div class="lbl">Ship To (Consignee):</div>
+                    @if($sameParty)
+                        <div class="wq-party-line">Same as billed to &mdash; {{ $shipTo['name'] }}</div>
+                    @else
+                        <div class="wq-party-name">{{ $shipTo['name'] }}</div>
+                        <div class="wq-party-line">{{ $shipTo['address'] }}</div>
+                        <div class="wq-party-line">VAT No: <strong>{{ $shipTo['vat_no'] }}</strong></div>
+                        <div class="wq-party-line">Phone: {{ $shipTo['phone'] }}</div>
+                        <div class="wq-party-line">Customer Code: {{ $shipTo['code'] }}</div>
+                    @endif
+                </div>
+            </td>
+            <td class="col">
+                <div class="lbl">Invoice #{{ $invoice->invoice_no }}</div>
+                <table class="wq-meta" style="margin-top: 3px;">
+                    <tr><td class="k">Invoice Date:</td><td class="v num">{{ $datedStr }}</td></tr>
+                    <tr><td class="k">Due Date:</td><td class="v num">{{ $dueStr }}</td></tr>
+                    <tr><td class="k">Payment Terms:</td><td class="v">{{ $termsLabel }}</td></tr>
+                    <tr><td class="k">Sales Order Ref.:</td><td class="v">{{ $invoice->salesOrder?->so_no ?? '-' }}</td></tr>
+                    <tr><td class="k">Delivery Note Ref.:</td><td class="v">{{ $invoice->deliveryNote?->dn_no ?? '-' }}</td></tr>
+                    <tr><td class="k">Delivery Note Date:</td><td class="v num">{{ $dnDateStr }}</td></tr>
+                    <tr><td class="k">Buyer's Order No.:</td><td class="v">-</td></tr>
+                    <tr><td class="k">Dispatched Through:</td><td class="v">{{ $invoice->deliveryNote?->driver_name ?? '-' }}</td></tr>
+                    <tr><td class="k">Motor Vehicle No.:</td><td class="v">{{ $invoice->deliveryNote?->vehicle_no ?? '-' }}</td></tr>
+                    <tr><td class="k">Destination:</td><td class="v">{{ $invoice->branch?->branch_name ?? '-' }}</td></tr>
+                    <tr><td class="k">Terms of Delivery:</td><td class="v">E &amp; O.E</td></tr>
+                    <tr><td class="k">Other References:</td><td class="v">-</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div style="height: 20px;"></div>
+
+    {{-- Items --}}
+    <table class="wq-items">
+        <thead>
+            <tr>
+                <th style="width: 22px; text-align:left;">No</th>
+                <th style="text-align:left;">Description</th>
+                <th style="width: 66px;" class="c">HSN/SAC</th>
+                <th style="width: 62px;" class="r">Qty</th>
+                <th style="width: 54px;" class="r">Rate</th>
+                <th style="width: 40px;" class="r">VAT %</th>
+                <th style="width: 52px;" class="r">VAT Amt</th>
+                <th style="width: 64px;" class="r">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($invoice->items as $i => $item)
+                @php
+                    $qty         = (float) ($item->quantity ?? 0.0);
+                    $unitPrice   = (float) ($item->unit_price ?? 0.0);
+                    $lineTaxable = $qty * $unitPrice;
+                    $vatRate     = (float) ($item->vat_rate ?? 0.0);
+                    $vatAmount   = (float) ($item->vat_amount ?? 0.0);
+                    $hsn         = $item->product?->hs_code ?? ($item->product?->sku_code ?? '-');
+                    $uom         = $item->uom?->uom_code ?? ($item->product?->uom?->uom_code ?? 'PCS');
+                    $batchNo     = $item->batch?->batch_no ?? $item->batch?->batch_number ?? ($item->batch_id ? "#{$item->batch_id}" : null);
+                @endphp
                 <tr>
-                    <th style="width: 28px;">#</th>
-                    <th>Product Description</th>
-                    <th class="text-center" style="width: 48px;">UOM</th>
-                    <th class="text-right" style="width: 52px;">Qty</th>
-                    <th class="text-right" style="width: 66px;">Unit<br>Price</th>
-                    <th class="text-right" style="width: 46px;">VAT<br>%</th>
-                    <th class="text-right" style="width: 58px;">VAT</th>
-                    <th class="text-right" style="width: 76px;">Line Total</th>
+                    <td class="num">{{ $i + 1 }}</td>
+                    <td>
+                        <div class="desc">{{ $item->product?->product_name ?? 'N/A' }}</div>
+                        <div class="sku">
+                            SKU: {{ $item->product?->sku_code ?? '-' }}
+                            @if($batchNo) &nbsp;&bull;&nbsp; Batch: {{ $batchNo }} @endif
+                        </div>
+                    </td>
+                    <td class="c hsn">{{ $hsn }}</td>
+                    <td class="r num">{{ number_format($qty, 2) }}<span class="unit">{{ $uom }}</span></td>
+                    <td class="r num">{{ number_format($unitPrice, 3) }}</td>
+                    <td class="r num">{{ number_format($vatRate, 1) }}%</td>
+                    <td class="r num">{{ number_format($vatAmount, 3) }}</td>
+                    <td class="r num b">{{ number_format($lineTaxable, 3) }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                @forelse($invoice->items as $i => $item)
-                    @php $batchNo = $item->batch?->batch_no ?? $item->batch?->batch_number ?? ($item->batch_id ? "#{$item->batch_id}" : null); @endphp
+            @empty
+                <tr><td colspan="8" class="c muted" style="padding: 18px;">No items found on this invoice.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
+
+    <div style="height: 14px;"></div>
+
+    {{-- Words + tax summary | totals --}}
+    <table class="wq-sum">
+        <tr>
+            <td class="left">
+                <div class="lbl">Total In Words</div>
+                <div class="wq-words">{{ $amountInWords }}</div>
+
+                <table class="wq-tax">
+                    <thead>
+                        <tr>
+                            <th>HSN/SAC</th>
+                            <th class="r">Taxable</th>
+                            <th class="r">VAT %</th>
+                            <th class="r">VAT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($taxGroups as $g)
+                            <tr>
+                                <td style="word-break: break-all;">{{ $g['hsn'] }}</td>
+                                <td class="r num">{{ number_format($g['taxable'], 3) }}</td>
+                                <td class="r num">{{ number_format($g['rate'], 1) }}%</td>
+                                <td class="r num">{{ number_format($g['vat_amount'], 3) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total</td>
+                            <td class="r num">{{ number_format($taxTotalTaxable, 3) }}</td>
+                            <td></td>
+                            <td class="r num">{{ number_format($taxTotalVat, 3) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </td>
+            <td class="right">
+                <table class="wq-tot">
+                    <tr class="rule-top"><td class="k">Sub Total:</td><td class="v num">{{ number_format($subtotal, 3) }}</td></tr>
+                    <tr><td class="k">Packing Charge:</td><td class="v num">{{ number_format($packingCharge, 3) }}</td></tr>
+                    <tr><td class="k">VAT on Items:</td><td class="v num">{{ number_format($itemsVat, 3) }}</td></tr>
                     <tr>
-                        <td>{{ $i + 1 }}</td>
-                        <td>
-                            <div class="prod">{{ $item->product?->product_name ?? 'N/A' }}</div>
-                            <div class="sku">SKU: {{ $item->product?->sku_code ?? '' }}@if($batchNo) &nbsp;&bull;&nbsp; BATCH: {{ $batchNo }}@endif</div>
-                        </td>
-                        <td class="text-center">{{ $item->uom?->uom_code ?? ($item->product?->uom?->uom_code ?? 'PCS') }}</td>
-                        <td class="text-right num">{{ number_format((float) ($item->quantity ?? 0), 2) }}</td>
-                        <td class="text-right num">{{ number_format((float) ($item->unit_price ?? 0), 3) }}</td>
-                        <td class="text-right num">{{ number_format((float) ($item->vat_rate ?? 0), 1) }}%</td>
-                        <td class="text-right num">{{ number_format((float) ($item->vat_amount ?? 0), 3) }}</td>
-                        <td class="text-right num-strong">{{ number_format((float) ($item->line_total ?? 0), 3) }}</td>
+                        <td class="k">VAT on Packing <span class="sm">({{ number_format($packingVatRate, 1) }}%)</span>:</td>
+                        <td class="v num">{{ number_format($packingVatAmount, 3) }}</td>
                     </tr>
-                @empty
-                    <tr>
-                        <td colspan="8" class="text-center" style="padding: 22px; color: #94a3b8;">No line items on invoice.</td>
+                    <tr><td class="k b">Total VAT:</td><td class="v num b">{{ number_format($vatTotal, 3) }}</td></tr>
+                    <tr class="total">
+                        <td class="k">Total:</td>
+                        <td class="v num"><span class="cur">OMR</span>{{ number_format($grandTotal, 3) }}</td>
                     </tr>
-                @endforelse
-            </tbody>
+                    @if($amountPaid > 0)
+                        <tr class="paid"><td class="k">Amount Paid:</td><td class="v num">- {{ number_format($amountPaid, 3) }}</td></tr>
+                    @endif
+                    <tr class="due"><td class="k">Balance Due:</td><td class="v num">OMR {{ number_format($balanceDue, 3) }}</td></tr>
+                    @if($customerOutstanding > 0)
+                        <tr class="outs"><td class="k">Customer Total Outstanding:</td><td class="v num">OMR {{ number_format($customerOutstanding, 3) }}</td></tr>
+                    @endif
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    {{-- Bottom: terms + thank you + signatures --}}
+    <div class="wq-bottom">
+        <table>
+            <tr>
+                <td style="width: 56%; padding-right: 16px;" class="wq-terms">
+                    <div class="lbl">Terms &amp; Conditions</div>
+                    <ul>
+                        @if($dueLongStr)
+                            <li>Payment is due by <strong>{{ $dueLongStr }}</strong> ({{ $termsDays }} days from the invoice date).</li>
+                        @else
+                            <li>Payment terms: <strong>{{ $termsDays }} days</strong> from the invoice date.</li>
+                        @endif
+                        <li>All amounts are in Omani Rial (OMR); VAT is shown per line.</li>
+                        <li>Goods once sold will not be taken back unless agreed in writing. E &amp; O.E.</li>
+                        <li>Please quote the invoice number <strong>{{ $invoice->invoice_no }}</strong> with every payment.</li>
+                    </ul>
+                    @if(!empty($invoice->notes))
+                        <div class="wq-notes"><strong>Notes:</strong> {{ $invoice->notes }}</div>
+                    @endif
+                </td>
+                <td style="width: 44%;" class="wq-thanks">
+                    <div class="script">Thank you!</div>
+                    <div class="sub">We appreciate your business.</div>
+                </td>
+            </tr>
         </table>
 
-        {{-- TERMS + TOTALS --}}
-        <div class="bottom">
-            <div class="terms">
-                <div class="terms-title">Payment Terms &amp; Bank Details</div>
-                <ul>
-                    <li>Payment is due by <b>{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : 'the due date' }}</b>.</li>
-                    <li>Payment terms: <b>{{ $invoice->payment_terms_days ?? 0 }} days</b> from the invoice date.</li>
-                    <li>All amounts are in Omani Rial (OMR); VAT is shown per line.</li>
-                    @if($invoice->notes)
-                        <li>{{ $invoice->notes }}</li>
-                    @endif
-                </ul>
-                <div class="bank">
-                    Bank: <b>Bank Muscat SAOG</b> &mdash; Salalah Corporate Branch<br>
-                    Account: <b>Raysut Marketing &amp; Supply Co. LLC</b><br>
-                    IBAN: <span class="mono">OM98BMUS0123456789012345</span> &nbsp;|&nbsp; SWIFT: <span class="mono">BMUSOMRX</span>
-                </div>
-            </div>
-            <div class="totals">
-                <div class="totals-box">
-                    <div class="t-row"><span>Subtotal (excl. VAT)</span><span class="mono">{{ number_format((float) ($invoice->subtotal ?? 0), 3) }}</span></div>
-                    <div class="t-row"><span>VAT</span><span class="mono">{{ number_format((float) ($invoice->vat_total ?? 0), 3) }}</span></div>
-                    <div class="t-grand"><span>Grand Total (OMR)</span><span class="mono">{{ number_format((float) ($invoice->grand_total ?? 0), 3) }}</span></div>
-                </div>
-                <div class="currency">Currency: Omani Rial (OMR), 3 decimals</div>
-            </div>
-        </div>
+        <table class="wq-sign">
+            <tr>
+                <td>
+                    <div class="for">For {{ $co['name'] }}</div>
+                    <div class="space"></div>
+                    <div class="ln">Authorized Signatory</div>
+                </td>
+                <td>
+                    <div class="for">&nbsp;</div>
+                    <div class="space"></div>
+                    <div class="ln">Receiver's Signature &amp; Stamp<span>Date:</span></div>
+                </td>
+            </tr>
+        </table>
 
-        {{-- SIGNATURES --}}
-        <div class="signatures">
-            <div class="sig">
-                <b>Authorized Finance Officer</b>
-                <span>Raysut Marine Supply &amp; Services</span>
-            </div>
-            <div class="sig">
-                <b>Client Acknowledgment &amp; Stamp</b>
-                <span>Date: ______________________</span>
-            </div>
-        </div>
-
-        <div class="footer">
-            System-generated tax invoice {{ $invoice->invoice_no }} &bull; Printed {{ now()->format('d M Y, H:i') }}
+        <div class="wq-end">
+            This is a computer generated document &bull; System-generated Tax Invoice {{ $invoice->invoice_no }} &bull; Printed {{ now()->format('d M Y, H:i') }}
         </div>
     </div>
-</body>
-</html>
+
+</div>
+@endsection

@@ -10,10 +10,12 @@ use App\Models\Product;
 use App\Models\RetailSale;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
+use App\Models\Warehouse;
 use App\Services\Permit\PermitScreenshotExtractor;
 use App\Services\Permit\PermitVerificationService;
 use App\Services\PosCheckoutService;
 use App\Services\ShiftService;
+use App\Services\StockAvailabilityService;
 use App\Services\StockLedgerService;
 use Exception;
 use Illuminate\Http\Request;
@@ -30,22 +32,53 @@ class PosController extends Controller
         $this->stockLedgerService = $stockLedgerService;
     }
 
-    public function terminal(Request $request)
+    public function terminal(Request $request, PosCheckoutService $checkoutService, StockAvailabilityService $availabilityService)
     {
         $this->authorize('create', RetailSale::class);
 
         $user = auth()->user();
         $currentShift = $this->shiftService->getCurrentShift($user);
+        $counter = $currentShift?->counter;
+        if (! $counter && $user->hasRole('Super Admin')) {
+            $counter = Counter::where('is_active', true)->first();
+        }
+
+        $saleWarehouse = $checkoutService->resolveSaleWarehouse($counter, $counter?->branch_id);
 
         // Fetch products with Master Data UOM, Tax Rates, Pricing Tiers, and Category
         $products = Product::with(['uom', 'taxRate', 'pricingTiers', 'category'])
             ->where('is_active', true)
             ->get();
 
+        $productIds = $products->pluck('product_id')->toArray();
+        $stockMap = $saleWarehouse
+            ? $availabilityService->sellableTotals($productIds, null, $saleWarehouse->warehouse_id)
+            : [];
+
+        foreach ($products as $p) {
+            $p->stock = (float) ($stockMap[$p->product_id] ?? 0.0);
+        }
+
         $taxRates = TaxVatRate::where('is_active', true)->get();
         $uoms = Uom::all();
 
         return view('sales.retail.pos.terminal', compact('currentShift', 'products', 'taxRates', 'uoms'));
+    }
+
+    /**
+     * Stock availability across all active warehouses and retail shops for a product.
+     */
+    public function stockAvailability(Request $request, StockAvailabilityService $availabilityService)
+    {
+        $this->authorize('create', RetailSale::class);
+
+        $validated = $request->validate([
+            'product_id' => 'required|integer|exists:products,product_id',
+        ]);
+
+        $locations = $availabilityService->locationsForProduct((int) $validated['product_id']);
+
+        return response()->json($locations);
     }
 
     /**
@@ -184,7 +217,17 @@ class PosController extends Controller
             'permit_verification' => 'nullable|array',
             'permit' => 'nullable|array',
             'counter_id' => 'nullable|integer|exists:counters,counter_id',
+            'warehouse_id' => 'nullable|integer|exists:warehouses,warehouse_id',
         ]);
+
+        if (! empty($validated['warehouse_id'])) {
+            $wh = Warehouse::find($validated['warehouse_id']);
+            if ($wh && $wh->sales_channel !== 'RETAIL') {
+                throw ValidationException::withMessages([
+                    'warehouse_id' => ["Selected warehouse '{$wh->warehouse_name}' is not a RETAIL facility."],
+                ]);
+            }
+        }
 
         $user = auth()->user();
         $counter = null;
@@ -221,7 +264,8 @@ class PosController extends Controller
                 $validated['cart'],
                 $validated['payment'],
                 $civilId,
-                $permitPayload
+                $permitPayload,
+                ! empty($validated['warehouse_id']) ? (int) $validated['warehouse_id'] : null
             );
 
             if ($request->expectsJson() || $request->ajax()) {

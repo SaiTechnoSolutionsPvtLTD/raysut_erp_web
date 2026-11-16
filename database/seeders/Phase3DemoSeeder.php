@@ -71,7 +71,7 @@ class Phase3DemoSeeder extends Seeder
         // 1. Ensure 4 Branches Exist
         $branchesData = [
             'BR-MCT' => ['name' => 'Muscat Headquarters & Distribution', 'type' => 'MIXED', 'city' => 'Muscat'],
-            'BR-SLL' => ['name' => 'Salalah Regional Depot', 'type' => 'WHOLESALE', 'city' => 'Salalah'],
+            'BR-SLL' => ['name' => 'Salalah Regional Depot', 'type' => 'MIXED', 'city' => 'Salalah'],
             'BR-SOH' => ['name' => 'Sohar Terminal Office', 'type' => 'WHOLESALE', 'city' => 'Sohar'],
             'BR-NZW' => ['name' => 'Nizwa Regional Distribution', 'type' => 'RETAIL', 'city' => 'Nizwa'],
         ];
@@ -99,6 +99,7 @@ class Phase3DemoSeeder extends Seeder
                 'branch_id' => $branches['BR-MCT']->branch_id,
                 'warehouse_name' => 'Muscat Main Distribution Center',
                 'warehouse_type' => 'MAIN',
+                'sales_channel' => 'RETAIL',
                 'is_active' => true,
             ]
         );
@@ -111,6 +112,19 @@ class Phase3DemoSeeder extends Seeder
                 'warehouse_name' => 'Muscat Central Bonded Warehouse',
                 'warehouse_type' => 'DUTY_FREE_BONDED',
                 'customs_bond_ref' => 'BOND-MCT-001',
+                'sales_channel' => 'RETAIL',
+                'is_active' => true,
+            ]
+        );
+
+        $whMctWholesale = Warehouse::updateOrCreate(
+            ['warehouse_code' => 'WH-MCT-WHSL'],
+            [
+                'company_id' => $company->company_id,
+                'branch_id' => $branches['BR-MCT']->branch_id,
+                'warehouse_name' => 'Muscat Wholesale Depot',
+                'warehouse_type' => 'MAIN',
+                'sales_channel' => 'WHOLESALE',
                 'is_active' => true,
             ]
         );
@@ -122,6 +136,19 @@ class Phase3DemoSeeder extends Seeder
                 'branch_id' => $branches['BR-SLL']->branch_id,
                 'warehouse_name' => 'Salalah Main Warehouse',
                 'warehouse_type' => 'MAIN',
+                'sales_channel' => 'RETAIL',
+                'is_active' => true,
+            ]
+        );
+
+        $whSllWholesale = Warehouse::updateOrCreate(
+            ['warehouse_code' => 'WH-SLL-WHSL'],
+            [
+                'company_id' => $company->company_id,
+                'branch_id' => $branches['BR-SLL']->branch_id,
+                'warehouse_name' => 'Salalah Wholesale Depot',
+                'warehouse_type' => 'MAIN',
+                'sales_channel' => 'WHOLESALE',
                 'is_active' => true,
             ]
         );
@@ -133,6 +160,7 @@ class Phase3DemoSeeder extends Seeder
                 'branch_id' => $branches['BR-SOH']->branch_id,
                 'warehouse_name' => 'Sohar Main Warehouse',
                 'warehouse_type' => 'MAIN',
+                'sales_channel' => 'WHOLESALE',
                 'is_active' => true,
             ]
         );
@@ -144,15 +172,15 @@ class Phase3DemoSeeder extends Seeder
                 'branch_id' => $branches['BR-NZW']->branch_id,
                 'warehouse_name' => 'Nizwa Main Depot',
                 'warehouse_type' => 'MAIN',
+                'sales_channel' => 'RETAIL',
                 'is_active' => true,
             ]
         );
 
-        // 3. Counters and Assigned Cashiers for all 4 branches
+        // 3. Counters and Assigned Cashiers for Retail/Mixed branches
         $cashiersConfig = [
             'BR-MCT' => ['username' => 'cashier01', 'name' => 'Muscat Cashier 01', 'counter' => 'CNT-MCT-01', 't_id' => 'POS-T101'],
             'BR-SLL' => ['username' => 'cashier_sll', 'name' => 'Salalah Cashier 01', 'counter' => 'CNT-SLL-01', 't_id' => 'POS-T201'],
-            'BR-SOH' => ['username' => 'cashier_soh', 'name' => 'Sohar Cashier 01', 'counter' => 'CNT-SOH-01', 't_id' => 'POS-T301'],
             'BR-NZW' => ['username' => 'cashier_nzw', 'name' => 'Nizwa Cashier 01', 'counter' => 'CNT-NZW-01', 't_id' => 'POS-T401'],
         ];
 
@@ -185,6 +213,7 @@ class Phase3DemoSeeder extends Seeder
                     'counter_name' => "{$branch->city} Main Counter",
                     'terminal_id' => $cfg['t_id'],
                     'assigned_user_id' => $cashierUser->user_id,
+                    'sales_channel' => 'RETAIL',
                     'is_active' => true,
                 ]
             );
@@ -300,6 +329,49 @@ class Phase3DemoSeeder extends Seeder
 
             WarehouseStock::updateOrCreate(
                 ['warehouse_id' => $wh->warehouse_id, 'batch_id' => $batchTonic->batch_id],
+                [
+                    'product_id' => $nonLiquorProduct->product_id,
+                    'quantity_on_hand' => 500.00,
+                    'quantity_reserved' => 0.00,
+                    'quantity_available' => 500.00,
+                ]
+            );
+        }
+
+        // Duty-Paid Stock in Wholesale Depots for MIXED branches
+        foreach (['BR-MCT' => $whMctWholesale, 'BR-SLL' => $whSllWholesale] as $bCode => $wh) {
+            $batchLiquorWholesale = StockBatch::updateOrCreate(
+                ['batch_number' => "BATCH-{$bCode}-WHSL-JW-DP"],
+                [
+                    'product_id' => $liquorProduct->product_id,
+                    'manufacture_date' => '2025-10-01',
+                    'expiry_date' => '2030-10-01',
+                    'duty_status' => 'DUTY_PAID',
+                ]
+            );
+
+            WarehouseStock::updateOrCreate(
+                ['warehouse_id' => $wh->warehouse_id, 'batch_id' => $batchLiquorWholesale->batch_id],
+                [
+                    'product_id' => $liquorProduct->product_id,
+                    'quantity_on_hand' => 100.00,
+                    'quantity_reserved' => 0.00,
+                    'quantity_available' => 100.00,
+                ]
+            );
+
+            $batchTonicWholesale = StockBatch::updateOrCreate(
+                ['batch_number' => "BATCH-{$bCode}-WHSL-TONIC-DP"],
+                [
+                    'product_id' => $nonLiquorProduct->product_id,
+                    'manufacture_date' => '2026-01-01',
+                    'expiry_date' => '2027-01-01',
+                    'duty_status' => 'DUTY_PAID',
+                ]
+            );
+
+            WarehouseStock::updateOrCreate(
+                ['warehouse_id' => $wh->warehouse_id, 'batch_id' => $batchTonicWholesale->batch_id],
                 [
                     'product_id' => $nonLiquorProduct->product_id,
                     'quantity_on_hand' => 500.00,

@@ -45,6 +45,9 @@
                         {{ $this->formatOMR($totalStockOnHandValue) }}
                     </div>
                     <p class="text-[11px] text-slate-500 font-medium mt-1">Across all warehouses</p>
+                    @if(isset($lowStockProductsCount) && $lowStockProductsCount > 0)
+                        <p class="text-[11px] font-bold text-amber-600 mt-1">Low stock products: {{ $lowStockProductsCount }}</p>
+                    @endif
                 </div>
             </div>
 

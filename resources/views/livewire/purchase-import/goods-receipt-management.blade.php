@@ -104,7 +104,7 @@
 
             <!-- Warehouse Filter -->
             <div>
-                <select wire:model.live="warehouse_filter" class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-xs font-semibold text-slate-800 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10">
+                <select wire:model.live="warehouse_filter" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-xs font-semibold text-slate-800 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 pl-3 pr-9 truncate">
                     <option value="">All Warehouses</option>
                     @foreach($warehouses as $w)
                         <option value="{{ $w->warehouse_id }}">{{ $w->warehouse_name }}</option>
@@ -114,7 +114,7 @@
 
             <!-- Discrepancy Status Filter -->
             <div>
-                <select wire:model.live="discrepancy_filter" class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-xs font-semibold text-slate-800 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10">
+                <select wire:model.live="discrepancy_filter" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-xs font-semibold text-slate-800 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 pl-3 pr-9 truncate">
                     <option value="">All Receipt Statuses</option>
                     <option value="clean">Clean Receipts</option>
                     <option value="discrepancy">Discrepancy Flagged</option>
@@ -302,7 +302,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Associated Purchase Order *</label>
-                                        <select wire:model.live="po_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model.live="po_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             <option value="">-- Select Purchase Order --</option>
                                             @foreach($purchaseOrders as $p)
                                                 <option value="{{ $p->po_id }}">
@@ -331,7 +331,7 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Receiving Warehouse *</label>
-                                        <select wire:model="warehouse_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model="warehouse_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             <option value="">-- Select Warehouse --</option>
                                             @foreach($warehouses as $w)
                                                 <option value="{{ $w->warehouse_id }}">{{ $w->warehouse_name }}</option>
@@ -348,7 +348,7 @@
 
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Receiving Officer *</label>
-                                        <select wire:model="received_by" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model="received_by" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             @foreach($users as $u)
                                                 <option value="{{ $u->user_id }}">{{ $u->full_name ?? $u->name }}</option>
                                             @endforeach

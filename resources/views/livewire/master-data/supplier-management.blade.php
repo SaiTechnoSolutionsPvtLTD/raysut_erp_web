@@ -23,7 +23,7 @@
             </div>
 
             <!-- Country Filter -->
-            <select wire:model.live="country_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="country_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Countries</option>
                 @foreach($allCountries as $c)
                     <option value="{{ $c }}">{{ $c }}</option>
@@ -31,7 +31,7 @@
             </select>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Status</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -61,41 +61,41 @@
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     <tr>
-                        <th class="px-6 py-4">Code</th>
-                        <th class="px-6 py-4">Supplier Name</th>
-                        <th class="px-6 py-4">Country & Currency</th>
-                        <th class="px-6 py-4">Payment Terms</th>
-                        <th class="px-6 py-4">Import License</th>
-                        <th class="px-6 py-4">Linked Orders</th>
-                        <th class="px-6 py-4">Status</th>
+                        <th class="px-4 py-3">Code</th>
+                        <th class="px-4 py-3">Supplier Name</th>
+                        <th class="px-4 py-3">Country & Currency</th>
+                        <th class="px-4 py-3">Payment Terms</th>
+                        <th class="px-4 py-3 hidden lg:table-cell">Import License</th>
+                        <th class="px-4 py-3">Linked Orders</th>
+                        <th class="px-4 py-3">Status</th>
                         @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                        <th class="px-6 py-4 text-right">Actions</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                         @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($suppliers as $sup)
                         <tr class="hover:bg-slate-50/60 transition">
-                            <td class="px-6 py-4 font-mono font-bold text-slate-800 text-xs">{{ $sup->supplier_code }}</td>
-                            <td class="px-6 py-4 font-semibold text-slate-900">
+                            <td class="px-4 py-3 font-mono font-bold text-slate-800 text-xs">{{ $sup->supplier_code }}</td>
+                            <td class="px-4 py-3 font-semibold text-slate-900">
                                 <div>{{ $sup->supplier_name }}</div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <div class="font-medium text-slate-800 text-xs">{{ $sup->country }}</div>
                                 <div class="text-[11px] font-mono text-slate-400">{{ $sup->currency_code }}</div>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-600">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-600">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
                                     {{ $sup->payment_terms_days }} Days
                                 </span>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-600">{{ $sup->import_license_no ?? '-' }}</td>
-                            <td class="px-6 py-4 font-mono text-xs">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-600 hidden lg:table-cell">{{ $sup->import_license_no ?? '-' }}</td>
+                            <td class="px-4 py-3 font-mono text-xs">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold text-[11px] border border-blue-200">
                                     {{ $sup->purchase_orders_count }} PO(s)
                                 </span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @if($sup->is_active)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Active
@@ -107,7 +107,7 @@
                                 @endif
                             </td>
                             @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     @if(auth()->user()?->hasPermission('Master Data', 'EDIT'))
                                     <button wire:click="editSupplier({{ $sup->supplier_id }})" @click="open = true" class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition" title="Edit Supplier">
@@ -125,7 +125,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-6 py-8 text-center text-slate-400">No suppliers found.</td>
+                            <td colspan="8" class="px-4 py-8 text-center text-slate-400">No suppliers found.</td>
                         </tr>
                     @endforelse
                 </tbody>

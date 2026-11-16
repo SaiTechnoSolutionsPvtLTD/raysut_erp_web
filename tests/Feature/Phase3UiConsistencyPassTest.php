@@ -68,12 +68,15 @@ class Phase3UiConsistencyPassTest extends TestCase
             ]);
 
         $this->warehouseMct = Warehouse::where('branch_id', $this->branchMct->branch_id)
+            ->where('sales_channel', 'WHOLESALE')
             ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
             ->first()
-            ?: Warehouse::firstOrCreate(['warehouse_code' => 'WH-MCT-DOM'], [
-                'warehouse_name' => 'Muscat Domestic Store',
+            ?: Warehouse::firstOrCreate(['warehouse_code' => 'WH-MCT-WHSL'], [
+                'company_id' => $this->branchMct->company_id,
+                'warehouse_name' => 'Muscat Wholesale Depot',
                 'branch_id' => $this->branchMct->branch_id,
-                'warehouse_type' => 'DOMESTIC_DUTY_PAID',
+                'warehouse_type' => 'MAIN',
+                'sales_channel' => 'WHOLESALE',
                 'is_active' => true,
             ]);
 

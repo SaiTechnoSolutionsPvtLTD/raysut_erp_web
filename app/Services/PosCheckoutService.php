@@ -101,13 +101,14 @@ class PosCheckoutService
         array $cart,
         array $payment,
         mixed $civilIdOrPermit = null,
-        ?array $permitData = null
+        ?array $permitData = null,
+        ?int $warehouseId = null
     ): RetailSale {
         if (empty($cart)) {
             throw new Exception("Cart is empty. Please add products before checking out.");
         }
 
-        return DB::transaction(function () use ($user, $counter, $cart, $payment, $civilIdOrPermit, $permitData) {
+        return DB::transaction(function () use ($user, $counter, $cart, $payment, $civilIdOrPermit, $permitData, $warehouseId) {
             // a. Require open shift
             $shift = $this->shiftService->getCurrentShift($user);
             if (! $shift) {
@@ -238,19 +239,17 @@ class PosCheckoutService
             }
 
             // d. Deduct stock via StockLedgerService::deductSaleStock(..., 'RETAIL')
-            $warehouse = Warehouse::where('branch_id', $counter->branch_id)
-                ->where('is_active', true)
-                ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
-                ->first();
-
-            if (! $warehouse) {
-                $warehouse = Warehouse::where('branch_id', $counter->branch_id)
-                    ->where('is_active', true)
-                    ->first();
-            }
-
-            if (! $warehouse) {
-                $warehouse = Warehouse::where('is_active', true)->firstOrFail();
+            // Resolve warehouse: prefer RETAIL sales channel warehouse of counter's branch
+            if ($warehouseId) {
+                $warehouse = Warehouse::findOrFail($warehouseId);
+                if ($warehouse->sales_channel !== 'RETAIL') {
+                    throw new Exception("Selected warehouse '{$warehouse->warehouse_name}' is not a RETAIL facility.");
+                }
+            } else {
+                $warehouse = $this->resolveSaleWarehouse($counter);
+                if (! $warehouse) {
+                    throw new Exception("No active retail warehouse found for sale.");
+                }
             }
 
             // e. Validate payment
@@ -564,18 +563,8 @@ class PosCheckoutService
                 throw new Exception("Cannot void sale #{$sale->receipt_no}: Cashier shift #{$shift->shift_id} is {$shift->status}. Voids are only permitted while the shift is OPEN.");
             }
 
-            // Resolve branch warehouse for stock reversal
-            $warehouse = Warehouse::where('branch_id', $sale->branch_id)
-                ->where('is_active', true)
-                ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
-                ->first();
-
-            if (! $warehouse) {
-                $warehouse = Warehouse::where('branch_id', $sale->branch_id)
-                    ->where('is_active', true)
-                    ->first();
-            }
-
+            // Resolve branch warehouse for stock reversal (prefer RETAIL sales channel)
+            $warehouse = $this->resolveSaleWarehouse(null, $sale->branch_id);
             if (! $warehouse) {
                 $warehouse = Warehouse::where('is_active', true)->firstOrFail();
             }
@@ -629,5 +618,55 @@ class PosCheckoutService
 
             return $sale->fresh(['items.product', 'items.batch', 'items.uom', 'permitVerification', 'counter', 'branch', 'cashier']);
         });
+    }
+
+    /**
+     * Resolve the sale warehouse for a counter or branch, preferring RETAIL sales channel warehouses.
+     */
+    public function resolveSaleWarehouse(?Counter $counter = null, ?int $branchId = null): ?Warehouse
+    {
+        $branchId = $counter?->branch_id ?? $branchId;
+
+        if ($branchId) {
+            $warehouse = Warehouse::where('branch_id', $branchId)
+                ->where('sales_channel', 'RETAIL')
+                ->where('is_active', true)
+                ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+                ->first();
+
+            if (! $warehouse) {
+                $warehouse = Warehouse::where('branch_id', $branchId)
+                    ->where('sales_channel', 'RETAIL')
+                    ->where('is_active', true)
+                    ->first();
+            }
+
+            if (! $warehouse) {
+                $warehouse = Warehouse::where('branch_id', $branchId)
+                    ->where('is_active', true)
+                    ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+                    ->first();
+            }
+
+            if (! $warehouse) {
+                $warehouse = Warehouse::where('branch_id', $branchId)
+                    ->where('is_active', true)
+                    ->first();
+            }
+
+            if ($warehouse) {
+                return $warehouse;
+            }
+        }
+
+        $warehouse = Warehouse::where('sales_channel', 'RETAIL')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $warehouse) {
+            $warehouse = Warehouse::where('is_active', true)->first();
+        }
+
+        return $warehouse;
     }
 }

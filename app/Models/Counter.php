@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Traits\Auditable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Counter extends Model
 {
@@ -21,6 +23,7 @@ class Counter extends Model
         'counter_name',
         'terminal_id',
         'assigned_user_id',
+        'sales_channel',
         'is_active',
     ];
 
@@ -28,6 +31,16 @@ class Counter extends Model
         'is_active' => 'boolean',
         'assigned_user_id' => 'integer',
     ];
+
+    public function scopeRetail(Builder $query): Builder
+    {
+        return $query->where('sales_channel', 'RETAIL');
+    }
+
+    public function scopeWholesale(Builder $query): Builder
+    {
+        return $query->where('sales_channel', 'WHOLESALE');
+    }
 
     public function branch(): BelongsTo
     {
@@ -47,5 +60,10 @@ class Counter extends Model
     public function shifts(): HasMany
     {
         return $this->hasMany(CashierShift::class, 'counter_id', 'counter_id');
+    }
+
+    public function currentShift(): HasOne
+    {
+        return $this->hasOne(CashierShift::class, 'counter_id', 'counter_id')->where('status', 'OPEN');
     }
 }

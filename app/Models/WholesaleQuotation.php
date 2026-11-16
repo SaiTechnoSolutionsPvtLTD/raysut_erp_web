@@ -24,16 +24,23 @@ class WholesaleQuotation extends Model
         'valid_until',
         'status',
         'subtotal',
+        'packing_charge',
+        'packing_vat_rate',
+        'packing_vat_amount',
         'vat_total',
         'grand_total',
         'payment_terms_days',
         'notes',
         'created_by',
+        'prepared_by',
     ];
 
     protected $casts = [
         'valid_until' => 'date',
         'subtotal' => 'decimal:3',
+        'packing_charge' => 'decimal:3',
+        'packing_vat_rate' => 'decimal:2',
+        'packing_vat_amount' => 'decimal:3',
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'payment_terms_days' => 'integer',
@@ -52,6 +59,11 @@ class WholesaleQuotation extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by', 'user_id');
+    }
+
+    public function preparedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'prepared_by', 'user_id');
     }
 
     public function items(): HasMany

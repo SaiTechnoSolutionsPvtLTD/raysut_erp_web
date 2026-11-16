@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\ShiftService;
 use Exception;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -35,8 +37,10 @@ class ShiftManagement extends Component
     public bool $showCloseModal = false;
     public ?int $closeShiftId = null;
     public ?CashierShift $closeShift = null;
+    public float $expectedCash = 0.000;
     public float $countedCash = 0.000;
     public float $cardTotal = 0.000;
+    public float $liveVariance = 0.000;
     public string $closeNotes = '';
 
     // Supervisor Approve/Reject Modal
@@ -50,6 +54,24 @@ class ShiftManagement extends Component
     public bool $showDetailsModal = false;
     public ?int $selectedShiftId = null;
     public ?CashierShift $selectedShift = null;
+
+    // Shift Closed Report Modal
+    public bool $showReportModal = false;
+    public string $reportUrl = '';
+    public ?int $closedShiftId = null;
+
+    public function mount(): void
+    {
+        if (request()->has('close')) {
+            $shiftId = (int) request()->get('close');
+            $user = auth()->user();
+            if ($user && ($shift = CashierShift::find($shiftId))) {
+                if ($shift->status === 'OPEN' && $user->can('close', $shift)) {
+                    $this->openCloseModal($shift->shift_id);
+                }
+            }
+        }
+    }
 
     public function updatingSearch(): void
     {
@@ -80,7 +102,9 @@ class ShiftManagement extends Component
     public function updatedOpenBranchId(): void
     {
         $user = auth()->user();
-        $counter = Counter::where('is_active', true)
+        $counter = Counter::retail()
+            ->where('is_active', true)
+            ->whereHas('branch', fn($q) => $q->whereIn('branch_type', ['RETAIL', 'MIXED']))
             ->when($this->openBranchId !== '', fn($q) => $q->where('branch_id', $this->openBranchId))
             ->where(function ($q) use ($user) {
                 if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin')) {
@@ -138,8 +162,10 @@ class ShiftManagement extends Component
             $this->openBranchId = (string) (session('active_branch_id') ?: $this->branch_filter);
         }
 
-        // Auto-select first available counter for this user
-        $counter = Counter::where('is_active', true)
+        // Auto-select first available retail counter for this user
+        $counter = Counter::retail()
+            ->where('is_active', true)
+            ->whereHas('branch', fn($q) => $q->whereIn('branch_type', ['RETAIL', 'MIXED']))
             ->when($this->openBranchId !== '', fn($q) => $q->where('branch_id', $this->openBranchId))
             ->where(function ($q) use ($user) {
                 if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin')) {
@@ -161,6 +187,14 @@ class ShiftManagement extends Component
             'openFloat' => ['required', 'numeric', 'min:0'],
             'openNotes' => ['nullable', 'string', 'max:500'],
         ]);
+
+        $counter = Counter::with('branch')->findOrFail((int) $this->openCounterId);
+        if ($counter->sales_channel !== 'RETAIL' || ($counter->branch && ! in_array($counter->branch->branch_type, ['RETAIL', 'MIXED']))) {
+            $err = "Counter '{$counter->counter_name}' cannot be used for cashier shifts because it is not a retail counter.";
+            session()->flash('error', $err);
+            $this->dispatch('notify', type: 'error', title: 'Action Failed', message: $err);
+            return;
+        }
 
         $user = auth()->user();
         $targetUser = $user;
@@ -209,10 +243,34 @@ class ShiftManagement extends Component
 
         $this->closeShiftId = $id;
         $this->closeShift = $shift;
-        $this->countedCash = (float) $shift->expected_cash;
-        $this->cardTotal = (float) $shift->card_total;
+
+        // Calculate live expected cash and card sales from retail_sales
+        $cashNetSales = 0.000;
+        $cardSales = 0.000;
+        if (Schema::hasTable('retail_sales')) {
+            $completedSales = DB::table('retail_sales')
+                ->where('cashier_shift_id', $shift->shift_id)
+                ->where('status', 'COMPLETED')
+                ->get();
+
+            foreach ($completedSales as $sale) {
+                $cashNet = (float) $sale->cash_amount - (float) $sale->change_given;
+                $cashNetSales += max(0, $cashNet);
+                $cardSales += (float) $sale->card_amount;
+            }
+        }
+
+        $this->expectedCash = (float) $shift->opening_float + $cashNetSales;
+        $this->cardTotal = $cardSales;
+        $this->countedCash = $this->expectedCash;
+        $this->liveVariance = 0.000;
         $this->closeNotes = '';
         $this->showCloseModal = true;
+    }
+
+    public function updatedCountedCash($value): void
+    {
+        $this->liveVariance = (float) $value - $this->expectedCash;
     }
 
     public function executeCloseShift(ShiftService $shiftService): void
@@ -233,24 +291,15 @@ class ShiftManagement extends Component
                 $shift,
                 (float) $this->countedCash,
                 (float) $this->cardTotal,
-                $this->closeNotes ?: null
+                $this->closeNotes ?: null,
+                5.000,
+                auth()->user()
             );
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Branch & Shift Operations',
-                'action' => 'SHIFT_CLOSE',
-                'record_table' => 'cashier_shifts',
-                'record_id' => $closedShift->shift_id,
-                'details_json' => [
-                    'counted_cash' => $closedShift->counted_cash,
-                    'variance' => $closedShift->variance,
-                    'variance_status' => $closedShift->variance_status,
-                ],
-                'ip_address' => request()->ip(),
-            ]);
-
             $this->showCloseModal = false;
+            $this->closedShiftId = $closedShift->shift_id;
+            $this->reportUrl = route('shifts.print', $closedShift->shift_id);
+            $this->showReportModal = true;
             $msg = "Shift #{$closedShift->shift_id} closed successfully. Variance: OMR " . number_format($closedShift->variance, 3);
             session()->flash('message', $msg);
             $this->dispatch('notify', type: 'success', title: 'Shift Closed', message: $msg);
@@ -362,6 +411,13 @@ class ShiftManagement extends Component
         $this->selectedShift = null;
     }
 
+    public function closeReportModal(): void
+    {
+        $this->showReportModal = false;
+        $this->reportUrl = '';
+        $this->closedShiftId = null;
+    }
+
     public function render(ShiftService $shiftService)
     {
         $this->authorize('viewAny', CashierShift::class);
@@ -394,11 +450,13 @@ class ShiftManagement extends Component
         }
 
         $branches = ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))
-            ? Branch::where('is_active', true)->orderBy('branch_name')->get()
-            : $user->branches;
+            ? Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED'])->orderBy('branch_name')->get()
+            : $user->branches()->whereIn('branch_type', ['RETAIL', 'MIXED'])->get();
 
-        $counterQuery = Counter::with(['branch', 'assignedCashier'])
-            ->where('is_active', true);
+        $counterQuery = Counter::retail()
+            ->with(['branch', 'assignedCashier'])
+            ->where('is_active', true)
+            ->whereHas('branch', fn($q) => $q->whereIn('branch_type', ['RETAIL', 'MIXED']));
 
         if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin')) {
             $accessibleBranchIds = $user->branches->pluck('branch_id')->push($user->default_branch_id)->filter();

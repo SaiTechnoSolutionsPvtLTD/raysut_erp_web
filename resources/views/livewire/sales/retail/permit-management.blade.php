@@ -23,7 +23,7 @@
             </div>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="USED">Used (Billed)</option>
                 <option value="VOIDED">Voided</option>
@@ -31,7 +31,7 @@
             </select>
 
             <!-- Method Filter -->
-            <select wire:model.live="method_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="method_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Methods</option>
                 <option value="MANUAL">Manual Entry</option>
                 <option value="SCREENSHOT">Screenshot OCR</option>
@@ -39,7 +39,7 @@
 
             <!-- Branch Filter (HQ only) -->
             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -87,87 +87,74 @@
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
+                <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80 sticky top-0 z-10">
                     <tr>
-                        <th class="px-6 py-3.5">Receipt #</th>
-                        <th class="px-6 py-3.5">Holder</th>
-                        <th class="px-6 py-3.5">Permit #</th>
-                        <th class="px-6 py-3.5">Branch & Cashier</th>
-                        <th class="px-6 py-3.5">Verified At</th>
-                        <th class="px-6 py-3.5 text-right">Annual Limit</th>
-                        <th class="px-6 py-3.5 text-right">Remaining</th>
-                        <th class="px-6 py-3.5 text-right">Controlled Total</th>
-                        <th class="px-6 py-3.5">Method</th>
-                        <th class="px-6 py-3.5">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-3 py-3">Receipt &amp; Time</th>
+                        <th class="px-3 py-3">Permit Holder</th>
+                        <th class="px-3 py-3 text-right">Controlled Total</th>
+                        <th class="px-3 py-3 text-right">Quota Remaining</th>
+                        <th class="px-3 py-3 hidden xl:table-cell">Method</th>
+                        <th class="px-3 py-3">Status</th>
+                        <th class="px-3 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($verifications as $v)
                         <tr class="hover:bg-slate-50/60 transition group">
-                            <!-- Receipt No -->
-                            <td class="px-6 py-4 font-mono font-bold text-xs text-slate-900">
+                            <!-- Receipt No & Verified Time -->
+                            <td class="px-3 py-3">
                                 @if($v->retailSale)
-                                    <a href="{{ route('pos.receipt', $v->retailSale->id) }}" target="_blank" class="text-rmsc-red hover:underline" title="View Printable Receipt">
+                                    <a href="{{ route('pos.receipt', $v->retailSale->id) }}" target="_blank" class="font-mono font-bold text-xs text-rmsc-red hover:underline block" title="View Printable Receipt">
                                         {{ $v->retailSale->receipt_no }}
                                     </a>
                                 @else
-                                    <span class="text-slate-400">-</span>
+                                    <span class="font-mono text-xs text-slate-400 block">-</span>
                                 @endif
+                                <span class="text-[10px] text-slate-400 font-mono block mt-0.5">
+                                    {{ $v->verified_at ? $v->verified_at->format('d M H:i') : '-' }}
+                                </span>
                             </td>
 
-                            <!-- Holder + Civil ID -->
-                            <td class="px-6 py-4">
+                            <!-- Holder + Civil ID + Permit # -->
+                            <td class="px-3 py-3">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $v->holder_name }}</div>
-                                <div class="text-[11px] font-mono text-slate-400">
+                                <div class="text-[11px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap mt-0.5">
                                     @if($canViewFullCivilId)
                                         <span class="text-slate-600" title="Authorized unmasked Civil ID">{{ $v->civil_id }}</span>
                                     @else
-                                        {{ $v->masked_civil_id }}
+                                        <span>{{ $v->masked_civil_id }}</span>
+                                    @endif
+                                    @if($v->permit_no)
+                                        <span class="text-slate-600 font-mono">&bull; P:{{ $v->permit_no }}</span>
+                                    @endif
+                                    @if($v->branch)
+                                        <span class="text-slate-500 font-sans text-[10px]">&bull; {{ $v->branch->branch_code }}</span>
                                     @endif
                                 </div>
                             </td>
 
-                            <!-- Permit No -->
-                            <td class="px-6 py-4 font-mono text-xs text-slate-700">
-                                {{ $v->permit_no ?? '-' }}
+                            <!-- Controlled Total -->
+                            <td class="px-3 py-3 font-mono text-xs text-right whitespace-nowrap">
+                                <span class="font-bold text-slate-900">{{ number_format($v->controlled_total, 3) }}</span>
+                                <span class="text-[10px] font-sans text-slate-400 ml-0.5">OMR</span>
                             </td>
 
-                            <!-- Branch & Cashier -->
-                            <td class="px-6 py-4">
-                                <div class="font-semibold text-slate-900 text-xs">{{ $v->branch?->branch_name ?? '-' }}</div>
-                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $v->enteredBy?->full_name ?? '-' }}</div>
-                            </td>
-
-                            <!-- Verified At -->
-                            <td class="px-6 py-4 text-xs font-mono text-slate-600">
-                                <div class="font-medium text-slate-800">{{ $v->verified_at ? $v->verified_at->format('d M H:i') : '-' }}</div>
-                            </td>
-
-                            <!-- Annual Limit -->
-                            <td class="px-6 py-4 font-mono text-xs text-slate-700 text-right">
-                                {{ $v->annual_limit !== null ? number_format($v->annual_limit, 3) : '-' }}
-                            </td>
-
-                            <!-- Remaining -->
-                            <td class="px-6 py-4 font-mono text-xs text-right">
+                            <!-- Remaining Quota & Annual Limit -->
+                            <td class="px-3 py-3 font-mono text-xs text-right whitespace-nowrap">
                                 @if($v->remaining_amount !== null)
-                                    <span class="{{ (float)$v->remaining_amount > 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-bold' }}">
-                                        {{ number_format($v->remaining_amount, 3) }}
-                                    </span>
+                                    <div class="{{ (float)$v->remaining_amount > 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold' }}">
+                                        {{ number_format($v->remaining_amount, 3) }} <span class="text-[10px] font-sans font-normal text-slate-400">OMR</span>
+                                    </div>
+                                    @if($v->annual_limit !== null)
+                                        <div class="text-[10px] text-slate-400 font-normal">Limit: {{ number_format($v->annual_limit, 3) }}</div>
+                                    @endif
                                 @else
                                     <span class="text-slate-400">-</span>
                                 @endif
                             </td>
 
-                            <!-- Controlled Total -->
-                            <td class="px-6 py-4 font-mono text-xs text-right">
-                                <span class="font-bold text-slate-900">{{ number_format($v->controlled_total, 3) }}</span>
-                                <span class="text-[10px] font-sans text-slate-400">OMR</span>
-                            </td>
-
-                            <!-- Entry Method -->
-                            <td class="px-6 py-4">
+                            <!-- Entry Method (xl only) -->
+                            <td class="px-3 py-3 hidden xl:table-cell whitespace-nowrap">
                                 @if($v->entry_method === 'SCREENSHOT')
                                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border bg-purple-50 text-purple-700 border-purple-200">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -181,7 +168,7 @@
                             </td>
 
                             <!-- Status -->
-                            <td class="px-6 py-4">
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 @php
                                     $statusPills = [
                                         'USED' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -196,7 +183,7 @@
                             </td>
 
                             <!-- Actions -->
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-3 py-3 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end space-x-1">
                                     <!-- View Verification Details -->
                                     <button type="button" wire:click="openDetailModal({{ $v->id }})" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition cursor-pointer" title="View Verification Details">
@@ -214,7 +201,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="7" class="px-4 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No permit verifications found.</p>

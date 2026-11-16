@@ -15,6 +15,7 @@ use App\Models\WholesaleQuotation;
 use App\Models\WholesaleQuotationItem;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class QuotationService
 {
@@ -40,7 +41,7 @@ class QuotationService
 
             $quoteNo = $this->sequenceService->generateNumber($branchId, 'WQ');
 
-            $quotation = WholesaleQuotation::create([
+            $quoteData = [
                 'quote_no' => $quoteNo,
                 'customer_id' => $customer->customer_id,
                 'branch_id' => $branchId,
@@ -52,7 +53,13 @@ class QuotationService
                 'subtotal' => 0,
                 'vat_total' => 0,
                 'grand_total' => 0,
-            ]);
+            ];
+
+            if (Schema::hasColumn('wholesale_quotations', 'prepared_by')) {
+                $quoteData['prepared_by'] = $data['prepared_by'] ?? $user->user_id;
+            }
+
+            $quotation = WholesaleQuotation::create($quoteData);
 
             $subtotal = 0.0;
             $vatTotal = 0.0;
@@ -90,9 +97,17 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
+            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
+            $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
+            $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
+
+            $quotation->packing_charge = $packingCharge;
+            $quotation->packing_vat_rate = $packingVatRate;
+            $quotation->packing_vat_amount = $packingVatAmount;
             $quotation->subtotal = $subtotal;
-            $quotation->vat_total = $vatTotal;
-            $quotation->grand_total = round($subtotal + $vatTotal, 3);
+            $quotation->vat_total = round($vatTotal + $packingVatAmount, 3);
+            $quotation->grand_total = round($subtotal + $packingCharge + $quotation->vat_total, 3);
             $quotation->save();
 
             AuditLog::create([
@@ -130,6 +145,9 @@ class QuotationService
             $quotation->valid_until = $data['valid_until'] ?? $quotation->valid_until;
             $quotation->payment_terms_days = $data['payment_terms_days'] ?? $quotation->payment_terms_days;
             $quotation->notes = $data['notes'] ?? $quotation->notes;
+            if (isset($data['prepared_by']) && Schema::hasColumn('wholesale_quotations', 'prepared_by')) {
+                $quotation->prepared_by = $data['prepared_by'];
+            }
 
             // Recreate items
             $quotation->items()->delete();
@@ -165,9 +183,17 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
+            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
+            $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
+            $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
+
+            $quotation->packing_charge = $packingCharge;
+            $quotation->packing_vat_rate = $packingVatRate;
+            $quotation->packing_vat_amount = $packingVatAmount;
             $quotation->subtotal = $subtotal;
-            $quotation->vat_total = $vatTotal;
-            $quotation->grand_total = round($subtotal + $vatTotal, 3);
+            $quotation->vat_total = round($vatTotal + $packingVatAmount, 3);
+            $quotation->grand_total = round($subtotal + $packingCharge + $quotation->vat_total, 3);
             $quotation->save();
 
             AuditLog::create([
@@ -282,6 +308,9 @@ class QuotationService
                 'warehouse_id' => $warehouse->warehouse_id,
                 'status' => 'DRAFT',
                 'subtotal' => $quotation->subtotal,
+                'packing_charge' => $quotation->packing_charge ?? 0,
+                'packing_vat_rate' => $quotation->packing_vat_rate ?? 0,
+                'packing_vat_amount' => $quotation->packing_vat_amount ?? 0,
                 'vat_total' => $quotation->vat_total,
                 'grand_total' => $quotation->grand_total,
                 'payment_terms_days' => $quotation->payment_terms_days,

@@ -44,4 +44,9 @@ class Supplier extends Model
     {
         return $this->hasMany(PurchaseOrder::class, 'supplier_id', 'supplier_id');
     }
+
+    public function supplierPrices()
+    {
+        return $this->hasMany(SupplierPrice::class, 'supplier_id', 'supplier_id');
+    }
 }

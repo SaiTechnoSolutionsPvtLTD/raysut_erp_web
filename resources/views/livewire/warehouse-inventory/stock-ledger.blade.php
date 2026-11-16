@@ -21,7 +21,7 @@
         </div>
 
         <!-- Warehouse Filter -->
-        <select wire:model.live="warehouse_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer truncate">
+        <select wire:model.live="warehouse_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
             <option value="">All Warehouses</option>
             @foreach($warehouses as $wh)
                 <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_code }} ({{ $wh->warehouse_name }})</option>
@@ -30,7 +30,7 @@
 
         <!-- Branch Filter (HQ Only) -->
         @if($isHq)
-            <select wire:model.live="branch_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer truncate">
+            <select wire:model.live="branch_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -39,7 +39,7 @@
         @endif
 
         <!-- Movement Type Filter -->
-        <select wire:model.live="movement_type_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer truncate">
+        <select wire:model.live="movement_type_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
             <option value="">All Movements</option>
             <option value="SALES_RETAIL">Retail Sales (Deduction)</option>
             <option value="SALES_RETAIL_VOID">Retail Void (Reversal)</option>
@@ -53,7 +53,7 @@
         </select>
 
         <!-- Duty Status Filter -->
-        <select wire:model.live="duty_status_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer truncate">
+        <select wire:model.live="duty_status_filter" class="w-full min-w-0 h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
             <option value="">All Duty Status</option>
             <option value="DUTY_PAID">Duty-Paid</option>
             <option value="DUTY_FREE_BONDED">Duty-Free / Bonded</option>

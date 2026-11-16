@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Product;
+use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WholesaleQuotation;
 use App\Services\QuotationService;
@@ -35,12 +36,19 @@ class QuotationManagement extends Component
     // Form fields
     public ?int $customer_id = null;
     public ?int $branch_id = null;
+    public ?int $prepared_by = null;
     public string $valid_until = '';
     public ?int $payment_terms_days = 30;
     public string $notes = '';
 
     // Dynamic line items
     public array $items = [];
+
+    // Packing Charge & VAT
+    public $packing_charge = 0.0;
+    public $packing_vat_rate = 5.0;
+    public float $packing_vat_amount = 0.0;
+    public string $payment_term_name = '';
 
     // Totals
     public float $subtotal = 0.0;
@@ -69,8 +77,11 @@ class QuotationManagement extends Component
         return [
             'customer_id' => ['required', 'exists:customers,customer_id'],
             'branch_id' => ['required', 'exists:branches,branch_id'],
+            'prepared_by' => ['nullable', 'exists:users,user_id'],
             'valid_until' => ['required', 'date'],
             'payment_terms_days' => ['nullable', 'integer', 'min:0'],
+            'packing_charge' => ['nullable', 'numeric', 'min:0'],
+            'packing_vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,product_id'],
@@ -84,8 +95,11 @@ class QuotationManagement extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        if ($user && ! ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))) {
-            $this->branch_id = $user->default_branch_id;
+        if ($user) {
+            $this->prepared_by = $user->user_id;
+            if (! ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))) {
+                $this->branch_id = $user->default_branch_id;
+            }
         }
     }
 
@@ -127,10 +141,11 @@ class QuotationManagement extends Component
 
             $user = auth()->user();
             $this->resetValidation();
-            $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes']);
+            $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'packing_charge', 'packing_vat_amount', 'payment_term_name']);
             $this->isEdit = false;
             $this->valid_until = now()->addDays(30)->toDateString();
             $this->payment_terms_days = 30;
+            $this->packing_vat_rate = 5.0;
 
             if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin')) {
                 $this->branch_id = session('active_branch_id') ?: Branch::where('is_active', true)->value('branch_id');
@@ -154,11 +169,31 @@ class QuotationManagement extends Component
     public function updatedCustomerId($val): void
     {
         if ($val) {
-            $cust = Customer::find($val);
-            if ($cust && $cust->payment_terms_days !== null) {
-                $this->payment_terms_days = (int) $cust->payment_terms_days;
+            $cust = Customer::with('paymentTerm')->find($val);
+            if ($cust) {
+                $this->payment_terms_days = (int) $cust->getEffectivePaymentTermsDays();
+                $this->payment_term_name = $cust->paymentTerm?->term_name ?? ($cust->payment_terms_days !== null ? "{$cust->payment_terms_days} Days" : '');
+            }
+        } else {
+            $this->payment_term_name = '';
+        }
+
+        foreach ($this->items as $idx => $item) {
+            if (! empty($item['product_id']) && ($item['price_source'] ?? '') !== 'MANUAL') {
+                $this->resolveLinePrice($idx, (int) $item['product_id'], (float) ($item['quantity'] ?? 1));
+                $this->calculateLine($idx);
             }
         }
+    }
+
+    public function updatedPackingCharge(): void
+    {
+        $this->recalculateTotals();
+    }
+
+    public function updatedPackingVatRate(): void
+    {
+        $this->recalculateTotals();
     }
 
     public function addItem(): void
@@ -169,6 +204,7 @@ class QuotationManagement extends Component
             'sku_code' => '',
             'quantity' => 1,
             'unit_price' => 0.0,
+            'price_source' => 'TIER',
             'vat_rate' => 5.0,
             'uom_id' => null,
             'uom_code' => '',
@@ -188,6 +224,50 @@ class QuotationManagement extends Component
         }
     }
 
+    protected function resolveLinePrice(int $index, ?int $productId = null, ?float $qty = null, bool $force = false): void
+    {
+        if (! isset($this->items[$index])) return;
+
+        $prodId = (int) ($productId ?? $this->items[$index]['product_id']);
+        if (! $prodId) return;
+
+        $quantity = (float) ($qty ?? $this->items[$index]['quantity'] ?? 1.0);
+        $currentSource = $this->items[$index]['price_source'] ?? 'TIER';
+
+        if ($currentSource === 'MANUAL' && ! $force) {
+            return;
+        }
+
+        $customerId = $this->customer_id ? (int) $this->customer_id : null;
+        $date = now()->toDateString();
+        $priceService = app(\App\Services\PriceMasterService::class);
+
+        $customerPrice = $customerId ? $priceService->customerPrice($customerId, $prodId, $quantity, $date) : null;
+
+        if ($customerPrice !== null) {
+            $this->items[$index]['unit_price'] = (float) $customerPrice;
+            $this->items[$index]['price_source'] = 'CUSTOMER';
+        } else {
+            $product = Product::with('pricingTiers')->find($prodId);
+            $wholesaleTier = $product?->pricingTiers
+                ->where('price_tier', 'WHOLESALE')
+                ->where('min_quantity', '<=', $quantity)
+                ->sortByDesc('min_quantity')
+                ->first()
+                ?? $product?->pricingTiers->firstWhere('price_tier', 'WHOLESALE')
+                ?? $product?->pricingTiers->firstWhere('tier_name', 'WHOLESALE');
+
+            if ($wholesaleTier) {
+                $this->items[$index]['unit_price'] = (float) $wholesaleTier->unit_price;
+            } else {
+                $retailTier = $product?->pricingTiers->firstWhere('price_tier', 'RETAIL')
+                    ?? $product?->pricingTiers->firstWhere('tier_name', 'RETAIL');
+                $this->items[$index]['unit_price'] = (float) ($retailTier?->unit_price ?? 0.0);
+            }
+            $this->items[$index]['price_source'] = 'TIER';
+        }
+    }
+
     public function updatedItemProduct(int $index, $productId): void
     {
         if (! isset($this->items[$index])) return;
@@ -203,14 +283,8 @@ class QuotationManagement extends Component
             // VAT rate
             $this->items[$index]['vat_rate'] = (float) ($product->taxRate?->rate_percent ?? $product->taxRate?->rate_percentage ?? 5.0);
 
-            // Unit price: try WHOLESALE pricing tier first
-            $wholesaleTier = $product->pricingTiers->firstWhere('price_tier', 'WHOLESALE') ?? $product->pricingTiers->firstWhere('tier_name', 'WHOLESALE');
-            if ($wholesaleTier) {
-                $this->items[$index]['unit_price'] = (float) $wholesaleTier->unit_price;
-            } else {
-                $retailTier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL') ?? $product->pricingTiers->firstWhere('tier_name', 'RETAIL');
-                $this->items[$index]['unit_price'] = (float) ($retailTier?->unit_price ?? 0.0);
-            }
+            // Unit price from PriceMasterService or wholesale tier
+            $this->resolveLinePrice($index, (int) $productId, (float) ($this->items[$index]['quantity'] ?? 1), force: true);
 
             $this->calculateLine($index);
         }
@@ -226,7 +300,15 @@ class QuotationManagement extends Component
 
             if ($field === 'product_id') {
                 $this->updatedItemProduct($index, $value);
-            } elseif (in_array($field, ['quantity', 'unit_price', 'vat_rate'])) {
+            } elseif ($field === 'unit_price') {
+                $this->items[$index]['price_source'] = 'MANUAL';
+                $this->calculateLine($index);
+            } elseif ($field === 'quantity') {
+                if (($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
+                    $this->resolveLinePrice($index, null, (float) $value);
+                }
+                $this->calculateLine($index);
+            } elseif ($field === 'vat_rate') {
                 $this->calculateLine($index);
             }
         }
@@ -255,17 +337,20 @@ class QuotationManagement extends Component
     {
         $sub = 0.0;
         $vat = 0.0;
-        $grand = 0.0;
 
         foreach ($this->items as $item) {
             $sub += (float) ($item['line_subtotal'] ?? 0);
             $vat += (float) ($item['line_vat'] ?? 0);
-            $grand += (float) ($item['line_total'] ?? 0);
         }
 
+        $pCharge = (float) $this->packing_charge;
+        $pVatRate = (float) $this->packing_vat_rate;
+        $pVatAmount = round($pCharge * ($pVatRate / 100), 3);
+        $this->packing_vat_amount = $pVatAmount;
+
         $this->subtotal = round($sub, 3);
-        $this->vat_total = round($vat, 3);
-        $this->grand_total = round($grand, 3);
+        $this->vat_total = round($vat + $pVatAmount, 3);
+        $this->grand_total = round($this->subtotal + $pCharge + $this->vat_total, 3);
     }
 
     public function editQuotation(int $id): void
@@ -286,8 +371,13 @@ class QuotationManagement extends Component
             $this->quote_no = $quotation->quote_no;
             $this->customer_id = $quotation->customer_id;
             $this->branch_id = $quotation->branch_id;
+            $this->prepared_by = $quotation->prepared_by ?? $quotation->created_by ?? auth()->id();
             $this->valid_until = $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : now()->addDays(30)->toDateString();
             $this->payment_terms_days = $quotation->payment_terms_days;
+            $this->packing_charge = (float) ($quotation->packing_charge ?? 0);
+            $this->packing_vat_rate = (float) ($quotation->packing_vat_rate ?? 5.0);
+            $this->packing_vat_amount = (float) ($quotation->packing_vat_amount ?? 0);
+            $this->payment_term_name = $quotation->customer?->paymentTerm?->term_name ?? ($quotation->payment_terms_days !== null ? "{$quotation->payment_terms_days} Days" : '');
             $this->notes = $quotation->notes ?? '';
             $this->isEdit = true;
 
@@ -299,6 +389,7 @@ class QuotationManagement extends Component
                     'sku_code' => $item->product?->sku_code ?? '',
                     'quantity' => (float) $item->quantity,
                     'unit_price' => (float) $item->unit_price,
+                    'price_source' => 'MANUAL',
                     'vat_rate' => (float) $item->vat_rate,
                     'uom_id' => $item->uom_id,
                     'uom_code' => $item->uom?->uom_code ?? $item->product?->uom?->uom_code ?? 'PCS',
@@ -334,6 +425,9 @@ class QuotationManagement extends Component
                 $quotationService->update($quotation, [
                     'valid_until' => $this->valid_until,
                     'payment_terms_days' => $this->payment_terms_days,
+                    'prepared_by' => $this->prepared_by ?? $user->user_id,
+                    'packing_charge' => $this->packing_charge,
+                    'packing_vat_rate' => $this->packing_vat_rate,
                     'notes' => $this->notes,
                 ], $this->items, $user);
 
@@ -344,8 +438,11 @@ class QuotationManagement extends Component
                 $quotation = $quotationService->create([
                     'customer_id' => $this->customer_id,
                     'branch_id' => $this->branch_id,
+                    'prepared_by' => $this->prepared_by ?? $user->user_id,
                     'valid_until' => $this->valid_until,
                     'payment_terms_days' => $this->payment_terms_days,
+                    'packing_charge' => $this->packing_charge,
+                    'packing_vat_rate' => $this->packing_vat_rate,
                     'notes' => $this->notes,
                 ], $this->items, $user);
 
@@ -369,7 +466,9 @@ class QuotationManagement extends Component
     {
         $this->showModal = false;
         $this->resetValidation();
-        $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total']);
+        $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'packing_vat_amount', 'payment_term_name']);
+        $this->prepared_by = auth()->id();
+        $this->packing_vat_rate = 5.0;
         $this->isEdit = false;
     }
 
@@ -463,9 +562,18 @@ class QuotationManagement extends Component
             $this->convertQuotationId = $id;
             $this->convertWarehouses = Warehouse::where('branch_id', $quotation->branch_id)
                 ->where('is_active', true)
+                ->where('sales_channel', 'WHOLESALE')
                 ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
                 ->get()
                 ->toArray();
+
+            if (empty($this->convertWarehouses)) {
+                $this->convertWarehouses = Warehouse::where('branch_id', $quotation->branch_id)
+                    ->where('is_active', true)
+                    ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+                    ->get()
+                    ->toArray();
+            }
 
             $this->targetWarehouseId = !empty($this->convertWarehouses) ? $this->convertWarehouses[0]['warehouse_id'] : null;
             $this->showConvertModal = true;
@@ -486,6 +594,16 @@ class QuotationManagement extends Component
         try {
             $quotation = WholesaleQuotation::findOrFail($this->convertQuotationId);
             $this->authorize('update', $quotation);
+
+            $targetWh = Warehouse::find((int) $this->targetWarehouseId);
+            if ($targetWh && $targetWh->sales_channel === 'RETAIL') {
+                $hasWholesale = Warehouse::where('branch_id', $targetWh->branch_id)
+                    ->where('sales_channel', 'WHOLESALE')
+                    ->exists();
+                if ($hasWholesale) {
+                    throw new Exception("Selected warehouse '{$targetWh->warehouse_name}' is not a WHOLESALE facility.");
+                }
+            }
 
             $so = $quotationService->convertToSalesOrder($quotation, (int) $this->targetWarehouseId, auth()->user());
             $this->showConvertModal = false;
@@ -572,7 +690,7 @@ class QuotationManagement extends Component
     public function render()
     {
         $user = auth()->user();
-        $query = WholesaleQuotation::with(['customer', 'branch', 'creator', 'salesOrder']);
+        $query = WholesaleQuotation::with(['customer', 'branch', 'creator', 'preparedBy', 'salesOrder']);
 
         // Branch Isolation Scope
         if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin')) {
@@ -613,12 +731,14 @@ class QuotationManagement extends Component
             : $user->branches;
 
         $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers'])->orderBy('product_name')->get();
+        $users = User::where('is_active', true)->orderBy('full_name')->get();
 
         return view('livewire.sales.wholesale.quotation-management', [
             'quotations' => $query->orderBy('quotation_id', 'desc')->paginate(10),
             'customers' => $customers,
             'branches' => $branches,
             'products' => $products,
+            'users' => $users,
         ])->layout('layouts.app');
     }
 }

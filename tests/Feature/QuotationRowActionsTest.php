@@ -45,12 +45,14 @@ class QuotationRowActionsTest extends TestCase
 
         $this->warehouse = Warehouse::where('branch_id', $this->branch->branch_id)
             ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+            ->where('sales_channel', 'WHOLESALE')
             ->first() ?? Warehouse::create([
                 'company_id' => $this->branch->company_id,
                 'branch_id' => $this->branch->branch_id,
-                'warehouse_code' => 'WH-MCT-TEST',
-                'warehouse_name' => 'Muscat Test Warehouse',
-                'warehouse_type' => 'DISTRIBUTION_CENTER',
+                'warehouse_code' => 'WH-MCT-WHSL',
+                'warehouse_name' => 'Muscat Wholesale Depot',
+                'warehouse_type' => 'MAIN',
+                'sales_channel' => 'WHOLESALE',
                 'is_active' => true,
             ]);
 

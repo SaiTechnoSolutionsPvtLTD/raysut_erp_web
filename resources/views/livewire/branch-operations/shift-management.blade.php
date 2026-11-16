@@ -23,7 +23,7 @@
             </div>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="OPEN">Open</option>
                 <option value="CLOSED">Closed (Pending Approval)</option>
@@ -32,7 +32,7 @@
 
             <!-- Branch Filter (HQ only) -->
             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -107,29 +107,30 @@
             <table class="w-full text-left border-collapse">
                 <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
                     <tr>
-                        <th class="px-6 py-3.5">Shift #</th>
-                        <th class="px-6 py-3.5">Cashier</th>
-                        <th class="px-6 py-3.5">Counter & Branch</th>
-                        <th class="px-6 py-3.5">Opened / Closed</th>
-                        <th class="px-6 py-3.5 text-right">Float</th>
-                        <th class="px-6 py-3.5 text-right">Counted</th>
-                        <th class="px-6 py-3.5 text-right">Variance</th>
-                        <th class="px-6 py-3.5">Variance Status</th>
-                        <th class="px-6 py-3.5">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-4 py-3">Shift #</th>
+                        <th class="px-4 py-3">Cashier</th>
+                        <th class="px-4 py-3 hidden md:table-cell">Counter & Branch</th>
+                        <th class="px-4 py-3">Opened / Closed</th>
+                        <th class="px-4 py-3 text-right hidden sm:table-cell">Float</th>
+                        <th class="px-4 py-3 text-right hidden lg:table-cell">Counted</th>
+                        <th class="px-4 py-3 text-right">Variance</th>
+                        <th class="px-4 py-3 hidden xl:table-cell">Variance Status</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($shifts as $s)
                         <tr class="hover:bg-slate-50/60 transition group">
-                            <td class="px-6 py-4 font-mono font-bold text-xs text-slate-900">
+                            <td class="px-4 py-3 font-mono font-bold text-xs text-slate-900">
                                 #{{ $s->shift_id }}
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $s->user?->full_name ?? '-' }}</div>
                                 <div class="text-[11px] font-mono text-slate-400">{{ $s->user?->email }}</div>
+                                <div class="md:hidden text-[10px] text-slate-500 font-mono mt-0.5">{{ $s->counter?->counter_code }} · {{ $s->branch?->branch_code }}</div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden md:table-cell">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $s->counter?->counter_name ?? ('Counter #' . $s->counter_id) }}</div>
                                 <div class="text-[11px] text-slate-500 font-mono flex items-center gap-1.5 mt-0.5">
                                     <span class="font-semibold text-slate-700">{{ $s->counter?->counter_code ?? '-' }}</span>
@@ -137,7 +138,7 @@
                                     <span class="text-slate-500">{{ $s->branch?->branch_name ?? '-' }}</span>
                                 </div>
                             </td>
-                            <td class="px-6 py-4 text-xs font-mono text-slate-600">
+                            <td class="px-4 py-3 text-xs font-mono text-slate-600">
                                 <div class="font-medium text-slate-800">{{ $s->opened_at->format('d M H:i') }}</div>
                                 @if($s->closed_at)
                                     <div class="text-[11px] text-slate-400">{{ $s->closed_at->format('d M H:i') }}</div>
@@ -147,20 +148,21 @@
                                         ACTIVE
                                     </span>
                                 @endif
+                                <div class="sm:hidden text-[10px] text-slate-400 font-mono">Flt: {{ number_format($s->opening_float, 3) }}</div>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-700 text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-700 text-right hidden sm:table-cell">
                                 {{ number_format($s->opening_float, 3) }}
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-right hidden lg:table-cell">
                                 @if($s->status === 'OPEN')
                                     <span class="text-slate-400 italic text-[11px]" title="Drawer cash will be counted when shift is closed">Pending Close</span>
                                 @else
                                     <span class="text-slate-700 font-medium">{{ $s->counted_cash !== null ? number_format($s->counted_cash, 3) : '-' }}</span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-right">
                                 @if($s->status === 'OPEN')
-                                    <span class="text-slate-400 italic text-[11px]" title="Calculated upon shift closing">Pending Close</span>
+                                    <span class="text-slate-400 italic text-[11px]" title="Calculated upon shift closing">Pending</span>
                                 @elseif($s->variance !== null)
                                     <span class="{{ (float)$s->variance == 0 ? 'text-emerald-700 font-semibold' : ((float)$s->variance > 0 ? 'text-blue-700 font-bold' : 'text-rose-700 font-bold') }}">
                                         {{ (float)$s->variance > 0 ? '+' : '' }}{{ number_format($s->variance, 3) }}
@@ -169,7 +171,7 @@
                                     <span class="text-slate-400">-</span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden xl:table-cell">
                                 @if($s->status === 'OPEN')
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-medium border bg-blue-50 text-blue-700 border-blue-200">
                                         IN PROGRESS
@@ -190,7 +192,7 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @php
                                     $statusPills = [
                                         'OPEN' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -203,7 +205,7 @@
                                     {{ $s->status }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     <!-- View Shift Details -->
                                     <button type="button" wire:click="openDetailsModal({{ $s->shift_id }})" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="View Shift Details">
@@ -236,7 +238,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="10" class="px-4 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No cashier shifts found.</p>
@@ -281,7 +283,7 @@
                     @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin') || count($branches) > 1)
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Facility</label>
-                        <select wire:model.live="openBranchId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model.live="openBranchId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="">All Branches (All Counters)</option>
                             @foreach($branches as $b)
                                 <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -292,7 +294,7 @@
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">POS Counter *</label>
-                        <select wire:model.live="openCounterId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model.live="openCounterId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="">Select Counter ({{ count($availableCounters) }} available)...</option>
                             @if(empty($openBranchId))
                                 @foreach($availableCounters->groupBy(fn($c) => $c->branch?->branch_name ?? 'Branch #' . $c->branch_id) as $branchName => $counters)
@@ -336,7 +338,7 @@
                     @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Cashier / Shift Operator *</label>
-                        <select wire:model.live="openCashierId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model.live="openCashierId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="{{ auth()->id() }}">Myself ({{ auth()->user()->full_name }}) [Admin Operator]</option>
                             @foreach($cashiers as $c)
                                 @if($c->user_id !== auth()->id())
@@ -679,6 +681,53 @@
                                 Close
                             </button>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Modal: Shift Closed, Report Ready (448px) -->
+    <template x-teleport="body">
+        <div x-show="$wire.showReportModal"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div @click.away="$wire.closeReportModal()"
+                 class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative overflow-hidden"
+                 style="max-width: 448px;">
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
+                    <div class="flex items-center gap-2">
+                        <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs">
+                            ✓
+                        </div>
+                        <h3 class="font-bold text-slate-900 text-base">Shift Closed, Report Ready</h3>
+                    </div>
+                    <button type="button" wire:click="closeReportModal" class="text-slate-400 hover:text-slate-600 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="p-6 space-y-4 text-center">
+                    <p class="text-xs text-slate-600">
+                        Shift <span class="font-mono font-bold text-slate-900">#{{ $closedShiftId }}</span> has been reconciled and closed. The official shift summary report is ready.
+                    </p>
+                    <div class="pt-2 flex items-center justify-center gap-3">
+                        <a href="{{ $reportUrl }}" target="_blank" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                            <span>Open Report</span>
+                        </a>
+                        <button type="button" onclick="window.open('{{ $reportUrl }}', '_blank')" class="px-4 py-2 bg-slate-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs transition inline-flex items-center gap-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                            <span>Print Slip</span>
+                        </button>
+                        <button type="button" wire:click="closeReportModal" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition">
+                            Done
+                        </button>
                     </div>
                 </div>
             </div>

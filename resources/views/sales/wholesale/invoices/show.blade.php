@@ -100,6 +100,22 @@
                     <span>Subtotal:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($invoice->subtotal ?? 0), 3) }} OMR</span>
                 </div>
+                @if((float) ($invoice->packing_charge ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Other Charges (Packing):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $invoice->packing_charge, 3) }} OMR</span>
+                </div>
+                @if((float) ($invoice->packing_vat_amount ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>VAT on Other Charges (Packing {{ number_format((float) ($invoice->packing_vat_rate ?? 5), 1) }}%):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $invoice->packing_vat_amount, 3) }} OMR</span>
+                </div>
+                @endif
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Items VAT:</span>
+                    <span class="font-mono font-semibold">{{ number_format(max(0.0, (float) ($invoice->vat_total ?? 0) - (float) ($invoice->packing_vat_amount ?? 0)), 3) }} OMR</span>
+                </div>
+                @endif
                 <div class="flex justify-between text-sm text-slate-600">
                     <span>VAT Total:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($invoice->vat_total ?? 0), 3) }} OMR</span>
@@ -112,9 +128,16 @@
                     <span>Amount Paid:</span>
                     <span class="font-mono">{{ number_format((float) ($invoice->amount_paid ?? 0), 3) }} OMR</span>
                 </div>
+                @php
+                    $customerOutstanding = $invoice->customer ? app(\App\Services\CreditService::class)->getOutstandingBalance($invoice->customer) : 0.0;
+                @endphp
                 <div class="flex justify-between text-base font-bold text-rmsc-red border-t border-slate-100 pt-1">
                     <span>Balance Due:</span>
                     <span class="font-mono">{{ number_format((float) ($invoice->balance_due ?? max(0, (float)$invoice->grand_total - (float)$invoice->amount_paid)), 3) }} OMR</span>
+                </div>
+                <div class="flex justify-between text-sm font-semibold text-slate-700 border-t border-slate-100 pt-1">
+                    <span>Customer Outstanding:</span>
+                    <span class="font-mono">{{ number_format((float) $customerOutstanding, 3) }} OMR</span>
                 </div>
             </div>
         </div>

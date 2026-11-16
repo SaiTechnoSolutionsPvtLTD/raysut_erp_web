@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Counter;
+use App\Models\FacilityType;
 use App\Models\NumberingSeries;
 use App\Models\Permission;
 use App\Models\Role;
@@ -29,7 +30,33 @@ class DatabaseSeeder extends Seeder
             'is_active' => true,
         ]);
 
-        // 2. Seed Branches
+        // 2. Seed Facility Types Master
+        $facilityTypes = [
+            // Branch Facility Types
+            ['type_code' => 'RETAIL', 'type_name' => 'Retail Branch', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 1],
+            ['type_code' => 'WHOLESALE', 'type_name' => 'Wholesale Facility', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 2],
+            ['type_code' => 'HARBOR', 'type_name' => 'Harbor Terminal', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 3],
+            ['type_code' => 'GROCERY', 'type_name' => 'Grocery / Depot', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 4],
+            ['type_code' => 'MIXED', 'type_name' => 'Mixed Facility', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 5],
+            ['type_code' => 'LOGISTICS', 'type_name' => 'Logistics Center', 'applies_to' => 'BRANCH', 'is_system' => false, 'is_active' => true, 'sort_order' => 6],
+
+            // Warehouse Facility Types (Critical System Codes)
+            ['type_code' => 'DUTY_FREE_BONDED', 'type_name' => 'Duty-Free Bonded Warehouse', 'applies_to' => 'WAREHOUSE', 'is_system' => true, 'is_active' => true, 'sort_order' => 10],
+            ['type_code' => 'DUTY_PAID', 'type_name' => 'Duty-Paid Warehouse', 'applies_to' => 'WAREHOUSE', 'is_system' => true, 'is_active' => true, 'sort_order' => 11],
+            ['type_code' => 'MAIN', 'type_name' => 'Main Central Warehouse', 'applies_to' => 'WAREHOUSE', 'is_system' => true, 'is_active' => true, 'sort_order' => 12],
+            ['type_code' => 'BRANCH_STORE', 'type_name' => 'Branch Storage Area', 'applies_to' => 'WAREHOUSE', 'is_system' => false, 'is_active' => true, 'sort_order' => 13],
+            ['type_code' => 'TRANSIT', 'type_name' => 'Transit Holding Area', 'applies_to' => 'WAREHOUSE', 'is_system' => false, 'is_active' => true, 'sort_order' => 14],
+            ['type_code' => 'COLD_STORAGE', 'type_name' => 'Cold Storage Facility', 'applies_to' => 'WAREHOUSE', 'is_system' => false, 'is_active' => true, 'sort_order' => 15],
+        ];
+
+        foreach ($facilityTypes as $typeData) {
+            FacilityType::firstOrCreate(
+                ['type_code' => $typeData['type_code']],
+                $typeData
+            );
+        }
+
+        // 3. Seed Branches
         $branchMct = Branch::create([
             'company_id' => $company->company_id,
             'branch_code' => 'BR-MCT',
@@ -43,7 +70,7 @@ class DatabaseSeeder extends Seeder
             'company_id' => $company->company_id,
             'branch_code' => 'BR-SLL',
             'branch_name' => 'Salalah Regional Depot',
-            'branch_type' => 'WHOLESALE',
+            'branch_type' => 'MIXED',
             'city' => 'Salalah',
             'is_active' => true,
         ]);
@@ -66,7 +93,7 @@ class DatabaseSeeder extends Seeder
             'is_active' => true,
         ]);
 
-        // 3. Seed 3 Duty-Free Bonded Facilities & Main Warehouses
+        // 4. Seed 3 Duty-Free Bonded Facilities & Main Warehouses
         $whMuscatBonded = Warehouse::create([
             'company_id' => $company->company_id,
             'branch_id' => $branchMct->branch_id,
@@ -74,16 +101,18 @@ class DatabaseSeeder extends Seeder
             'warehouse_name' => 'Muscat Central Bonded Warehouse',
             'warehouse_type' => 'DUTY_FREE_BONDED',
             'customs_bond_ref' => 'BOND-MCT-001',
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
-        $whSalalahDepot = Warehouse::create([
+        $whSalalahBonded = Warehouse::create([
             'company_id' => $company->company_id,
             'branch_id' => $branchSll->branch_id,
             'warehouse_code' => 'WH-SLL-DEPOT',
             'warehouse_name' => 'Salalah Freezone Depot',
             'warehouse_type' => 'DUTY_FREE_BONDED',
             'customs_bond_ref' => 'SFZ-BOND-002',
+            'sales_channel' => 'WHOLESALE',
             'is_active' => true,
         ]);
 
@@ -94,6 +123,7 @@ class DatabaseSeeder extends Seeder
             'warehouse_name' => 'Sohar Bonded Terminal',
             'warehouse_type' => 'DUTY_FREE_BONDED',
             'customs_bond_ref' => 'SOH-BOND-003',
+            'sales_channel' => 'WHOLESALE',
             'is_active' => true,
         ]);
 
@@ -104,6 +134,51 @@ class DatabaseSeeder extends Seeder
             'warehouse_name' => 'Muscat Main Distribution Center',
             'warehouse_type' => 'MAIN',
             'customs_bond_ref' => null,
+            'sales_channel' => 'RETAIL',
+            'is_active' => true,
+        ]);
+
+        $whMuscatWholesale = Warehouse::create([
+            'company_id' => $company->company_id,
+            'branch_id' => $branchMct->branch_id,
+            'warehouse_code' => 'WH-MCT-WHSL',
+            'warehouse_name' => 'Muscat Wholesale Depot',
+            'warehouse_type' => 'MAIN',
+            'customs_bond_ref' => null,
+            'sales_channel' => 'WHOLESALE',
+            'is_active' => true,
+        ]);
+
+        $whSalalahMain = Warehouse::create([
+            'company_id' => $company->company_id,
+            'branch_id' => $branchSll->branch_id,
+            'warehouse_code' => 'WH-SLL-MAIN',
+            'warehouse_name' => 'Salalah Main Warehouse',
+            'warehouse_type' => 'MAIN',
+            'customs_bond_ref' => null,
+            'sales_channel' => 'RETAIL',
+            'is_active' => true,
+        ]);
+
+        $whSalalahWholesale = Warehouse::create([
+            'company_id' => $company->company_id,
+            'branch_id' => $branchSll->branch_id,
+            'warehouse_code' => 'WH-SLL-WHSL',
+            'warehouse_name' => 'Salalah Wholesale Depot',
+            'warehouse_type' => 'MAIN',
+            'customs_bond_ref' => null,
+            'sales_channel' => 'WHOLESALE',
+            'is_active' => true,
+        ]);
+
+        $whSoharMain = Warehouse::create([
+            'company_id' => $company->company_id,
+            'branch_id' => $branchSoh->branch_id,
+            'warehouse_code' => 'WH-SOH-MAIN',
+            'warehouse_name' => 'Sohar Main Warehouse',
+            'warehouse_type' => 'MAIN',
+            'customs_bond_ref' => null,
+            'sales_channel' => 'WHOLESALE',
             'is_active' => true,
         ]);
 
@@ -114,15 +189,17 @@ class DatabaseSeeder extends Seeder
             'warehouse_name' => 'Nizwa Main Depot',
             'warehouse_type' => 'MAIN',
             'customs_bond_ref' => null,
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
-        // 4. Seed Counters per Branch
+        // 5. Seed Counters per Branch (Retail/Mixed branches only)
         Counter::create([
             'branch_id' => $branchMct->branch_id,
             'counter_code' => 'CNT-MCT-01',
             'counter_name' => 'Main POS Counter 01',
             'terminal_id' => 'POS-T101',
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
@@ -131,6 +208,7 @@ class DatabaseSeeder extends Seeder
             'counter_code' => 'CNT-MCT-02',
             'counter_name' => 'Express Counter 02',
             'terminal_id' => 'POS-T102',
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
@@ -139,14 +217,7 @@ class DatabaseSeeder extends Seeder
             'counter_code' => 'CNT-SLL-01',
             'counter_name' => 'Salalah Regional Checkout 01',
             'terminal_id' => 'POS-T201',
-            'is_active' => true,
-        ]);
-
-        Counter::create([
-            'branch_id' => $branchSoh->branch_id,
-            'counter_code' => 'CNT-SOH-01',
-            'counter_name' => 'Sohar Terminal Counter 01',
-            'terminal_id' => 'POS-T301',
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
@@ -155,10 +226,11 @@ class DatabaseSeeder extends Seeder
             'counter_code' => 'CNT-NZW-01',
             'counter_name' => 'Nizwa Branch Counter 01',
             'terminal_id' => 'POS-T401',
+            'sales_channel' => 'RETAIL',
             'is_active' => true,
         ]);
 
-        // 5. Seed Permissions Catalog
+        // 6. Seed Permissions Catalog
         $modules = [
             'System, Security & Setup',
             'Master Data',
@@ -188,7 +260,7 @@ class DatabaseSeeder extends Seeder
             }
         }
 
-        // 6. Seed Roles & Permissions
+        // 7. Seed Roles & Permissions
         $superAdminRole = Role::create([
             'role_name' => 'Super Admin',
             'description' => 'Full unrestricted system-wide administrative access',
@@ -253,7 +325,7 @@ class DatabaseSeeder extends Seeder
             ->pluck('permission_id');
         $whOperatorRole->permissions()->sync($whPerms);
 
-        // 7. Seed Users
+        // 8. Seed Users
         $adminUser = User::create([
             'username' => 'admin',
             'password_hash' => Hash::make('password'),
@@ -290,7 +362,7 @@ class DatabaseSeeder extends Seeder
         $cashierUser->roles()->attach($cashierRole->role_id);
         $cashierUser->branches()->attach([$branchMct->branch_id]);
 
-        // 8. Seed Starter Numbering Series
+        // 9. Seed Starter Numbering Series
         NumberingSeries::create([
             'document_type' => 'PO',
             'prefix' => 'PO-',
@@ -319,7 +391,7 @@ class DatabaseSeeder extends Seeder
             'fiscal_year' => '2026',
         ]);
 
-        // 9. Seed System Settings
+        // 10. Seed System Settings
         SystemSetting::create([
             'setting_key' => 'company_name',
             'setting_value' => 'Raysut Marketing & Supply Co. LLC (RMSC)',
@@ -344,7 +416,7 @@ class DatabaseSeeder extends Seeder
             'description' => 'Royal Oman Police Bayan Customs Portal Status',
         ]);
 
-        // 10. Seed Phase 2 Master Data & Transactions
+        // 11. Seed Phase 2 Master Data & Transactions
         $this->call([
             MasterDataSeeder::class,
             PurchaseAndInventorySeeder::class,

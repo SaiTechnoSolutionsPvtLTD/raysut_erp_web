@@ -71,7 +71,7 @@
                 <p class="text-sm text-slate-700"><span class="font-semibold">Branch:</span> {{ $quotation->branch?->branch_name ?? 'HQ' }}</p>
                 <p class="text-sm text-slate-700"><span class="font-semibold">Valid Until:</span> {{ $quotation->valid_until ? $quotation->valid_until->format('d M Y') : 'N/A' }}</p>
                 <p class="text-sm text-slate-700"><span class="font-semibold">Payment Terms:</span> {{ $quotation->payment_terms_days ?? 0 }} Days</p>
-                <p class="text-sm text-slate-700"><span class="font-semibold">Created By:</span> {{ $quotation->creator?->full_name ?? 'System' }}</p>
+                <p class="text-sm text-slate-700"><span class="font-semibold">Prepared By:</span> {{ $quotation->preparedBy?->full_name ?? ($quotation->creator && !in_array($quotation->creator->full_name, ['RMSC Super Admin', 'Super Admin']) ? $quotation->creator->full_name : 'Key Account Manager') }}</p>
             </div>
 
             <!-- Financial Summary Card -->
@@ -81,6 +81,22 @@
                     <span>Subtotal:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($quotation->subtotal ?? 0), 3) }} OMR</span>
                 </div>
+                @if((float) ($quotation->packing_charge ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Other Charges (Packing):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $quotation->packing_charge, 3) }} OMR</span>
+                </div>
+                @if((float) ($quotation->packing_vat_amount ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>VAT on Other Charges (Packing {{ number_format((float) ($quotation->packing_vat_rate ?? 5), 1) }}%):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $quotation->packing_vat_amount, 3) }} OMR</span>
+                </div>
+                @endif
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Items VAT:</span>
+                    <span class="font-mono font-semibold">{{ number_format(max(0.0, (float) ($quotation->vat_total ?? 0) - (float) ($quotation->packing_vat_amount ?? 0)), 3) }} OMR</span>
+                </div>
+                @endif
                 <div class="flex justify-between text-sm text-slate-600">
                     <span>VAT Total:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($quotation->vat_total ?? 0), 3) }} OMR</span>

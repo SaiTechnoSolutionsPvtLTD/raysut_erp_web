@@ -7,20 +7,28 @@ use App\Models\CashierShift;
 use App\Models\Counter;
 use App\Models\CustomerPayment;
 use App\Models\DeliveryNote;
+use App\Models\FacilityType;
 use App\Models\OmanPermit;
+use App\Models\PaymentTerm;
 use App\Models\RetailSale;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Models\TaxVatRate;
+use App\Models\Uom;
 use App\Models\WholesaleQuotation;
 use App\Policies\BranchPolicy;
 use App\Policies\CashierShiftPolicy;
 use App\Policies\CounterPolicy;
 use App\Policies\CustomerPaymentPolicy;
 use App\Policies\DeliveryNotePolicy;
+use App\Policies\FacilityTypePolicy;
 use App\Policies\OmanPermitPolicy;
+use App\Policies\PaymentTermPolicy;
 use App\Policies\RetailSalePolicy;
 use App\Policies\SalesInvoicePolicy;
 use App\Policies\SalesOrderPolicy;
+use App\Policies\TaxVatRatePolicy;
+use App\Policies\UomPolicy;
 use App\Policies\WholesaleQuotationPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -65,5 +73,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(DeliveryNote::class, DeliveryNotePolicy::class);
         Gate::policy(SalesInvoice::class, SalesInvoicePolicy::class);
         Gate::policy(CustomerPayment::class, CustomerPaymentPolicy::class);
+
+        // Master Data Policies
+        Gate::policy(PaymentTerm::class, PaymentTermPolicy::class);
+        Gate::policy(FacilityType::class, FacilityTypePolicy::class);
+        Gate::policy(Uom::class, UomPolicy::class);
+        Gate::policy(TaxVatRate::class, TaxVatRatePolicy::class);
     }
 }

@@ -47,7 +47,12 @@ class CounterManagement extends Component
         return [
             'counter_code' => ['required', 'string', 'max:50', Rule::unique('counters', 'counter_code')->ignore($this->counter_id, 'counter_id')],
             'counter_name' => ['required', 'string', 'max:100'],
-            'branch_id' => ['required', 'exists:branches,branch_id'],
+            'branch_id' => [
+                'required',
+                Rule::exists('branches', 'branch_id')->where(function ($query) {
+                    $query->whereIn('branch_type', ['RETAIL', 'MIXED']);
+                }),
+            ],
             'terminal_id' => ['nullable', 'string', 'max:100'],
             'assigned_user_id' => ['nullable', 'exists:users,user_id'],
             'is_active' => ['boolean'],
@@ -85,14 +90,24 @@ class CounterManagement extends Component
         $this->isEdit = false;
         $this->is_active = true;
 
-        // Default to active branch or first available branch
+        // Default to active branch or first available retail/mixed branch
         $user = auth()->user();
         if ($activeBranchId = session('active_branch_id')) {
-            $this->branch_id = (int) $activeBranchId;
-        } elseif ($user->default_branch_id) {
-            $this->branch_id = (int) $user->default_branch_id;
-        } else {
-            $this->branch_id = (int) (Branch::where('is_active', true)->value('branch_id') ?? 1);
+            $b = Branch::find($activeBranchId);
+            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED'])) {
+                $this->branch_id = (int) $activeBranchId;
+            }
+        }
+
+        if (! $this->branch_id && $user->default_branch_id) {
+            $b = Branch::find($user->default_branch_id);
+            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED'])) {
+                $this->branch_id = (int) $user->default_branch_id;
+            }
+        }
+
+        if (! $this->branch_id) {
+            $this->branch_id = (int) (Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED'])->value('branch_id') ?? 1);
         }
 
         $nextNum = (Counter::max('counter_id') ?? 0) + 1;
@@ -131,6 +146,23 @@ class CounterManagement extends Component
         $data = $this->validate();
         $data['terminal_id'] = ! empty($data['terminal_id']) ? trim($data['terminal_id']) : null;
         $data['assigned_user_id'] = ! empty($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
+        $data['sales_channel'] = 'RETAIL';
+
+        $branch = Branch::find($data['branch_id']);
+        if (! $branch || ! in_array($branch->branch_type, ['RETAIL', 'MIXED'])) {
+            $this->addError('branch_id', 'Counters can only be created for RETAIL or MIXED branches.');
+            return;
+        }
+
+        // Block deactivating counter with an OPEN shift
+        if ($this->isEdit && ! $data['is_active']) {
+            if (CashierShift::where('counter_id', $this->counter_id)->where('status', 'OPEN')->exists()) {
+                $err = 'Cannot deactivate counter while it has an active OPEN shift. Please close the shift first.';
+                $this->addError('is_active', $err);
+                $this->dispatch('notify', type: 'error', title: 'Cannot Deactivate Counter', message: $err);
+                return;
+            }
+        }
 
         if ($this->isEdit) {
             $counter = Counter::findOrFail($this->counter_id);
@@ -163,6 +195,18 @@ class CounterManagement extends Component
         }
 
         $counter = Counter::findOrFail($id);
+
+        // Block deactivating counter with an OPEN shift
+        if ($counter->is_active) {
+            $hasOpenShift = CashierShift::where('counter_id', $id)->where('status', 'OPEN')->exists();
+            if ($hasOpenShift) {
+                $err = "Cannot deactivate Counter '{$counter->counter_name}': It currently has an active OPEN shift. Please close the shift first.";
+                session()->flash('error', $err);
+                $this->dispatch('notify', type: 'error', title: 'Cannot Deactivate Counter', message: $err);
+                return;
+            }
+        }
+
         $counter->is_active = ! $counter->is_active;
         $counter->save();
 
@@ -213,6 +257,15 @@ class CounterManagement extends Component
             return;
         }
 
+        // Safe deletion checks: refuse if it has an active OPEN shift
+        $hasOpenShift = CashierShift::where('counter_id', $id)->where('status', 'OPEN')->exists();
+        if ($hasOpenShift) {
+            $err = "Cannot delete POS Counter '{$counter->counter_code}' because it currently has an active OPEN shift. Close the shift first; after that the counter can only be deactivated, not deleted.";
+            session()->flash('error', $err);
+            $this->dispatch('notify', type: 'error', title: 'Cannot Delete Counter', message: $err);
+            return;
+        }
+
         // Safe deletion checks: refuse if it has cashier_shifts or sales
         $hasShifts = CashierShift::where('counter_id', $id)->exists();
         $hasSales = (Schema::hasTable('retail_sales') && DB::table('retail_sales')->where('counter_id', $id)->exists())
@@ -250,7 +303,7 @@ class CounterManagement extends Component
     public function render()
     {
         $user = auth()->user();
-        $query = Counter::with(['branch', 'assignedCashier'])->withCount('shifts');
+        $query = Counter::retail()->with(['branch', 'assignedCashier', 'currentShift.user'])->withCount('shifts');
 
         // Branch Isolation Scope
         if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin')) {
@@ -278,7 +331,10 @@ class CounterManagement extends Component
             $query->where('is_active', $this->status_filter === 'active');
         }
 
-        $branches = Branch::where('is_active', true)->orderBy('branch_name')->get();
+        $branches = Branch::where('is_active', true)
+            ->whereIn('branch_type', ['RETAIL', 'MIXED'])
+            ->orderBy('branch_name')
+            ->get();
         $cashiers = User::where('is_active', true)->orderBy('full_name')->get();
 
         return view('livewire.branch-operations.counter-management', [

@@ -103,11 +103,19 @@ class PurchaseOrderManagement extends Component
                 // Update unit costs for already selected products if known
                 foreach ($this->items as $idx => $item) {
                     if (!empty($item['product_id'])) {
-                        $suppProd = SupplierProduct::where('supplier_id', $value)
-                            ->where('product_id', $item['product_id'])
-                            ->first();
-                        if ($suppProd && $suppProd->last_purchase_cost > 0) {
-                            $this->items[$idx]['unit_cost'] = (float)$suppProd->last_purchase_cost;
+                        $qty = (float)($item['quantity_ordered'] ?? 1);
+                        $date = !empty($this->order_date) ? $this->order_date : null;
+                        $suppPrice = app(\App\Services\PriceMasterService::class)->supplierPrice((int)$value, (int)$item['product_id'], $qty, $date);
+
+                        if ($suppPrice !== null && $suppPrice['currency_code'] === $this->currency_code) {
+                            $this->items[$idx]['unit_cost'] = (float)$suppPrice['price'];
+                        } else {
+                            $suppProd = SupplierProduct::where('supplier_id', $value)
+                                ->where('product_id', $item['product_id'])
+                                ->first();
+                            if ($suppProd && $suppProd->last_purchase_cost > 0) {
+                                $this->items[$idx]['unit_cost'] = (float)$suppProd->last_purchase_cost;
+                            }
                         }
                     }
                 }
@@ -146,11 +154,19 @@ class PurchaseOrderManagement extends Component
             $index = (int)$parts[0];
 
             if (!empty($this->supplier_id)) {
-                $suppProd = SupplierProduct::where('supplier_id', $this->supplier_id)
-                    ->where('product_id', $value)
-                    ->first();
-                if ($suppProd && $suppProd->last_purchase_cost > 0) {
-                    $this->items[$index]['unit_cost'] = (float)$suppProd->last_purchase_cost;
+                $qty = (float)($this->items[$index]['quantity_ordered'] ?? 1);
+                $date = !empty($this->order_date) ? $this->order_date : null;
+                $suppPrice = app(\App\Services\PriceMasterService::class)->supplierPrice((int)$this->supplier_id, (int)$value, $qty, $date);
+
+                if ($suppPrice !== null && $suppPrice['currency_code'] === $this->currency_code) {
+                    $this->items[$index]['unit_cost'] = (float)$suppPrice['price'];
+                } else {
+                    $suppProd = SupplierProduct::where('supplier_id', $this->supplier_id)
+                        ->where('product_id', $value)
+                        ->first();
+                    if ($suppProd && $suppProd->last_purchase_cost > 0) {
+                        $this->items[$index]['unit_cost'] = (float)$suppProd->last_purchase_cost;
+                    }
                 }
             }
         }

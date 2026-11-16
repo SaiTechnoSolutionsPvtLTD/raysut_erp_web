@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\DeliveryNote;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Services\CreditService;
 use App\Services\InvoiceService;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -270,8 +271,13 @@ class SalesInvoiceManagement extends Component
             ->orderBy('order_id', 'desc')
             ->get();
 
+        $invoices = $query->orderBy('invoice_id', 'desc')->paginate(10);
+        $customerIds = $invoices->pluck('customer_id')->filter()->unique()->toArray();
+        $outstandingBalances = app(CreditService::class)->getOutstandingBalances($customerIds);
+
         return view('livewire.sales.wholesale.sales-invoice-management', [
-            'invoices' => $query->orderBy('invoice_id', 'desc')->paginate(10),
+            'invoices' => $invoices,
+            'outstandingBalances' => $outstandingBalances,
             'branches' => $branches,
             'unInvoicedDns' => $unInvoicedDns,
             'unInvoicedOrders' => $unInvoicedOrders,

@@ -63,9 +63,16 @@
                 <p class="text-sm font-bold text-slate-900">{{ $order->customer?->customer_name ?? 'N/A' }}</p>
                 <p class="text-xs text-slate-500 font-mono">Code: {{ $order->customer?->customer_code ?? 'N/A' }}</p>
                 <p class="text-xs text-slate-600">Phone: {{ $order->customer?->phone ?? 'N/A' }}</p>
+                @php
+                    $customerOutstanding = $order->customer ? app(\App\Services\CreditService::class)->getOutstandingBalance($order->customer) : 0.0;
+                @endphp
                 <div class="pt-1 text-xs">
                     <span class="text-slate-500">Credit Limit:</span>
                     <span class="font-mono font-semibold text-slate-700">{{ number_format((float) ($order->customer?->getEffectiveCreditLimit() ?? 0), 3) }} OMR</span>
+                </div>
+                <div class="text-xs">
+                    <span class="text-slate-500">Outstanding:</span>
+                    <span class="font-mono font-semibold text-slate-700">{{ number_format((float) $customerOutstanding, 3) }} OMR</span>
                 </div>
             </div>
 
@@ -86,6 +93,22 @@
                     <span>Subtotal:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($order->subtotal ?? 0), 3) }} OMR</span>
                 </div>
+                @if((float) ($order->packing_charge ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Other Charges (Packing):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $order->packing_charge, 3) }} OMR</span>
+                </div>
+                @if((float) ($order->packing_vat_amount ?? 0) > 0)
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>VAT on Other Charges (Packing {{ number_format((float) ($order->packing_vat_rate ?? 5), 1) }}%):</span>
+                    <span class="font-mono font-semibold">{{ number_format((float) $order->packing_vat_amount, 3) }} OMR</span>
+                </div>
+                @endif
+                <div class="flex justify-between text-sm text-slate-600">
+                    <span>Items VAT:</span>
+                    <span class="font-mono font-semibold">{{ number_format(max(0.0, (float) ($order->vat_total ?? 0) - (float) ($order->packing_vat_amount ?? 0)), 3) }} OMR</span>
+                </div>
+                @endif
                 <div class="flex justify-between text-sm text-slate-600">
                     <span>VAT Total:</span>
                     <span class="font-mono font-semibold">{{ number_format((float) ($order->vat_total ?? 0), 3) }} OMR</span>

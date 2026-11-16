@@ -135,7 +135,7 @@
                     </div>
 
                     <!-- Supplier Filter -->
-                    <select wire:model.live="supplier_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[170px]">
+                    <select wire:model.live="supplier_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[170px] truncate">
                         <option value="">All Suppliers</option>
                         @foreach($suppliers as $sup)
                             <option value="{{ $sup->supplier_id }}">{{ $sup->supplier_name }}</option>
@@ -143,7 +143,7 @@
                     </select>
 
                     <!-- Warehouse Filter -->
-                    <select wire:model.live="warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[170px]">
+                    <select wire:model.live="warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[170px] truncate">
                         <option value="">All Warehouses</option>
                         @foreach($warehouses as $wh)
                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }}</option>
@@ -151,7 +151,7 @@
                     </select>
 
                     <!-- Status Filter -->
-                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Statuses</option>
                         <option value="DRAFT">Draft</option>
                         <option value="APPROVED">Approved</option>
@@ -176,14 +176,14 @@
                         <table class="w-full text-left border-collapse text-xs">
                             <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
                                 <tr>
-                                    <th class="py-2.5 px-4">PO Number</th>
-                                    <th class="py-2.5 px-4">Supplier</th>
-                                    <th class="py-2.5 px-4">Destination Warehouse</th>
-                                    <th class="py-2.5 px-4">Order Dates</th>
-                                    <th class="py-2.5 px-4 text-center">Items &amp; Units</th>
-                                    <th class="py-2.5 px-4 text-right">Order Value</th>
-                                    <th class="py-2.5 px-4 text-center">Status</th>
-                                    <th class="py-2.5 px-4 text-right">Actions</th>
+                                    <th class="py-2.5 px-3">PO Number</th>
+                                    <th class="py-2.5 px-3">Supplier</th>
+                                    <th class="py-2.5 px-3 hidden md:table-cell">Destination Warehouse</th>
+                                    <th class="py-2.5 px-3 hidden lg:table-cell">Order Dates</th>
+                                    <th class="py-2.5 px-3 text-center">Items &amp; Units</th>
+                                    <th class="py-2.5 px-3 text-right">Order Value</th>
+                                    <th class="py-2.5 px-3 text-center">Status</th>
+                                    <th class="py-2.5 px-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -194,15 +194,18 @@
                                     @endphp
                                     <tr class="hover:bg-slate-50/80 transition">
                                         <!-- PO Number -->
-                                        <td class="py-3 px-4">
+                                        <td class="py-2.5 px-3">
                                             <button wire:click="viewPurchaseOrder({{ $po->po_id }})" @click="openView = true" type="button" class="font-mono font-bold text-rmsc-red hover:underline transition cursor-pointer">
                                                 {{ $po->po_number }}
                                             </button>
-                                            <div class="text-[10px] text-slate-400 font-mono mt-0.5">By {{ $po->creator?->full_name ?? 'System' }}</div>
+                                            <div class="text-[10px] text-slate-400 font-mono mt-0.5">
+                                                <span>{{ $po->creator?->full_name ?? 'System' }}</span>
+                                                <span class="lg:hidden"> · {{ $po->order_date ? $po->order_date->format('d M') : '' }}</span>
+                                            </div>
                                         </td>
 
                                         <!-- Supplier -->
-                                        <td class="py-3 px-4">
+                                        <td class="py-2.5 px-3">
                                             <div class="font-semibold text-slate-900">{{ $po->supplier?->supplier_name ?? '-' }}</div>
                                             <div class="flex items-center space-x-1.5 mt-0.5">
                                                 <span class="text-[10px] text-slate-500 font-medium">{{ $po->supplier?->country ?? 'Overseas' }}</span>
@@ -212,7 +215,7 @@
                                         </td>
 
                                         <!-- Warehouse -->
-                                        <td class="py-3 px-4">
+                                        <td class="py-2.5 px-3 hidden md:table-cell">
                                             <div class="font-medium text-slate-800">{{ $po->warehouse?->warehouse_name ?? '-' }}</div>
                                             <span class="font-mono text-[10px] font-bold px-2 py-0.5 border border-slate-200 rounded text-slate-700 bg-white inline-block mt-0.5">
                                                 {{ $po->warehouse?->warehouse_code ?? 'WH' }}
@@ -220,7 +223,7 @@
                                         </td>
 
                                         <!-- Order Dates -->
-                                        <td class="py-3 px-4">
+                                        <td class="py-2.5 px-3 hidden lg:table-cell">
                                             <div class="font-mono font-semibold text-slate-800">
                                                 {{ $po->order_date ? $po->order_date->format('d M Y') : '-' }}
                                             </div>
@@ -230,19 +233,19 @@
                                         </td>
 
                                         <!-- Items & Units -->
-                                        <td class="py-3 px-4 text-center">
+                                        <td class="py-2.5 px-3 text-center">
                                             <div class="font-mono font-bold text-slate-800">{{ $po->items->count() }} SKU(s)</div>
                                             <div class="text-[10px] text-slate-500 font-mono mt-0.5">{{ number_format($totalQty, 0) }} units</div>
                                         </td>
 
                                         <!-- Order Value -->
-                                        <td class="py-3 px-4 text-right">
+                                        <td class="py-2.5 px-3 text-right">
                                             <div class="font-mono font-bold text-slate-900">{{ number_format($totalVal, 3) }}</div>
                                             <span class="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 rounded inline-block mt-0.5">{{ $po->currency_code }}</span>
                                         </td>
 
                                         <!-- Status -->
-                                        <td class="py-3 px-4 text-center">
+                                        <td class="py-2.5 px-3 text-center">
                                             @if($po->status === 'DRAFT')
                                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-700">Draft</span>
                                             @elseif($po->status === 'APPROVED')
@@ -269,7 +272,7 @@
                                         </td>
 
                                         <!-- Actions -->
-                                        <td class="py-3 px-4 text-right">
+                                        <td class="py-2.5 px-3 text-right">
                                             <div class="flex items-center justify-end space-x-1">
                                                 <!-- View Details -->
                                                 <button type="button" wire:click="viewPurchaseOrder({{ $po->po_id }})" @click="openView = true" class="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition" title="View PO Details">
@@ -378,7 +381,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Supplier *</label>
-                            <select wire:model.live="supplier_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900">
+                            <select wire:model.live="supplier_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900 pl-3 pr-9 truncate">
                                 <option value="">-- Select Supplier --</option>
                                 @foreach($suppliers as $sup)
                                     <option value="{{ $sup->supplier_id }}">
@@ -394,7 +397,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Destination Warehouse *</label>
-                            <select wire:model="warehouse_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900">
+                            <select wire:model="warehouse_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900 pl-3 pr-9 truncate">
                                 <option value="">-- Select Warehouse --</option>
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}">
@@ -429,7 +432,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Order Status *</label>
-                            <select wire:model="status" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900">
+                            <select wire:model="status" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900 pl-3 pr-9 truncate">
                                 <option value="DRAFT">Draft</option>
                                 <option value="APPROVED">Approved</option>
                                 <option value="SHIPPED">Shipped (In Transit)</option>
@@ -462,6 +465,14 @@
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
+                                    @php
+                                        $productOptions = $products->map(fn($p) => [
+                                            'id' => $p->product_id,
+                                            'label' => $p->product_name . ($p->pack_size ? " ({$p->pack_size})" : ($p->uom?->uom_name ? " ({$p->uom->uom_name})" : '')),
+                                            'sublabel' => $p->sku_code,
+                                            'keywords' => $p->barcode,
+                                        ])->all();
+                                    @endphp
                                     @foreach($items as $index => $item)
                                         @php
                                             $lineTotal = (float)($item['quantity_ordered'] ?? 0) * (float)($item['unit_cost'] ?? 0);
@@ -469,14 +480,10 @@
                                         <tr class="hover:bg-slate-50/70 transition">
                                             <!-- Product Select -->
                                             <td class="py-2 px-3">
-                                                <select wire:model.live="items.{{ $index }}.product_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-medium text-slate-800">
-                                                    <option value="">-- Choose Product / SKU --</option>
-                                                    @foreach($products as $p)
-                                                        <option value="{{ $p->product_id }}">
-                                                            {{ $p->sku_code }} - {{ $p->product_name }} ({{ $p->pack_size ?? $p->uom?->uom_name }})
-                                                        </option>
-                                                    @endforeach
-                                                </select>
+                                                <x-searchable-select wire:model.live="items.{{ $index }}.product_id"
+                                                                     :options="$productOptions"
+                                                                     placeholder="Choose Product / SKU..."
+                                                                     class="w-full rounded-xl" />
                                                 @error("items.{$index}.product_id") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 

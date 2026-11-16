@@ -166,6 +166,11 @@ class ProductManagement extends Component
             'isCustomUom', 'custom_tax_name', 'custom_tax_rate', 'isCustomTax'
         ]);
         
+        $defaultTax = TaxVatRate::where('is_default', true)->where('is_active', true)->first();
+        if ($defaultTax) {
+            $this->tax_rate_id = (string) $defaultTax->tax_rate_id;
+        }
+        
         $this->sku_code = $this->generateSkuCode();
         $this->is_active = true;
         $this->isEdit = false;
@@ -435,12 +440,26 @@ class ProductManagement extends Component
             $query->where('brand_id', $this->brand_id);
         }
 
+        $products = $query->paginate(10);
+        $productIds = $products->pluck('product_id')->toArray();
+        $availabilityService = app(\App\Services\StockAvailabilityService::class);
+        $sellableTotals = $availabilityService->sellableTotals($productIds);
+        $bondedTotals = $availabilityService->bondedTotals($productIds);
+
         return view('livewire.master-data.product-management', [
-            'products' => $query->paginate(10),
+            'products' => $products,
+            'sellableTotals' => $sellableTotals,
+            'bondedTotals' => $bondedTotals,
             'categories' => ProductCategory::all(),
             'brands' => Brand::all(),
-            'uoms' => Uom::all(),
-            'taxes' => TaxVatRate::all(),
+            'uoms' => Uom::where('is_active', true)->orderBy('uom_name')->get(),
+            'taxes' => TaxVatRate::where('is_active', true)
+                ->where(function ($q) {
+                    $q->whereNull('effective_to')
+                      ->orWhere('effective_to', '>=', now()->toDateString());
+                })
+                ->orderBy('rate_percent')
+                ->get(),
         ])->layout('layouts.app');
     }
 }

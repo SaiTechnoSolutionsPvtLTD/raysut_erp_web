@@ -14,6 +14,7 @@ use App\Models\StockBatch;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
 use App\Services\StockLedgerService;
+use App\Services\StockLevelService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -263,7 +264,14 @@ class DutyPaidConversionManagement extends Component
             ]);
         });
 
+        $batch = StockBatch::find($this->bonded_batch_id);
+        $levelNote = '';
+        if ($batch) {
+            $eval = app(StockLevelService::class)->evaluate((int) $batch->product_id);
+            $levelNote = ' ' . $eval['message'];
+        }
+
         $this->showCreateModal = false;
-        $this->dispatch('toast', message: "Duty-Paid Conversion executed successfully! Stock transferred to Main Warehouse.", type: 'success');
+        $this->dispatch('toast', message: "Duty-Paid Conversion executed successfully! Stock transferred to Main Warehouse." . $levelNote, type: 'success');
     }
 }

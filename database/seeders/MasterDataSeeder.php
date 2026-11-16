@@ -38,34 +38,76 @@ class MasterDataSeeder extends Seeder
         $hennessy = Brand::create(['brand_name' => 'Hennessy', 'country_of_origin' => 'France']);
 
         // 3. UOM
-        $btl = Uom::create(['uom_code' => 'BTL', 'uom_name' => 'Bottle']);
-        $cse = Uom::create(['uom_code' => 'CSE', 'uom_name' => 'Case']);
-        $can = Uom::create(['uom_code' => 'CAN', 'uom_name' => 'Can']);
-        $keg = Uom::create(['uom_code' => 'KEG', 'uom_name' => 'Keg']);
-        $ltr = Uom::create(['uom_code' => 'LTR', 'uom_name' => 'Litre']);
+        $btl = Uom::firstOrCreate(['uom_code' => 'BTL'], ['uom_name' => 'Bottle', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $cse = Uom::firstOrCreate(['uom_code' => 'CSE'], ['uom_name' => 'Case', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $can = Uom::firstOrCreate(['uom_code' => 'CAN'], ['uom_name' => 'Can', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $keg = Uom::firstOrCreate(['uom_code' => 'KEG'], ['uom_name' => 'Keg', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $ltr = Uom::firstOrCreate(['uom_code' => 'LTR'], ['uom_name' => 'Litre', 'uom_type' => 'VOLUME', 'is_active' => true]);
+        $pcs = Uom::firstOrCreate(['uom_code' => 'PCS'], ['uom_name' => 'Pieces', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $ctn = Uom::firstOrCreate(['uom_code' => 'CTN'], ['uom_name' => 'Carton', 'uom_type' => 'COUNT', 'is_active' => true]);
+        $kg  = Uom::firstOrCreate(['uom_code' => 'KG'],  ['uom_name' => 'Kilogram', 'uom_type' => 'WEIGHT', 'is_active' => true]);
 
         // 4. Tax VAT Rates
-        $vat5 = TaxVatRate::create([
-            'tax_name' => 'Standard VAT 5%',
-            'tax_type' => 'VAT',
-            'rate_percent' => 5.000,
-            'effective_from' => '2021-04-16',
-            'is_active' => true,
-        ]);
-        $excise100 = TaxVatRate::create([
-            'tax_name' => 'Alcohol Excise Tax 100%',
-            'tax_type' => 'EXCISE',
-            'rate_percent' => 100.000,
-            'effective_from' => '2019-06-15',
-            'is_active' => true,
-        ]);
-        $customs100 = TaxVatRate::create([
-            'tax_name' => 'Liquor Customs Duty 100%',
-            'tax_type' => 'CUSTOMS_DUTY',
-            'rate_percent' => 100.000,
-            'effective_from' => '2020-01-01',
-            'is_active' => true,
-        ]);
+        $vat5 = TaxVatRate::firstOrCreate(
+            ['tax_name' => 'Standard VAT 5%'],
+            [
+                'tax_code' => 'VAT-STD',
+                'tax_type' => 'STANDARD',
+                'rate_percent' => 5.000,
+                'effective_from' => '2021-04-16',
+                'is_default' => true,
+                'is_active' => true,
+                'description' => 'Oman Standard VAT 5%',
+            ]
+        );
+        $vatZero = TaxVatRate::firstOrCreate(
+            ['tax_name' => 'Zero-Rated VAT'],
+            [
+                'tax_code' => 'VAT-ZERO',
+                'tax_type' => 'ZERO_RATED',
+                'rate_percent' => 0.000,
+                'effective_from' => '2021-04-16',
+                'is_default' => false,
+                'is_active' => true,
+                'description' => 'Oman Zero-Rated VAT 0%',
+            ]
+        );
+        $vatExempt = TaxVatRate::firstOrCreate(
+            ['tax_name' => 'Exempt'],
+            [
+                'tax_code' => 'VAT-EXEMPT',
+                'tax_type' => 'EXEMPT',
+                'rate_percent' => 0.000,
+                'effective_from' => '2021-04-16',
+                'is_default' => false,
+                'is_active' => true,
+                'description' => 'Oman VAT Exempt 0%',
+            ]
+        );
+        $excise100 = TaxVatRate::firstOrCreate(
+            ['tax_name' => 'Alcohol Excise Tax 100%'],
+            [
+                'tax_code' => 'EXCISE-100',
+                'tax_type' => 'EXCISE',
+                'rate_percent' => 100.000,
+                'effective_from' => '2019-06-15',
+                'is_default' => false,
+                'is_active' => true,
+                'description' => 'Alcohol Excise Tax 100%',
+            ]
+        );
+        $customs100 = TaxVatRate::firstOrCreate(
+            ['tax_name' => 'Liquor Customs Duty 100%'],
+            [
+                'tax_code' => 'CUSTOMS-100',
+                'tax_type' => 'CUSTOMS_DUTY',
+                'rate_percent' => 100.000,
+                'effective_from' => '2020-01-01',
+                'is_default' => false,
+                'is_active' => true,
+                'description' => 'Liquor Customs Duty 100%',
+            ]
+        );
 
         // 5. Products
         $p1 = Product::create([

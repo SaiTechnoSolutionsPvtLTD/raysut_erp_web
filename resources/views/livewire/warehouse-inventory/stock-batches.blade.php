@@ -1,4 +1,12 @@
 <div x-data="{ openModal: @entangle('showModal'), openView: @entangle('showViewModal') }" x-effect="document.body.style.overflow = (openModal || openView) ? 'hidden' : ''">
+    @php
+        $productOptions = $products->map(fn($p) => [
+            'id' => $p->product_id,
+            'label' => $p->product_name,
+            'sublabel' => $p->sku_code,
+            'keywords' => $p->barcode,
+        ])->all();
+    @endphp
     <!-- Page Header Slot -->
     <x-slot name="header">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -119,22 +127,22 @@
                     </div>
 
                     <!-- Product Select Filter -->
-                    <select wire:model.live="product_id_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
-                        <option value="">All Products</option>
-                        @foreach($products as $p)
-                            <option value="{{ $p->product_id }}">{{ $p->product_name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="w-full sm:w-auto min-w-[180px] max-w-[200px]">
+                        <x-searchable-select wire:model.live="product_id_filter"
+                                             :options="$productOptions"
+                                             placeholder="All Products"
+                                             class="h-9 rounded-xl bg-slate-50/60" />
+                    </div>
 
                     <!-- Duty Status Select -->
-                    <select wire:model.live="duty_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="duty_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Duty Statuses</option>
                         <option value="DUTY_FREE_BONDED">Duty Free Bonded</option>
                         <option value="DUTY_PAID">Duty Paid</option>
                     </select>
 
                     <!-- Expiry Status Select -->
-                    <select wire:model.live="expiry_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="expiry_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Expiry Statuses</option>
                         <option value="expiring_soon">Expiring Soon (30 Days)</option>
                         <option value="expired">Expired Batches</option>
@@ -156,14 +164,14 @@
                         <table class="w-full text-left border-collapse text-xs">
                             <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
                                 <tr>
-                                    <th class="py-2.5 px-4">Batch Number</th>
-                                    <th class="py-2.5 px-4">Product / SKU</th>
-                                    <th class="py-2.5 px-4">Source GRN</th>
-                                    <th class="py-2.5 px-4">Manufacture Date</th>
-                                    <th class="py-2.5 px-4">Expiry Date &amp; Status</th>
-                                    <th class="py-2.5 px-4">Duty Status</th>
-                                    <th class="py-2.5 px-4 text-right">Physical On-Hand</th>
-                                    <th class="py-2.5 px-4 text-center">Actions</th>
+                                    <th class="py-2.5 px-3">Batch Number</th>
+                                    <th class="py-2.5 px-3">Product / SKU</th>
+                                    <th class="py-2.5 px-3 hidden md:table-cell">Source GRN</th>
+                                    <th class="py-2.5 px-3 hidden lg:table-cell">Mfg Date</th>
+                                    <th class="py-2.5 px-3">Expiry Date</th>
+                                    <th class="py-2.5 px-3 hidden sm:table-cell">Duty Status</th>
+                                    <th class="py-2.5 px-3 text-right">Physical On-Hand</th>
+                                    <th class="py-2.5 px-3 text-center">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
@@ -176,19 +184,19 @@
                                     @endphp
                                     <tr class="hover:bg-slate-50/80 transition">
                                         <!-- Batch Number -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
                                             <span class="font-mono text-rmsc-red font-bold block">{{ $b->batch_number }}</span>
                                             <span class="text-[10px] text-slate-400 font-mono block mt-0.5">ID: #{{ $b->batch_id }}</span>
                                         </td>
 
                                         <!-- Product / SKU -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
-                                            <span class="font-bold text-slate-900 block">{{ $b->product?->product_name ?? 'Unassigned' }}</span>
+                                        <td class="py-2.5 px-3 max-w-[220px]">
+                                            <span class="font-bold text-slate-900 block leading-snug">{{ $b->product?->product_name ?? 'Unassigned' }}</span>
                                             <span class="text-[10px] text-slate-500 font-mono block mt-0.5">SKU: {{ $b->product?->sku_code ?? '-' }}</span>
                                         </td>
 
                                         <!-- Source GRN -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap hidden md:table-cell">
                                             @if($b->sourceGrn)
                                                 <span class="font-mono font-bold text-slate-800 block">{{ $b->sourceGrn->grn_number }}</span>
                                                 <span class="text-[10px] text-slate-400 font-mono block mt-0.5">Rec: {{ \Carbon\Carbon::parse($b->sourceGrn->received_date)->format('d M Y') }}</span>
@@ -198,45 +206,45 @@
                                         </td>
 
                                         <!-- Manufacture Date -->
-                                        <td class="py-3 px-4 whitespace-nowrap font-mono text-slate-700">
+                                        <td class="py-2.5 px-3 whitespace-nowrap font-mono text-slate-700 hidden lg:table-cell">
                                             {{ $b->manufacture_date ? $b->manufacture_date->format('d M Y') : 'N/A' }}
                                         </td>
 
                                         <!-- Expiry Date & Alert -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
                                             <div class="font-mono font-bold text-slate-900">
                                                 {{ $b->expiry_date ? $b->expiry_date->format('d M Y') : 'No Expiry' }}
                                             </div>
-                                            <div class="mt-1">
+                                            <div class="mt-0.5">
                                                 @if(!$b->expiry_date)
                                                     <span class="text-[10px] text-slate-400 font-medium">Non-Perishable</span>
                                                 @elseif($isExpired)
-                                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-100 text-rmsc-red">Expired</span>
+                                                    <span class="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-rose-100 text-rmsc-red">Expired</span>
                                                 @elseif($isExpiringSoon)
-                                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800">Expiring Soon ({{ (int)$now->diffInDays($b->expiry_date) }}d)</span>
+                                                    <span class="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-amber-100 text-amber-800">Soon ({{ (int)$now->diffInDays($b->expiry_date) }}d)</span>
                                                 @else
-                                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">Valid</span>
+                                                    <span class="px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-emerald-100 text-emerald-800">Valid</span>
                                                 @endif
                                             </div>
                                         </td>
 
                                         <!-- Duty Status -->
-                                        <td class="py-3 px-4 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 whitespace-nowrap hidden sm:table-cell">
                                             @if($b->duty_status === 'DUTY_FREE_BONDED')
-                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Duty Free Bonded</span>
+                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Bonded</span>
                                             @else
                                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">Duty Paid</span>
                                             @endif
                                         </td>
 
                                         <!-- Physical On-Hand -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                             {{ number_format((float)$totalOnHand, 2) }}
                                             <span class="text-[10px] text-slate-400 font-normal ml-0.5">{{ $b->product?->uom?->uom_code ?? '' }}</span>
                                         </td>
 
                                         <!-- Actions -->
-                                        <td class="py-3 px-4 text-center whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                             <div class="flex items-center justify-center space-x-1">
                                                 <!-- View Details Button -->
                                                 <button wire:click="openViewModal({{ $b->batch_id }})" class="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition cursor-pointer" title="View Batch Lineage & Stock Breakdown">
@@ -322,12 +330,10 @@
                         <!-- Associated Product -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Associated Product *</label>
-                            <select wire:model="product_id" class="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
-                                <option value="">Select Product...</option>
-                                @foreach($products as $p)
-                                    <option value="{{ $p->product_id }}">{{ $p->product_name }} (SKU: {{ $p->sku_code }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model="product_id"
+                                                 :options="$productOptions"
+                                                 placeholder="Select Product..."
+                                                 class="w-full h-9 rounded-xl" />
                             @error('product_id') <span class="text-[11px] text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 

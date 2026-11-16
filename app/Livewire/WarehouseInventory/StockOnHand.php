@@ -176,6 +176,9 @@ class StockOnHand extends Component
 
         $warehouses = Warehouse::orderBy('warehouse_name')->get();
 
+        $productIds = $stocks->pluck('product_id')->unique()->filter()->toArray();
+        $sellableTotals = app(\App\Services\StockAvailabilityService::class)->sellableTotals($productIds);
+
         $selectedStockDetails = $this->view_stock_id 
             ? WarehouseStock::with(['warehouse', 'product.category', 'product.uom', 'batch.sourceGrn'])->find($this->view_stock_id) 
             : null;
@@ -184,6 +187,7 @@ class StockOnHand extends Component
 
         return view('livewire.warehouse-inventory.stock-on-hand', [
             'stocks' => $stocks,
+            'sellableTotals' => $sellableTotals,
             'metrics' => [
                 'total_on_hand' => $totalOnHand,
                 'total_available' => $totalAvailable,

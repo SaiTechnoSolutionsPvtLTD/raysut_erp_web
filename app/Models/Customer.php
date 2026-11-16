@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -25,6 +26,7 @@ class Customer extends Model
         'oman_card_no',
         'credit_limit',
         'payment_terms_days',
+        'payment_term_id',
         'credit_status',
         'customer_type',
         'vat_number',
@@ -35,7 +37,13 @@ class Customer extends Model
         'is_active' => 'boolean',
         'credit_limit' => 'decimal:3',
         'payment_terms_days' => 'integer',
+        'payment_term_id' => 'integer',
     ];
+
+    public function paymentTerm(): BelongsTo
+    {
+        return $this->belongsTo(PaymentTerm::class, 'payment_term_id', 'payment_term_id');
+    }
 
     public function creditTerms(): HasOne
     {
@@ -60,6 +68,11 @@ class Customer extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(CustomerPayment::class, 'customer_id', 'customer_id');
+    }
+
+    public function customerPrices(): HasMany
+    {
+        return $this->hasMany(CustomerPrice::class, 'customer_id', 'customer_id');
     }
 
     public function getEffectiveCreditLimit(): float

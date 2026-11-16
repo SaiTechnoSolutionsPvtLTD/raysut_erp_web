@@ -1,339 +1,493 @@
+@extends('sales.wholesale.print.layout')
+
+@section('title', 'Wholesale Quotation - ' . $quotation->quote_no)
+
+@section('back_button')
+    @if(Route::has('wholesale.quotations.show'))
+        <a href="{{ route('wholesale.quotations.show', $quotation->quotation_id) }}">&larr; Back to Quotation Details</a>
+    @elseif(Route::has('wholesale.quotations.index'))
+        <a href="{{ route('wholesale.quotations.index') }}">&larr; Back to Quotations</a>
+    @endif
+@endsection
+
+@section('watermark')
+    @if(in_array(strtoupper($quotation->status ?? ''), ['DRAFT', 'REJECTED', 'EXPIRED', 'CANCELLED']))
+        <div class="watermark">{{ strtoupper($quotation->status) }}</div>
+    @endif
+@endsection
+
+@section('content')
+
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap');
+
+    .wq, .wq * { box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+    .wq {
+        --ink:     #1E293B;
+        --soft:    #F8FAFC;
+        --line:    #E2E8F0;
+        --line-2:  #CBD5E1;
+        --muted:   #64748B;
+        --muted-2: #94A3B8;
+        --accent:  #E31E24;
+
+        font-size: 9.5px; line-height: 1.5; color: var(--ink);
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        padding: 18px 24px 16px;
+        background: #fff;
+    }
+    .wq table { width: 100%; border-collapse: collapse; }
+    .wq td, .wq th { vertical-align: top; }
+    .wq .r { text-align: right; }
+    .wq .c { text-align: center; }
+    .wq .b { font-weight: 600; }
+    .wq .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .wq .lbl { font-size: 8.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--ink); }
+    .wq .muted { color: var(--muted); }
+
+    /* ================= HEADER ================= */
+    .wq-head td { vertical-align: top; }
+    .wq-title-bar { width: 34px; height: 5px; background: var(--accent); margin-bottom: 8px; }
+    .wq-title { font-size: 34px; font-weight: 900; letter-spacing: 3px; line-height: 1; text-transform: uppercase; color: var(--ink); }
+    .wq-title-tag { margin-top: 5px; font-size: 7.5px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: var(--muted); }
+    .wq-biz-name { margin-top: 16px; font-size: 13px; font-weight: 700; letter-spacing: .2px; line-height: 1.3; }
+    .wq-biz-addr { font-size: 9.5px; color: #334155; margin-top: 2px; max-width: 300px; }
+
+    .wq-logo { text-align: right; min-height: 10px; }
+    .wq-logo img { max-width: 170px; max-height: 76px; display: inline-block; }
+
+    .wq-sumbox { margin-top: 8px; text-align: right; }
+    .wq-sumbox .k { font-size: 8px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+    .wq-sumbox .qno { font-size: 12.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+    .wq-sumbox .tot { margin-top: 4px; font-size: 8px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+    .wq-sumbox .amt { font-size: 15px; font-weight: 700; color: var(--ink); white-space: nowrap; border-bottom: 2px solid var(--accent); display: inline-block; padding-bottom: 1px; }
+    .wq-sumbox .amt small { font-size: 8.5px; font-weight: 600; letter-spacing: 1px; margin-right: 3px; }
+
+    .wq-pill { display: inline-block; margin-top: 5px; padding: 1px 10px; border-radius: 10px; font-size: 8px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; }
+    .wq-pill.ok   { background: #DCFCE7; color: #166534; }
+    .wq-pill.warn { background: #FEF3C7; color: #92400E; }
+    .wq-pill.bad  { background: #FEE2E2; color: #991B1B; }
+    .wq-pill.info { background: #E0E7FF; color: #3730A3; }
+
+    .wq-rule { height: 1.5px; background: var(--ink); margin: 14px 0 14px; }
+
+    /* ================= PARTIES / META ================= */
+    .wq-two td.col { width: 50%; padding-right: 14px; }
+    .wq-two td.col:last-child { padding-right: 0; }
+    .wq-party-name { font-style: italic; font-size: 10.5px; font-weight: 600; margin-top: 3px; }
+    .wq-party-line { font-style: italic; font-size: 9.5px; color: #334155; }
+    .wq-meta td { padding: 1.5px 0; font-size: 9.5px; }
+    .wq-meta td.k { width: 104px; color: #334155; font-style: italic; }
+    .wq-meta td.v { font-weight: 600; }
+    .wq-ship { margin-top: 8px; }
+
+    /* ================= ITEMS ================= */
+    .wq-items thead th { padding: 6px 4px 7px; font-size: 8.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; border-bottom: 1px solid var(--ink); }
+    .wq-items tbody td { padding: 6px 4px; font-size: 9.5px; border-bottom: 1px solid var(--line); }
+    .wq-items tbody tr:last-child td { border-bottom: 0; }
+    .wq-items tr { page-break-inside: avoid; }
+    .wq-items .desc { font-style: italic; font-size: 10px; }
+    .wq-items .sku { font-size: 8px; color: var(--muted-2); letter-spacing: .3px; }
+    .wq-items .hsn { font-size: 8.5px; word-break: break-all; color: #334155; }
+    .wq-items .unit { font-size: 7.5px; color: var(--muted-2); margin-left: 2px; }
+
+    /* ================= TOTALS ================= */
+    .wq-sum td.left { width: 50%; padding-right: 16px; }
+    .wq-sum td.right { width: 50%; }
+    .wq-words { font-style: italic; font-weight: 600; font-size: 9.5px; margin-top: 2px; }
+    .wq-tax { margin-top: 10px; }
+    .wq-tax th { text-align: left; font-size: 7.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--muted-2); padding: 3px; border-bottom: 1px solid var(--line-2); }
+    .wq-tax th.r { text-align: right; }
+    .wq-tax td { padding: 3px; font-size: 8.5px; border-bottom: 1px solid var(--line); }
+    .wq-tax tfoot td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--line-2); }
+
+    .wq-tot td { padding: 2.5px 0; font-size: 9.5px; }
+    .wq-tot td.k { text-align: right; color: #334155; padding-right: 20px; }
+    .wq-tot td.v { text-align: right; width: 38%; }
+    .wq-tot tr.rule-top td { border-top: 1px solid var(--ink); padding-top: 6px; }
+    .wq-tot tr.total td { border-top: 1px solid var(--ink); padding-top: 9px; }
+    .wq-tot tr.total td.k { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--ink); }
+    .wq-tot tr.total td.v { font-size: 15px; font-weight: 600; }
+    .wq-tot tr.total .cur { font-size: 8.5px; font-weight: 700; letter-spacing: 1px; margin-right: 4px; color: var(--accent); }
+    .wq-tot .sm { font-size: 8px; color: var(--muted-2); }
+
+    /* ================= BOTTOM ================= */
+    .wq-bottom { padding-top: 18px; }
+    .wq-terms ul { margin: 3px 0 0; padding-left: 13px; font-size: 9px; font-style: italic; }
+    .wq-terms li { margin-bottom: 1.5px; }
+    .wq-notes { white-space: pre-line; font-size: 9px; font-style: italic; margin-top: 4px; }
+    .wq-thanks { text-align: center; }
+    .wq-thanks .script { font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriting", "Apple Chancery", cursive; font-size: 30px; line-height: 1.1; color: var(--ink); }
+    .wq-thanks .sub { font-size: 7.5px; font-weight: 500; letter-spacing: 1.2px; text-transform: uppercase; margin-top: 4px; color: var(--muted); }
+
+    .wq-sign { margin-top: 16px; page-break-inside: avoid; }
+    .wq-sign td { width: 50%; padding-right: 26px; vertical-align: bottom; }
+    .wq-sign td:last-child { padding-right: 0; }
+    .wq-sign .for { font-size: 8px; color: var(--muted); height: 12px; }
+    .wq-sign .space { height: 40px; }
+    .wq-sign .ln { border-top: 1px solid var(--ink); padding-top: 3px; font-size: 8px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+    .wq-sign .ln span { display: block; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+    .wq-end { margin-top: 10px; font-size: 7.5px; color: var(--muted-2); letter-spacing: .3px; }
+</style>
+
 @php
-    $logoFile = public_path('images/rmsc-logo-full.jpg');
-    $hasLogo = file_exists($logoFile);
-
-    $statusColors = [
-        'DRAFT'     => ['#475569', '#F1F5F9', '#CBD5E1'],
-        'SENT'      => ['#1D4ED8', '#EFF6FF', '#BFDBFE'],
-        'ACCEPTED'  => ['#047857', '#ECFDF5', '#A7F3D0'],
-        'CONVERTED' => ['#6D28D9', '#F5F3FF', '#DDD6FE'],
-        'REJECTED'  => ['#BE123C', '#FFF1F2', '#FECDD3'],
-        'EXPIRED'   => ['#B45309', '#FFFBEB', '#FDE68A'],
+    /* =========================================================
+       COMPANY — edit here (or define config/company.php)
+       ========================================================= */
+    $co = [
+        'name'    => config('company.name',    'RAYSUT MARKETING & SUPPLY CO LLC.'),
+        'address' => config('company.address', 'Way 3508, Muscat Central Industrial Area, Sultanate of Oman'),
     ];
-    [$stText, $stBg, $stBorder] = $statusColors[$quotation->status] ?? $statusColors['DRAFT'];
 
-    $watermark = in_array($quotation->status, ['DRAFT', 'REJECTED', 'EXPIRED']) ? $quotation->status : null;
+    /* =========================================================
+       LOGO — resolved in this order:
+       1) config('company.logo')
+       2) the <img>/background logo your existing letterhead partial already uses
+       3) common files inside /public
+       If nothing is found, no logo element is printed (no broken icon).
+       ========================================================= */
+    $logoUrl = null;
+
+    $cfgLogo = config('company.logo');
+    if ($cfgLogo) {
+        if (preg_match('#^(https?:)?//#', $cfgLogo) || str_starts_with($cfgLogo, 'data:')) {
+            $logoUrl = $cfgLogo;
+        } elseif (file_exists(public_path(ltrim($cfgLogo, '/')))) {
+            $logoUrl = asset(ltrim($cfgLogo, '/'));
+        }
+    }
+
+    if (!$logoUrl) {
+        try {
+            $lhHtml = view('sales.wholesale.print.partials.letterhead', ['quotation' => $quotation])->render();
+            if (preg_match('/<img[^>]+src\s*=\s*["\']([^"\']+)["\']/i', $lhHtml, $lm)) {
+                $logoUrl = html_entity_decode($lm[1]);
+            } elseif (preg_match('/url\(\s*["\']?([^"\')]+)["\']?\s*\)/i', $lhHtml, $lm)) {
+                $logoUrl = html_entity_decode($lm[1]);
+            }
+        } catch (\Throwable $e) {
+            $logoUrl = null;
+        }
+    }
+
+    if (!$logoUrl) {
+        foreach ([
+            'images/rmsc-logo.png', 'images/rmsc-logo.jpg', 'images/rmsc-logo.svg',
+            'images/logo.png', 'images/logo.jpg', 'images/logo.svg',
+            'img/logo.png', 'assets/images/logo.png', 'assets/img/logo.png', 'logo.png',
+        ] as $cand) {
+            if (file_exists(public_path($cand))) { $logoUrl = asset($cand); break; }
+        }
+    }
+
+    /* ---------- Reference data ---------- */
+    $preparedByName = $quotation->preparedBy?->full_name
+        ?? (($quotation->creator && !in_array($quotation->creator->full_name, ['RMSC Super Admin', 'Super Admin']))
+            ? $quotation->creator->full_name
+            : 'Key Account Manager');
+
+    $statusRaw   = strtoupper($quotation->status ?? '');
+    $statusClass = match (true) {
+        in_array($statusRaw, ['APPROVED', 'ACCEPTED', 'CONFIRMED', 'CONVERTED']) => 'ok',
+        in_array($statusRaw, ['REJECTED', 'EXPIRED', 'CANCELLED'])               => 'bad',
+        in_array($statusRaw, ['DRAFT', 'PENDING'])                                => 'warn',
+        default                                                                   => 'info',
+    };
+
+    $datedStr      = $quotation->created_at ? $quotation->created_at->format('d-M-Y') : now()->format('d-M-Y');
+    $validUntilStr = $quotation->valid_until ? $quotation->valid_until->format('d-M-Y') : 'N/A';
+    $validLongStr  = $quotation->valid_until ? $quotation->valid_until->format('d M Y') : null;
+    $termsDays     = (int) ($quotation->payment_terms_days ?? 0);
+    $termsLabel    = 'Net ' . $termsDays . ' (' . $termsDays . ' days)';
+
+    /* ---------- Customer (Bill To / Ship To) ---------- */
+    $cust = $quotation->customer;
+    $custAddress = trim(implode(', ', array_filter([
+        $cust?->address,
+        $cust?->city,
+        'Sultanate of Oman',
+    ])));
+    $billTo = [
+        'name'    => $cust?->customer_name ?? 'N/A',
+        'address' => $custAddress,
+        'vat_no'  => $cust?->vat_number ?? 'NOT REGISTERED',
+        'phone'   => $cust?->phone ?? 'N/A',
+        'code'    => $cust?->customer_code ?? 'N/A',
+    ];
+    $shipTo    = $billTo;
+    $sameParty = ($billTo === $shipTo);
+
+    /* ---------- Tax groups + calculated subtotal ---------- */
+    $taxGroups = [];
+    $calcSubtotal = 0.0;
+    foreach ($quotation->items as $it) {
+        $q  = (float) ($it->quantity ?? 0.0);
+        $up = (float) ($it->unit_price ?? 0.0);
+        $lt = $q * $up;
+        $calcSubtotal += $lt;
+        $vr = (float) ($it->vat_rate ?? 0.0);
+        $va = (float) ($it->vat_amount ?? 0.0);
+        $hs = $it->product?->hs_code ?? ($it->product?->sku_code ?? '-');
+        $key = $hs . '_' . $vr;
+        if (!isset($taxGroups[$key])) {
+            $taxGroups[$key] = ['hsn' => $hs, 'rate' => $vr, 'taxable' => 0.0, 'vat_amount' => 0.0];
+        }
+        $taxGroups[$key]['taxable']    += $lt;
+        $taxGroups[$key]['vat_amount'] += $va;
+    }
+    $taxTotalTaxable = array_sum(array_column($taxGroups, 'taxable'));
+    $taxTotalVat     = array_sum(array_column($taxGroups, 'vat_amount'));
+
+    /* ---------- Totals ---------- */
+    $subtotal         = (float) ($quotation->subtotal ?? $calcSubtotal);
+    $packingCharge    = (float) ($quotation->packing_charge ?? 0.0);
+    $packingVatRate   = (float) ($quotation->packing_vat_rate ?? 5.0);
+    $packingVatAmount = (float) ($quotation->packing_vat_amount ?? 0.0);
+    $vatTotal         = (float) ($quotation->vat_total ?? 0.0);
+    $grandTotal       = (float) ($quotation->grand_total ?? 0.0);
+    $itemsVat         = max(0.0, $vatTotal - $packingVatAmount);
+
+    /* ---------- Total in words (pure PHP, no intl) ---------- */
+    $ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+             'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    $toWords = function (int $n) use (&$toWords, $ones, $tens): string {
+        if ($n < 20)   return $ones[$n];
+        if ($n < 100)  return trim($tens[intdiv($n, 10)] . ' ' . $ones[$n % 10]);
+        if ($n < 1000) return trim($ones[intdiv($n, 100)] . ' Hundred ' . ($n % 100 ? $toWords($n % 100) : ''));
+        foreach ([1000000000 => 'Billion', 1000000 => 'Million', 1000 => 'Thousand'] as $v => $name) {
+            if ($n >= $v) {
+                return trim($toWords(intdiv($n, $v)) . ' ' . $name . ' ' . ($n % $v ? $toWords($n % $v) : ''));
+            }
+        }
+        return '';
+    };
+    $rials = (int) floor($grandTotal);
+    $baisa = (int) round(($grandTotal - $rials) * 1000);
+    if ($baisa >= 1000) { $rials++; $baisa -= 1000; }
+    $amountInWords = 'Omani Rial ' . ($rials > 0 ? $toWords($rials) : 'Zero')
+        . ($baisa > 0 ? ' and ' . $toWords($baisa) . ' Baisa' : '') . ' Only';
 @endphp
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wholesale Quotation - {{ $quotation->quote_no }}</title>
-    <style>
-        @page { size: A4; margin: 10mm; }
 
-        * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; }
-        body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-size: 12px;
-            line-height: 1.45;
-            color: #0F172A;
-            background: #E2E8F0;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
+<div class="wq">
 
-        /* Screen toolbar */
-        .toolbar {
-            width: 210mm; max-width: 100%; margin: 16px auto 12px;
-            display: table;
-        }
-        .toolbar .left, .toolbar .right { display: table-cell; vertical-align: middle; }
-        .toolbar .right { text-align: right; }
-        .toolbar a { color: #475569; text-decoration: none; font-size: 13px; font-weight: 600; }
-        .toolbar a:hover { color: #0F172A; }
-        .btn {
-            display: inline-block; background: #C8151C; color: #fff; border: 0; padding: 9px 18px;
-            border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
-        }
-        .btn:hover { background: #A81218; }
+    {{-- Header: title + company name/address | logo + summary --}}
+    <table class="wq-head">
+        <tr>
+            <td>
+                <div class="wq-title-bar"></div>
+                <div class="wq-title">Quotation</div>
+                <div class="wq-title-tag">Wholesale &middot; Commercial Price Offer</div>
 
-        /* Sheet */
-        .sheet {
-            position: relative;
-            width: 210mm; max-width: 100%;
-            min-height: 297mm;
-            margin: 0 auto 24px;
-            background: #fff;
-            padding: 14mm 14mm 12mm;
-            box-shadow: 0 10px 30px rgba(15, 23, 42, .15);
-            overflow: hidden;
-        }
+                <div class="wq-biz-name">{{ $co['name'] }}</div>
+                <div class="wq-biz-addr">{{ $co['address'] }}</div>
+            </td>
+            <td style="width: 200px;">
+                <div class="wq-logo">
+                    @if($logoUrl)
+                        <img src="{{ $logoUrl }}" alt="" onerror="this.style.display='none'">
+                    @endif
+                </div>
+                <div class="wq-sumbox">
+                    <div class="k">Quotation No.</div>
+                    <div class="qno num">{{ $quotation->quote_no }}</div>
+                    <div class="tot">Total Amount</div>
+                    <div class="amt num"><small>OMR</small>{{ number_format($grandTotal, 3) }}</div>
+                    <div><span class="wq-pill {{ $statusClass }}">{{ $quotation->status }}</span></div>
+                </div>
+            </td>
+        </tr>
+    </table>
 
-        /* Watermark */
-        .watermark {
-            position: absolute; top: 42%; left: 0; right: 0; text-align: center; z-index: 0;
-            font-size: 120px; font-weight: 800; letter-spacing: 10px;
-            color: rgba(15, 23, 42, .045);
-            transform: rotate(-28deg);
-            pointer-events: none; user-select: none;
-        }
-        .content { position: relative; z-index: 1; }
+    <div class="wq-rule"></div>
 
-        /* Header */
-        table { border-collapse: collapse; }
-        .header { width: 100%; }
-        .header td { vertical-align: top; }
-        .logo { max-height: 62px; max-width: 230px; display: block; margin-bottom: 8px; }
-        .company-name { font-size: 15px; font-weight: 800; color: #0F172A; letter-spacing: .2px; }
-        .company-meta { font-size: 10.5px; color: #64748B; margin-top: 2px; }
-        .doc-title { font-size: 25px; font-weight: 800; color: #C8151C; letter-spacing: 1px; text-align: right; line-height: 1.1; }
-        .doc-sub { text-align: right; font-size: 10.5px; color: #64748B; text-transform: uppercase; letter-spacing: 2px; margin-top: 2px; }
-        .doc-no { text-align: right; font-family: 'Courier New', monospace; font-size: 15px; font-weight: 700; margin-top: 8px; }
-        .status {
-            display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
-            font-size: 10px; font-weight: 800; letter-spacing: 1px; border: 1px solid;
-        }
-        .rule { height: 4px; background: #C8151C; margin: 14px 0 2px; }
-        .rule-thin { height: 1px; background: #0F172A; margin-bottom: 16px; }
+    {{-- Billed to + Quotation meta --}}
+    <table class="wq-two">
+        <tr>
+            <td class="col">
+                <div class="lbl">Billed To:</div>
+                <div class="wq-party-name">{{ $billTo['name'] }}</div>
+                <div class="wq-party-line">{{ $billTo['address'] }}</div>
+                <div class="wq-party-line">VAT No: <strong>{{ $billTo['vat_no'] }}</strong></div>
+                <div class="wq-party-line">Phone: {{ $billTo['phone'] }}</div>
+                <div class="wq-party-line">Customer Code: {{ $billTo['code'] }}</div>
 
-        /* Info cards */
-        .info { width: 100%; margin-bottom: 18px; }
-        .info td.card-cell { width: 50%; vertical-align: top; }
-        .info td.gap { width: 14px; }
-        .card { border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
-        .card-head {
-            background: #F8FAFC; border-bottom: 1px solid #E2E8F0; padding: 7px 12px;
-            font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.4px; color: #64748B;
-        }
-        .card-body { padding: 10px 12px; }
-        .client-name { font-size: 14px; font-weight: 800; color: #0F172A; margin-bottom: 4px; }
-        .kv { width: 100%; }
-        .kv td { padding: 2.5px 0; font-size: 11.5px; vertical-align: top; }
-        .kv td.k { color: #64748B; width: 42%; }
-        .kv td.v { font-weight: 600; color: #0F172A; text-align: right; }
-        .kv.left td.v { text-align: left; }
-        .kv.left td.k { width: 30%; }
-        .mono { font-family: 'Courier New', monospace; }
+                <div class="wq-ship">
+                    <div class="lbl">Ship To (Consignee):</div>
+                    @if($sameParty)
+                        <div class="wq-party-line">Same as billed to &mdash; {{ $shipTo['name'] }}</div>
+                    @else
+                        <div class="wq-party-name">{{ $shipTo['name'] }}</div>
+                        <div class="wq-party-line">{{ $shipTo['address'] }}</div>
+                        <div class="wq-party-line">VAT No: <strong>{{ $shipTo['vat_no'] }}</strong></div>
+                        <div class="wq-party-line">Phone: {{ $shipTo['phone'] }}</div>
+                        <div class="wq-party-line">Customer Code: {{ $shipTo['code'] }}</div>
+                    @endif
+                </div>
+            </td>
+            <td class="col">
+                <div class="lbl">Quotation #{{ $quotation->quote_no }}</div>
+                <table class="wq-meta" style="margin-top: 3px;">
+                    <tr><td class="k">Quotation Date:</td><td class="v num">{{ $datedStr }}</td></tr>
+                    <tr><td class="k">Valid Until:</td><td class="v num">{{ $validUntilStr }}</td></tr>
+                    <tr><td class="k">Payment Terms:</td><td class="v">{{ $termsLabel }}</td></tr>
+                    <tr><td class="k">Branch:</td><td class="v">{{ $quotation->branch?->branch_name ?? '-' }}</td></tr>
+                    <tr><td class="k">Prepared by:</td><td class="v">{{ $preparedByName }}</td></tr>
+                    <tr><td class="k">Status:</td><td class="v">{{ $quotation->status }}</td></tr>
+                    <tr><td class="k">Other References:</td><td class="v">-</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
-        /* Items */
-        .items { width: 100%; margin-bottom: 16px; }
-        .items thead { display: table-header-group; }
-        .items th {
-            background: #0F172A; color: #fff; padding: 8px 9px; text-align: left;
-            font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px;
-        }
-        .items th:first-child { border-top-left-radius: 6px; }
-        .items th:last-child { border-top-right-radius: 6px; }
-        .items td { padding: 9px; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; vertical-align: top; }
-        .items tbody tr:nth-child(even) td { background: #F8FAFC; }
-        .items tr { page-break-inside: avoid; }
-        .num { text-align: right; font-family: 'Courier New', monospace; white-space: nowrap; }
-        .ctr { text-align: center; }
-        .prod { font-weight: 700; color: #0F172A; }
-        .sku { font-family: 'Courier New', monospace; font-size: 9.5px; color: #94A3B8; margin-top: 1px; }
-        .idx { color: #94A3B8; }
+    <div style="height: 20px;"></div>
 
-        /* Bottom: terms + totals */
-        .bottom { width: 100%; margin-bottom: 20px; page-break-inside: avoid; }
-        .bottom td { vertical-align: top; }
-        .terms-box { padding-right: 18px; }
-        .terms-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.4px; color: #64748B; margin-bottom: 6px; }
-        .terms-list { margin: 0; padding-left: 16px; font-size: 11px; color: #475569; }
-        .terms-list li { margin-bottom: 3px; }
-        .notes { margin-top: 10px; padding: 8px 10px; background: #F8FAFC; border-left: 3px solid #C8151C; border-radius: 4px; font-size: 11px; color: #334155; white-space: pre-line; }
-        .totals { width: 100%; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
-        .totals td { padding: 7px 12px; font-size: 12px; border-bottom: 1px solid #F1F5F9; }
-        .totals td.r { text-align: right; font-family: 'Courier New', monospace; font-weight: 700; }
-        .totals tr.grand td { background: #0F172A; color: #fff; font-size: 14px; font-weight: 800; border-bottom: 0; padding: 10px 12px; }
-        .totals tr.grand td.r { color: #fff; }
-        .currency { font-size: 10px; color: #94A3B8; text-align: right; margin-top: 4px; }
-
-        /* Signatures */
-        .sign { width: 100%; margin-top: 34px; page-break-inside: avoid; }
-        .sign td { width: 45%; vertical-align: bottom; }
-        .sign td.sp { width: 10%; }
-        .sig-line { border-top: 1px solid #94A3B8; padding-top: 6px; text-align: center; font-size: 10.5px; font-weight: 700; color: #334155; height: 62px; }
-        .sig-line span { display: block; font-weight: 400; color: #94A3B8; margin-top: 2px; }
-
-        .footer {
-            margin-top: 22px; padding-top: 8px; border-top: 1px solid #E2E8F0;
-            font-size: 9.5px; color: #94A3B8; text-align: center;
-        }
-
-        @media print {
-            body { background: #fff; }
-            .no-print { display: none !important; }
-            .sheet { margin: 0; padding: 0; width: auto; min-height: 0; box-shadow: none; }
-        }
-    </style>
-</head>
-<body>
-    <!-- Screen-only toolbar -->
-    <div class="toolbar no-print">
-        <div class="left">
-            @if(Route::has('wholesale.quotations.show'))
-                <a href="{{ route('wholesale.quotations.show', $quotation->quotation_id) }}">&larr; Back to Quotation Details</a>
-            @elseif(Route::has('wholesale.quotations.index'))
-                <a href="{{ route('wholesale.quotations.index') }}">&larr; Back to Quotations</a>
-            @endif
-        </div>
-        <div class="right">
-            <button type="button" class="btn" onclick="window.print()">Print / Save as PDF</button>
-        </div>
-    </div>
-
-    <div class="sheet">
-        @if($watermark)
-            <div class="watermark">{{ $watermark }}</div>
-        @endif
-
-        <div class="content">
-            <!-- Header -->
-            <table class="header">
+    {{-- Items --}}
+    <table class="wq-items">
+        <thead>
+            <tr>
+                <th style="width: 22px; text-align:left;">No</th>
+                <th style="text-align:left;">Description</th>
+                <th style="width: 66px;" class="c">HSN/SAC</th>
+                <th style="width: 62px;" class="r">Qty</th>
+                <th style="width: 54px;" class="r">Rate</th>
+                <th style="width: 40px;" class="r">VAT %</th>
+                <th style="width: 52px;" class="r">VAT Amt</th>
+                <th style="width: 64px;" class="r">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($quotation->items as $i => $item)
+                @php
+                    $qty         = (float) ($item->quantity ?? 0.0);
+                    $unitPrice   = (float) ($item->unit_price ?? 0.0);
+                    $lineTaxable = $qty * $unitPrice;
+                    $vatRate     = (float) ($item->vat_rate ?? 0.0);
+                    $vatAmount   = (float) ($item->vat_amount ?? 0.0);
+                    $hsn         = $item->product?->hs_code ?? ($item->product?->sku_code ?? '-');
+                    $uom         = $item->uom?->uom_code ?? ($item->product?->uom?->uom_code ?? 'PCS');
+                @endphp
                 <tr>
-                    <td style="width: 55%;">
-                        @if($hasLogo)
-                            <img class="logo" src="{{ asset('images/rmsc-logo-full.jpg') }}?v={{ filemtime($logoFile) }}" alt="Raysut Marine Supply & Services">
-                        @endif
-                        <div class="company-name">RAYSUT MARKETING &amp; SUPPLY CO. LLC</div>
-                        <div class="company-meta">Port of Salalah &amp; Muscat Branches, Sultanate of Oman</div>
-                        <div class="company-meta">VAT Reg. No: <span class="mono">{{ config('rmsc.company_vat_no', 'OM1100000001') }}</span></div>
+                    <td class="num">{{ $i + 1 }}</td>
+                    <td>
+                        <div class="desc">{{ $item->product?->product_name ?? 'N/A' }}</div>
+                        <div class="sku">SKU: {{ $item->product?->sku_code ?? '-' }}</div>
                     </td>
-                    <td style="width: 45%;">
-                        <div class="doc-title">WHOLESALE QUOTATION</div>
-                        <div class="doc-sub">Commercial Price Offer</div>
-                        <div class="doc-no">{{ $quotation->quote_no }}</div>
-                        <div style="text-align: right;">
-                            <span class="status" style="color: {{ $stText }}; background: {{ $stBg }}; border-color: {{ $stBorder }};">{{ $quotation->status }}</span>
-                        </div>
-                    </td>
+                    <td class="c hsn">{{ $hsn }}</td>
+                    <td class="r num">{{ number_format($qty, 2) }}<span class="unit">{{ $uom }}</span></td>
+                    <td class="r num">{{ number_format($unitPrice, 3) }}</td>
+                    <td class="r num">{{ number_format($vatRate, 1) }}%</td>
+                    <td class="r num">{{ number_format($vatAmount, 3) }}</td>
+                    <td class="r num b">{{ number_format($lineTaxable, 3) }}</td>
                 </tr>
-            </table>
-            <div class="rule"></div>
-            <div class="rule-thin"></div>
+            @empty
+                <tr><td colspan="8" class="c muted" style="padding: 18px;">No quotation line items recorded.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
 
-            <!-- Client + Quotation details -->
-            <table class="info">
-                <tr>
-                    <td class="card-cell">
-                        <div class="card">
-                            <div class="card-head">Quotation To</div>
-                            <div class="card-body">
-                                <div class="client-name">{{ $quotation->customer?->customer_name ?? 'N/A' }}</div>
-                                <table class="kv left">
-                                    <tr><td class="k">Code</td><td class="v mono">{{ $quotation->customer?->customer_code ?? 'N/A' }}</td></tr>
-                                    <tr><td class="k">VAT No</td><td class="v mono">{{ $quotation->customer?->vat_number ?? 'N/A' }}</td></tr>
-                                    <tr><td class="k">Phone</td><td class="v">{{ $quotation->customer?->phone ?? 'N/A' }}</td></tr>
-                                </table>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="gap"></td>
-                    <td class="card-cell">
-                        <div class="card">
-                            <div class="card-head">Quotation Details</div>
-                            <div class="card-body">
-                                <table class="kv">
-                                    <tr><td class="k">Date Issued</td><td class="v">{{ $quotation->created_at ? $quotation->created_at->format('d M Y') : now()->format('d M Y') }}</td></tr>
-                                    <tr><td class="k">Valid Until</td><td class="v">{{ $quotation->valid_until ? $quotation->valid_until->format('d M Y') : 'N/A' }}</td></tr>
-                                    <tr><td class="k">Payment Terms</td><td class="v">{{ $quotation->payment_terms_days ?? 0 }} days</td></tr>
-                                    <tr><td class="k">Branch</td><td class="v">{{ $quotation->branch?->branch_name ?? '-' }}</td></tr>
-                                    <tr><td class="k">Prepared By</td><td class="v">{{ $quotation->creator?->full_name ?? 'System' }}</td></tr>
-                                </table>
-                            </div>
-                        </div>
-                    </td>
-                </tr>
-            </table>
+    <div style="height: 14px;"></div>
 
-            <!-- Items -->
-            <table class="items">
-                <thead>
+    {{-- Words + tax summary | totals --}}
+    <table class="wq-sum">
+        <tr>
+            <td class="left">
+                <div class="lbl">Total In Words</div>
+                <div class="wq-words">{{ $amountInWords }}</div>
+
+                <table class="wq-tax">
+                    <thead>
+                        <tr>
+                            <th>HSN/SAC</th>
+                            <th class="r">Taxable</th>
+                            <th class="r">VAT %</th>
+                            <th class="r">VAT</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($taxGroups as $g)
+                            <tr>
+                                <td style="word-break: break-all;">{{ $g['hsn'] }}</td>
+                                <td class="r num">{{ number_format($g['taxable'], 3) }}</td>
+                                <td class="r num">{{ number_format($g['rate'], 1) }}%</td>
+                                <td class="r num">{{ number_format($g['vat_amount'], 3) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total</td>
+                            <td class="r num">{{ number_format($taxTotalTaxable, 3) }}</td>
+                            <td></td>
+                            <td class="r num">{{ number_format($taxTotalVat, 3) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </td>
+            <td class="right">
+                <table class="wq-tot">
+                    <tr class="rule-top"><td class="k">Sub Total:</td><td class="v num">{{ number_format($subtotal, 3) }}</td></tr>
+                    <tr><td class="k">Packing Charge:</td><td class="v num">{{ number_format($packingCharge, 3) }}</td></tr>
+                    <tr><td class="k">VAT on Items:</td><td class="v num">{{ number_format($itemsVat, 3) }}</td></tr>
                     <tr>
-                        <th style="width: 26px;">#</th>
-                        <th>Product Description</th>
-                        <th class="ctr" style="width: 46px;">UOM</th>
-                        <th style="width: 56px; text-align: right;">Qty</th>
-                        <th style="width: 78px; text-align: right;">Unit Price</th>
-                        <th style="width: 44px; text-align: right;">VAT %</th>
-                        <th style="width: 70px; text-align: right;">VAT</th>
-                        <th style="width: 86px; text-align: right;">Line Total</th>
+                        <td class="k">VAT on Packing <span class="sm">({{ number_format($packingVatRate, 1) }}%)</span>:</td>
+                        <td class="v num">{{ number_format($packingVatAmount, 3) }}</td>
                     </tr>
-                </thead>
-                <tbody>
-                    @forelse($quotation->items as $i => $item)
-                        <tr>
-                            <td class="idx">{{ $i + 1 }}</td>
-                            <td>
-                                <div class="prod">{{ $item->product?->product_name ?? 'N/A' }}</div>
-                                <div class="sku">SKU: {{ $item->product?->sku_code ?? '-' }}</div>
-                            </td>
-                            <td class="ctr">{{ $item->uom?->uom_code ?? 'PCS' }}</td>
-                            <td class="num">{{ number_format((float) ($item->quantity ?? 0), 2) }}</td>
-                            <td class="num">{{ number_format((float) ($item->unit_price ?? 0), 3) }}</td>
-                            <td class="num">{{ number_format((float) ($item->vat_rate ?? 0), 1) }}%</td>
-                            <td class="num">{{ number_format((float) ($item->vat_amount ?? 0), 3) }}</td>
-                            <td class="num" style="font-weight: 700; color: #0F172A;">{{ number_format((float) ($item->line_total ?? 0), 3) }}</td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="8" class="ctr" style="padding: 22px; color: #94A3B8;">No quotation line items recorded.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+                    <tr><td class="k b">Total VAT:</td><td class="v num b">{{ number_format($vatTotal, 3) }}</td></tr>
+                    <tr class="total">
+                        <td class="k">Total:</td>
+                        <td class="v num"><span class="cur">OMR</span>{{ number_format($grandTotal, 3) }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
-            <!-- Terms + Totals -->
-            <table class="bottom">
-                <tr>
-                    <td class="terms-box" style="width: 56%;">
-                        <div class="terms-title">Terms &amp; Conditions</div>
-                        <ul class="terms-list">
-                            <li>This quotation is valid until <strong>{{ $quotation->valid_until ? $quotation->valid_until->format('d M Y') : 'the date agreed' }}</strong>.</li>
-                            <li>Payment terms: <strong>{{ $quotation->payment_terms_days ?? 0 }} days</strong> from the invoice date.</li>
-                            <li>All amounts are in Omani Rial (OMR); VAT is shown per line.</li>
-                            <li>Prices are locked into the Sales Order once this quotation is accepted and converted.</li>
-                        </ul>
-                        @if($quotation->notes)
-                            <div class="notes"><strong>Notes:</strong> {{ $quotation->notes }}</div>
+    {{-- Bottom: terms + thank you + signatures --}}
+    <div class="wq-bottom">
+        <table>
+            <tr>
+                <td style="width: 56%; padding-right: 16px;" class="wq-terms">
+                    <div class="lbl">Terms &amp; Conditions</div>
+                    <ul>
+                        @if($validLongStr)
+                            <li>This quotation is valid until <strong>{{ $validLongStr }}</strong>.</li>
                         @endif
-                    </td>
-                    <td style="width: 44%;">
-                        <table class="totals">
-                            <tr>
-                                <td>Subtotal (excl. VAT)</td>
-                                <td class="r">{{ number_format((float) ($quotation->subtotal ?? 0), 3) }}</td>
-                            </tr>
-                            <tr>
-                                <td>VAT</td>
-                                <td class="r">{{ number_format((float) ($quotation->vat_total ?? 0), 3) }}</td>
-                            </tr>
-                            <tr class="grand">
-                                <td>Grand Total (OMR)</td>
-                                <td class="r">{{ number_format((float) ($quotation->grand_total ?? 0), 3) }}</td>
-                            </tr>
-                        </table>
-                        <div class="currency">Currency: Omani Rial (OMR), 3 decimals</div>
-                    </td>
-                </tr>
-            </table>
+                        <li>Payment terms: <strong>{{ $termsDays }} days</strong> from the invoice date.</li>
+                        <li>All amounts are in Omani Rial (OMR); VAT is shown per line.</li>
+                        <li>Prices are locked into the Sales Order once this quotation is accepted and converted.</li>
+                    </ul>
+                    @if(!empty($quotation->notes))
+                        <div class="wq-notes"><strong>Notes:</strong> {{ $quotation->notes }}</div>
+                    @endif
+                </td>
+                <td style="width: 44%;" class="wq-thanks">
+                    <div class="script">Thank you!</div>
+                    <div class="sub">We appreciate your business.</div>
+                </td>
+            </tr>
+        </table>
 
-            <!-- Signatures -->
-            <table class="sign">
-                <tr>
-                    <td>
-                        <div class="sig-line">
-                            Authorized Commercial Officer
-                            <span>Raysut Marine Supply &amp; Services</span>
-                        </div>
-                    </td>
-                    <td class="sp"></td>
-                    <td>
-                        <div class="sig-line">
-                            Client Acceptance &amp; Stamp
-                            <span>Date: ____________________</span>
-                        </div>
-                    </td>
-                </tr>
-            </table>
+        <table class="wq-sign">
+            <tr>
+                <td>
+                    <div class="for">For {{ $co['name'] }}</div>
+                    <div class="space"></div>
+                    <div class="ln">Authorized Commercial Officer</div>
+                </td>
+                <td>
+                    <div class="for">&nbsp;</div>
+                    <div class="space"></div>
+                    <div class="ln">Client Acceptance &amp; Stamp<span>Date:</span></div>
+                </td>
+            </tr>
+        </table>
 
-            <div class="footer">
-                System-generated quotation {{ $quotation->quote_no }} &bull; Printed {{ now()->format('d M Y, H:i') }}
-            </div>
+        <div class="wq-end">
+            This is a computer generated document &bull; System-generated Wholesale Quotation {{ $quotation->quote_no }} &bull; Printed {{ now()->format('d M Y, H:i') }}
         </div>
     </div>
-</body>
-</html>
+
+</div>
+@endsection

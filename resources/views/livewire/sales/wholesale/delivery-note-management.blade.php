@@ -23,7 +23,7 @@
             </div>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="DRAFT">Draft</option>
                 <option value="DISPATCHED">Dispatched</option>
@@ -33,7 +33,7 @@
 
             <!-- Branch Filter (HQ only) -->
             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -85,39 +85,39 @@
             <table class="w-full text-left border-collapse">
                 <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
                     <tr>
-                        <th class="px-6 py-3.5">DN No</th>
-                        <th class="px-6 py-3.5">Sales Order</th>
-                        <th class="px-6 py-3.5">Customer</th>
-                        <th class="px-6 py-3.5">Branch & Warehouse</th>
-                        <th class="px-6 py-3.5">Driver & Vehicle</th>
-                        <th class="px-6 py-3.5 text-center">Items</th>
-                        <th class="px-6 py-3.5">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-4 py-3">DN No</th>
+                        <th class="px-4 py-3">Sales Order</th>
+                        <th class="px-4 py-3">Customer</th>
+                        <th class="px-4 py-3 hidden md:table-cell">Branch & Warehouse</th>
+                        <th class="px-4 py-3 hidden lg:table-cell">Driver & Vehicle</th>
+                        <th class="px-4 py-3 text-center">Items</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($deliveryNotes as $dn)
                         <tr wire:key="delivery-note-{{ $dn->delivery_note_id }}" class="hover:bg-slate-50/60 transition group">
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <a href="{{ route('wholesale.delivery-notes.show', $dn) }}" class="font-mono font-bold text-xs text-rmsc-red hover:underline block">
                                     {{ $dn->dn_no }}
                                 </a>
                                 <span class="text-[10px] text-slate-400 font-mono">{{ $dn->created_at->format('d M Y') }}</span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <a href="{{ route('wholesale.orders.show', $dn->salesOrder) }}" class="font-mono font-semibold text-xs text-slate-700 hover:underline">
                                     {{ $dn->salesOrder?->so_no ?? '-' }}
                                 </a>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $dn->salesOrder?->customer?->customer_name ?? '-' }}</div>
                                 <div class="text-[11px] font-mono text-slate-400">{{ $dn->salesOrder?->customer?->customer_code }}</div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden md:table-cell">
                                 <span class="text-xs text-slate-800 font-medium">{{ $dn->branch?->branch_name ?? '-' }}</span>
                                 <span class="text-[11px] font-mono text-slate-400 block">{{ $dn->warehouse?->warehouse_name ?? '-' }}</span>
                             </td>
-                            <td class="px-6 py-4 text-xs text-slate-700">
+                            <td class="px-4 py-3 text-xs text-slate-700 hidden lg:table-cell">
                                 @if($dn->driver_name || $dn->vehicle_no)
                                     <div class="font-medium">{{ $dn->driver_name ?: 'Driver Not Specified' }}</div>
                                     <div class="text-[11px] font-mono text-slate-400">{{ $dn->vehicle_no ?: '-' }}</div>
@@ -125,10 +125,10 @@
                                     <span class="text-slate-400 italic">Not Assigned</span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4 text-center font-mono text-xs text-slate-600">
+                            <td class="px-4 py-3 text-center font-mono text-xs text-slate-600">
                                 <span class="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">{{ $dn->items->count() }}</span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @php
                                     $statusPills = [
                                         'DRAFT' => 'bg-slate-100 text-slate-600 border-slate-200',
@@ -142,7 +142,7 @@
                                     {{ $dn->status }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     <!-- View Link -->
                                     <a href="{{ route('wholesale.delivery-notes.show', $dn) }}" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="View Details">
@@ -172,7 +172,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="8" class="px-4 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No delivery notes found.</p>
@@ -230,7 +230,7 @@
                         <!-- Sales Order Select -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Select Sales Order *</label>
-                            <select wire:model.live="selected_sales_order_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                            <select wire:model.live="selected_sales_order_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white pl-3 pr-9 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red truncate">
                                 <option value="">Choose Confirmed Order...</option>
                                 @foreach($confirmedOrders as $ord)
                                     <option value="{{ $ord->order_id }}">{{ $ord->so_no }} - {{ $ord->customer?->customer_name }} ({{ $ord->branch?->branch_code }})</option>

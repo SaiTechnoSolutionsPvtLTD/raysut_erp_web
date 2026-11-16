@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\CashierShift;
 use App\Models\Counter;
 use App\Models\User;
@@ -37,14 +38,23 @@ class ShiftService
                 throw new Exception("Counter #{$counterId} already has an active open shift by user #{$existingCounterShift->user_id}.");
             }
 
-            $counter = Counter::findOrFail($counterId);
+            $counter = Counter::with('branch')->findOrFail($counterId);
 
             if (! $counter->is_active) {
                 throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' is currently inactive.");
             }
 
-            // Check 3: Cashier-to-counter assignment (enforced for cashiers; Super Admin and HQ Admin have managerial override)
-            if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin')) {
+            // Check: Retail channel and Retail/Mixed branch required
+            if ($counter->sales_channel !== 'RETAIL') {
+                throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' is not a RETAIL counter.");
+            }
+
+            if ($counter->branch && ! in_array($counter->branch->branch_type, ['RETAIL', 'MIXED'])) {
+                throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' belongs to a non-retail branch ({$counter->branch->branch_name}).");
+            }
+
+            // Check 3: Cashier-to-counter assignment (enforced for cashiers; Super Admin, HQ Admin, and Branch Admin have managerial override)
+            if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin') && ! $user->hasRole('Branch Admin')) {
                 if ($counter->assigned_user_id !== null && (int) $counter->assigned_user_id !== (int) $user->user_id) {
                     throw new Exception("Counter '{$counter->counter_name}' is assigned to another cashier.");
                 }
@@ -71,13 +81,25 @@ class ShiftService
      *
      * @throws Exception
      */
-    public function close(CashierShift $shift, float $countedCash, float $cardTotal, ?string $notes = null, float $varianceThreshold = 5.000): CashierShift
+    public function close(CashierShift $shift, float $countedCash, float $cardTotal = 0.000, ?string $notes = null, float $varianceThreshold = 5.000, ?User $closedBy = null): CashierShift
     {
         if ($shift->status !== 'OPEN') {
             throw new Exception("Shift #{$shift->shift_id} is not open and cannot be closed.");
         }
 
-        return DB::transaction(function () use ($shift, $countedCash, $cardTotal, $notes, $varianceThreshold) {
+        return DB::transaction(function () use ($shift, $countedCash, $cardTotal, $notes, $varianceThreshold, $closedBy) {
+            // Block closing if shift has unfinished sales
+            if (Schema::hasTable('retail_sales')) {
+                $hasUnfinished = DB::table('retail_sales')
+                    ->where('cashier_shift_id', $shift->shift_id)
+                    ->whereNotIn('status', ['COMPLETED', 'VOIDED'])
+                    ->exists();
+
+                if ($hasUnfinished) {
+                    throw new Exception("Cannot close shift #{$shift->shift_id}: Shift has unfinished sales transactions.");
+                }
+            }
+
             // Calculate cash net and card sales from retail_sales table for this shift
             $cashNetSales = 0.000;
             $cardSalesFromDb = 0.000;
@@ -112,15 +134,41 @@ class ShiftService
                 $varianceStatus = 'SHORT';
             }
 
-            $shift->update([
-                'closed_at' => now(),
-                'expected_cash' => $expectedCash,
-                'counted_cash' => $countedCash,
-                'card_total' => $finalCardTotal,
-                'variance' => $variance,
-                'variance_status' => $varianceStatus,
-                'status' => $varianceStatus === 'FLAGGED' ? 'CLOSED' : 'RECONCILED',
-                'notes' => $notes ? trim($shift->notes . "\nClosing Notes: " . $notes) : $shift->notes,
+            $shift->closed_at = now();
+            $shift->expected_cash = $expectedCash;
+            $shift->counted_cash = $countedCash;
+            $shift->card_total = $finalCardTotal;
+            $shift->variance = $variance;
+            $shift->variance_status = $varianceStatus;
+            $shift->status = $varianceStatus === 'FLAGGED' ? 'CLOSED' : 'RECONCILED';
+            if ($notes) {
+                $shift->notes = $shift->notes ? trim($shift->notes . "\nClosing Notes: " . $notes) : $notes;
+            }
+
+            // Build and persist report snapshot within the transaction
+            $reportSnapshot = $this->buildReport($shift);
+            $shift->report_snapshot = $reportSnapshot;
+            $shift->report_generated_at = now();
+            $shift->save();
+
+            // Record in audit log with user who closed it
+            $closer = $closedBy ?? auth()->user();
+            AuditLog::create([
+                'user_id' => $closer?->user_id ?? $shift->user_id,
+                'module_name' => 'Branch & Shift Operations',
+                'action' => 'SHIFT_CLOSE',
+                'record_table' => 'cashier_shifts',
+                'record_id' => $shift->shift_id,
+                'details_json' => [
+                    'closed_by' => $closer?->user_id ?? $shift->user_id,
+                    'closed_by_name' => $closer?->full_name ?? ($closer?->username ?? 'System'),
+                    'counted_cash' => $countedCash,
+                    'expected_cash' => $expectedCash,
+                    'card_total' => $finalCardTotal,
+                    'variance' => $variance,
+                    'variance_status' => $varianceStatus,
+                ],
+                'ip_address' => request()?->ip() ?? '127.0.0.1',
             ]);
 
             return $shift->fresh();
@@ -169,6 +217,125 @@ class ShiftService
         ]);
 
         return $shift->fresh();
+    }
+
+    /**
+     * Build comprehensive report array for a shift.
+     */
+    public function buildReport(CashierShift $shift): array
+    {
+        $shift->loadMissing(['user', 'counter.branch', 'branch', 'approver']);
+
+        $numSales = 0;
+        $numVoids = 0;
+        $grossSales = 0.000;
+        $vatTotal = 0.000;
+        $netSales = 0.000;
+        $discountTotal = 0.000;
+        $cashTotal = 0.000;
+        $cardTotal = 0.000;
+        $otherTotal = 0.000;
+
+        if (Schema::hasTable('retail_sales')) {
+            $salesQuery = DB::table('retail_sales')
+                ->where('cashier_shift_id', $shift->shift_id);
+
+            $completedSales = (clone $salesQuery)->where('status', 'COMPLETED')->get();
+            $numSales = $completedSales->count();
+            $numVoids = (clone $salesQuery)->where('status', 'VOIDED')->count();
+
+            foreach ($completedSales as $sale) {
+                $grossSales += (float) $sale->grand_total;
+                $vatTotal += (float) $sale->vat_total;
+                $netSales += (float) $sale->subtotal;
+
+                $netCash = max(0, (float) $sale->cash_amount - (float) $sale->change_given);
+                $cashTotal += $netCash;
+                $cardTotal += (float) $sale->card_amount;
+
+                if ($sale->payment_method !== 'CASH' && $sale->payment_method !== 'CARD' && $sale->payment_method !== 'SPLIT') {
+                    $otherTotal += (float) $sale->grand_total;
+                }
+            }
+        }
+
+        // Top selling items
+        $topSellingItems = [];
+        if (Schema::hasTable('retail_sale_items') && Schema::hasTable('retail_sales') && Schema::hasTable('products')) {
+            $topSellingItems = DB::table('retail_sale_items')
+                ->join('retail_sales', 'retail_sales.id', '=', 'retail_sale_items.retail_sale_id')
+                ->join('products', 'products.product_id', '=', 'retail_sale_items.product_id')
+                ->where('retail_sales.cashier_shift_id', $shift->shift_id)
+                ->where('retail_sales.status', 'COMPLETED')
+                ->select(
+                    'products.product_name',
+                    'products.sku_code',
+                    DB::raw('SUM(retail_sale_items.quantity) as total_quantity'),
+                    DB::raw('SUM(retail_sale_items.line_total) as total_amount')
+                )
+                ->groupBy('products.product_id', 'products.product_name', 'products.sku_code')
+                ->orderByDesc('total_quantity')
+                ->limit(5)
+                ->get()
+                ->map(fn($item) => [
+                    'product_name' => $item->product_name,
+                    'sku_code' => $item->sku_code,
+                    'quantity' => (float) $item->total_quantity,
+                    'amount' => (float) $item->total_amount,
+                ])
+                ->all();
+        }
+
+        return [
+            'shift' => [
+                'shift_id' => $shift->shift_id,
+                'sequence_label' => $shift->shift_sequence_label,
+                'status' => $shift->status,
+                'variance_status' => $shift->variance_status,
+                'notes' => $shift->notes,
+                'opened_at' => $shift->opened_at?->toIso8601String(),
+                'closed_at' => $shift->closed_at?->toIso8601String(),
+                'approved_at' => $shift->approved_at?->toIso8601String(),
+                'approved_by_name' => $shift->approver?->full_name,
+            ],
+            'counter' => [
+                'counter_id' => $shift->counter_id,
+                'counter_code' => $shift->counter?->counter_code,
+                'counter_name' => $shift->counter?->counter_name,
+                'branch_code' => $shift->branch?->branch_code ?? $shift->counter?->branch?->branch_code,
+                'branch_name' => $shift->branch?->branch_name ?? $shift->counter?->branch?->branch_name,
+            ],
+            'cashier' => [
+                'user_id' => $shift->user_id,
+                'full_name' => $shift->user?->full_name,
+                'username' => $shift->user?->username,
+                'email' => $shift->user?->email,
+            ],
+            'sales_summary' => [
+                'sales_count' => $numSales,
+                'voids_count' => $numVoids,
+                'gross_sales' => round($grossSales, 3),
+                'discount' => round($discountTotal, 3),
+                'vat' => round($vatTotal, 3),
+                'net_sales' => round($netSales, 3),
+            ],
+            'payment_modes' => [
+                'cash' => round($cashTotal, 3),
+                'card' => round($cardTotal, 3),
+                'other' => round($otherTotal, 3),
+            ],
+            'reconciliation' => [
+                'opening_float' => (float) $shift->opening_float,
+                'expected_cash' => (float) $shift->expected_cash,
+                'counted_cash' => (float) ($shift->counted_cash ?? 0),
+                'card_slips_total' => (float) ($shift->card_total ?? 0),
+                'variance' => (float) ($shift->variance ?? 0),
+                'variance_status' => $shift->variance_status,
+                'status' => $shift->status,
+            ],
+            'top_selling_items' => $topSellingItems,
+            'generated_at' => now()->toIso8601String(),
+        ];
     }
 
     /**

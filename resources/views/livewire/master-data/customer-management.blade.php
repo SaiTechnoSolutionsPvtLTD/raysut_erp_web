@@ -23,7 +23,7 @@
             </div>
 
             <!-- Segment Filter -->
-            <select wire:model.live="segment_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="segment_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Segments</option>
                 @foreach($allSegments as $seg)
                     <option value="{{ $seg }}">{{ $seg }}</option>
@@ -31,7 +31,7 @@
             </select>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Status</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -61,50 +61,51 @@
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     <tr>
-                        <th class="px-6 py-4">Customer Code</th>
-                        <th class="px-6 py-4">Customer Name</th>
-                        <th class="px-6 py-4">Segment</th>
-                        <th class="px-6 py-4">Contact & Oman Card</th>
-                        <th class="px-6 py-4">Payment Terms</th>
-                        <th class="px-6 py-4 text-right">Credit Limit (OMR)</th>
-                        <th class="px-6 py-4 text-right">Outstanding (OMR)</th>
-                        <th class="px-6 py-4">Status</th>
+                        <th class="px-4 py-3">Customer Code</th>
+                        <th class="px-4 py-3">Customer Name</th>
+                        <th class="px-4 py-3 hidden sm:table-cell">Segment</th>
+                        <th class="px-4 py-3 hidden md:table-cell">Contact & Oman Card</th>
+                        <th class="px-4 py-3 hidden lg:table-cell">Payment Terms</th>
+                        <th class="px-4 py-3 text-right">Credit Limit</th>
+                        <th class="px-4 py-3 text-right">Outstanding</th>
+                        <th class="px-4 py-3">Status</th>
                         @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                        <th class="px-6 py-4 text-right">Actions</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                         @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($customers as $c)
                         <tr class="hover:bg-slate-50/60 transition">
-                            <td class="px-6 py-4 font-mono font-bold text-slate-800 text-xs">{{ $c->customer_code }}</td>
-                            <td class="px-6 py-4 font-semibold text-slate-900">
+                            <td class="px-4 py-3 font-mono font-bold text-slate-800 text-xs">{{ $c->customer_code }}</td>
+                            <td class="px-4 py-3 font-semibold text-slate-900">
                                 <div>{{ $c->customer_name }}</div>
-                                @if($c->email)
-                                    <div class="text-[11px] font-normal text-slate-400">{{ $c->email }}</div>
-                                @endif
+                                <div class="text-[11px] font-normal text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                    @if($c->email) <span>{{ $c->email }}</span> @endif
+                                    @if($c->phone) <span class="md:hidden font-mono text-slate-500">{{ $c->phone }}</span> @endif
+                                </div>
                             </td>
-                            <td class="px-6 py-4">
-                                <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 uppercase">
+                            <td class="px-4 py-3 hidden sm:table-cell">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 uppercase">
                                     {{ $c->customer_segment }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden md:table-cell">
                                 <div class="text-slate-800 text-xs font-medium">{{ $c->phone ?? '-' }}</div>
                                 <div class="text-[11px] text-slate-400 font-mono">{{ $c->oman_card_no ?? '-' }}</div>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-600">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-600 hidden lg:table-cell">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
-                                    {{ $c->creditTerms?->payment_terms_days ?? 30 }} Days
+                                    {{ $c->paymentTerm?->term_name ?? (($c->creditTerms?->payment_terms_days ?? 30) . ' Days') }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 text-right font-mono font-bold text-slate-900 text-xs">
+                            <td class="px-4 py-3 text-right font-mono font-bold text-slate-900 text-xs">
                                 {{ number_format($c->creditTerms?->credit_limit ?? 0, 3) }}
                             </td>
-                            <td class="px-6 py-4 text-right font-mono text-amber-600 font-bold text-xs">
+                            <td class="px-4 py-3 text-right font-mono text-amber-600 font-bold text-xs">
                                 {{ number_format($c->creditTerms?->outstanding_balance ?? 0, 3) }}
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @if($c->is_active)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Active
@@ -116,7 +117,7 @@
                                 @endif
                             </td>
                             @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     @if(auth()->user()?->hasPermission('Master Data', 'EDIT'))
                                     <button wire:click="editCustomer({{ $c->customer_id }})" @click="open = true" type="button" class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition cursor-pointer" title="Edit Customer Account">
@@ -134,7 +135,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ (auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE')) ? 9 : 8 }}" class="px-6 py-8 text-center text-slate-400">No customers found.</td>
+                            <td colspan="{{ (auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE')) ? 9 : 8 }}" class="px-4 py-8 text-center text-slate-400">No customers found.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -260,8 +261,15 @@
                             @error('credit_limit') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days) *</label>
-                            <input type="number" min="0" max="365" wire:model.blur="payment_terms_days" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-mono font-semibold" placeholder="30">
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Term *</label>
+                            <select wire:model.live="payment_term_id" class="min-w-0 w-full h-10 rounded-xl border border-slate-200 bg-white pl-3 pr-9 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-semibold text-slate-800 truncate">
+                                <option value="">Select Payment Term</option>
+                                @foreach($paymentTerms as $term)
+                                    <option value="{{ $term->payment_term_id }}">{{ $term->term_name }} ({{ $term->days }} {{ Str::plural('day', $term->days) }})</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" wire:model="payment_terms_days">
+                            @error('payment_term_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                             @error('payment_terms_days') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>

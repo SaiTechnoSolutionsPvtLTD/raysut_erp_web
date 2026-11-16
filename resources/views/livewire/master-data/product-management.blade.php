@@ -23,7 +23,7 @@
             </div>
 
             <!-- Category Filter -->
-            <select wire:model.live="category_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="category_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Categories</option>
                 @foreach($categories as $cat)
                     <option value="{{ $cat->category_id }}">{{ $cat->category_name }}</option>
@@ -31,7 +31,7 @@
             </select>
 
             <!-- Brand Filter -->
-            <select wire:model.live="brand_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="brand_id" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Brands</option>
                 @foreach($brands as $b)
                     <option value="{{ $b->brand_id }}">{{ $b->brand_name }}</option>
@@ -65,49 +65,72 @@
             <table class="w-full text-left text-sm">
                 <thead class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     <tr>
-                        <th class="px-6 py-4">SKU / Barcode</th>
-                        <th class="px-6 py-4">Product Name</th>
-                        <th class="px-6 py-4">Category & Brand</th>
-                        <th class="px-6 py-4">Base UOM</th>
-                        <th class="px-6 py-4">Retail Price</th>
-                        <th class="px-6 py-4">Pack Size</th>
-                        <th class="px-6 py-4">Reorder Level</th>
-                        <th class="px-6 py-4">Status</th>
+                        <th class="px-4 py-3">SKU / Barcode</th>
+                        <th class="px-4 py-3">Product Name</th>
+                        <th class="px-4 py-3 hidden md:table-cell">Category & Brand</th>
+                        <th class="px-4 py-3">Base UOM</th>
+                        <th class="px-4 py-3">Retail Price</th>
+                        <th class="px-4 py-3 hidden xl:table-cell">Pack Size</th>
+                        <th class="px-4 py-3 hidden lg:table-cell">Reorder Level</th>
+                        <th class="px-4 py-3">Available Stock</th>
+                        <th class="px-4 py-3">Status</th>
                         @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                        <th class="px-6 py-4 text-right">Actions</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                         @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($products as $prod)
                         <tr class="hover:bg-slate-50/60 transition">
-                            <td class="px-6 py-4 font-mono text-xs">
+                            <td class="px-4 py-3 font-mono text-xs">
                                 <div class="font-bold text-slate-800">{{ $prod->sku_code }}</div>
                                 <div class="text-[11px] text-slate-400 font-mono">{{ $prod->barcode ?? 'N/A' }}</div>
                             </td>
-                            <td class="px-6 py-4 font-semibold text-slate-900">
+                            <td class="px-4 py-3 font-semibold text-slate-900">
                                 <span>{{ $prod->product_name }}</span>
                                 @if($prod->is_duty_free_eligible)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 ml-1.5">
-                                        Bonded / Duty Free
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 ml-1">
+                                        Bonded
+                                    </span>
+                                @endif
+                                @php
+                                    $sellable = (float) ($sellableTotals[$prod->product_id] ?? 0);
+                                    $reorder = (float) $prod->reorder_level;
+                                @endphp
+                                @if($sellable <= 0)
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 ml-1">
+                                        OUT
+                                    </span>
+                                @elseif($reorder > 0 && $sellable <= $reorder)
+                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 ml-1">
+                                        LOW
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden md:table-cell">
                                 <div class="font-medium text-slate-800">{{ $prod->category?->category_name ?? '-' }}</div>
                                 <div class="text-xs text-slate-400">{{ $prod->brand?->brand_name ?? '-' }}</div>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-600">{{ $prod->uom?->uom_code }}</td>
-                            <td class="px-6 py-4 font-mono text-xs font-bold text-emerald-700">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-600">
+                                <div>{{ $prod->uom?->uom_code }}</div>
+                                @if($prod->pack_size)
+                                    <div class="text-[10px] text-slate-400 font-sans xl:hidden">{{ $prod->pack_size }}</div>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 font-mono text-xs font-bold text-emerald-700">
                                 @if($retailTier = $prod->pricingTiers->firstWhere('price_tier', 'RETAIL'))
                                     OMR {{ number_format($retailTier->unit_price, 3) }}
                                 @else
                                     <span class="text-slate-400 font-normal">-</span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4 text-slate-600">{{ $prod->pack_size ?? '-' }}</td>
-                            <td class="px-6 py-4 font-mono font-medium text-slate-700">{{ number_format($prod->reorder_level, 2) }}</td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 text-slate-600 hidden xl:table-cell">{{ $prod->pack_size ?? '-' }}</td>
+                            <td class="px-4 py-3 font-mono font-medium text-slate-700 hidden lg:table-cell">{{ number_format($prod->reorder_level, 2) }}</td>
+                            <td class="px-4 py-3 font-mono text-xs">
+                                <div class="font-bold text-slate-800">{{ number_format($sellableTotals[$prod->product_id] ?? 0, 2) }}</div>
+                                <div class="text-[11px] text-slate-400 font-mono">Bonded: {{ number_format($bondedTotals[$prod->product_id] ?? 0, 2) }}</div>
+                            </td>
+                            <td class="px-4 py-3">
                                 @if($prod->is_active)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Active
@@ -119,7 +142,7 @@
                                 @endif
                             </td>
                             @if(auth()->user()?->hasPermission('Master Data', 'EDIT') || auth()->user()?->hasPermission('Master Data', 'DELETE'))
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     @if(auth()->user()?->hasPermission('Master Data', 'EDIT'))
                                     <button wire:click="editProduct({{ $prod->product_id }})" @click="open = true" class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition" title="Edit Product">
@@ -137,7 +160,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-6 py-8 text-center text-slate-400">No products found.</td>
+                            <td colspan="10" class="px-4 py-8 text-center text-slate-400">No products found.</td>
                         </tr>
                     @endforelse
                 </tbody>

@@ -54,7 +54,7 @@
             </div>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="DRAFT">Draft</option>
                 <option value="CONFIRMED">Confirmed</option>
@@ -66,7 +66,7 @@
 
             <!-- Branch Filter (HQ only) -->
             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -118,44 +118,45 @@
             <table class="w-full text-left border-collapse">
                 <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
                     <tr>
-                        <th class="px-6 py-3.5">SO No</th>
-                        <th class="px-6 py-3.5">Customer</th>
-                        <th class="px-6 py-3.5">Branch & Warehouse</th>
-                        <th class="px-6 py-3.5 text-center">Items</th>
-                        <th class="px-6 py-3.5 text-right">Subtotal</th>
-                        <th class="px-6 py-3.5 text-right">Grand Total</th>
-                        <th class="px-6 py-3.5">Credit Status</th>
-                        <th class="px-6 py-3.5">Order Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-4 py-3">SO No</th>
+                        <th class="px-4 py-3">Customer</th>
+                        <th class="px-4 py-3">Branch & Warehouse</th>
+                        <th class="px-4 py-3 text-center">Items</th>
+                        <th class="px-4 py-3 text-right hidden xl:table-cell">Subtotal</th>
+                        <th class="px-4 py-3 text-right">Grand Total</th>
+                        <th class="px-4 py-3">Credit Status</th>
+                        <th class="px-4 py-3">Order Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($orders as $o)
                         <tr wire:key="sales-order-{{ $o->order_id }}" class="hover:bg-slate-50/60 transition group">
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <a href="{{ route('wholesale.orders.show', $o) }}" class="font-mono font-bold text-xs text-rmsc-red hover:underline block">
                                     {{ $o->so_no }}
                                 </a>
                                 <span class="text-[10px] text-slate-400 font-mono">{{ $o->created_at->format('d M Y') }}</span>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $o->customer?->customer_name ?? '-' }}</div>
                                 <div class="text-[11px] font-mono text-slate-400">{{ $o->customer?->customer_code }}</div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <span class="text-xs text-slate-800 font-medium">{{ $o->branch?->branch_name ?? '-' }}</span>
                                 <span class="text-[11px] font-mono text-slate-400 block">{{ $o->warehouse?->warehouse_name ?? '-' }}</span>
                             </td>
-                            <td class="px-6 py-4 text-center font-mono text-xs text-slate-600">
+                            <td class="px-4 py-3 text-center font-mono text-xs text-slate-600">
                                 <span class="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">{{ $o->items->count() }}</span>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-700 text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-700 text-right hidden xl:table-cell">
                                 {{ number_format($o->subtotal, 3) }}
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs font-bold text-slate-900 text-right">
-                                {{ number_format($o->grand_total, 3) }} <span class="text-[10px] font-sans font-normal text-slate-400">OMR</span>
+                            <td class="px-4 py-3 font-mono text-xs font-bold text-slate-900 text-right">
+                                <div>{{ number_format($o->grand_total, 3) }} <span class="text-[10px] font-sans font-normal text-slate-400">OMR</span></div>
+                                <div class="text-[10px] font-mono font-normal text-slate-400 xl:hidden">Sub: {{ number_format($o->subtotal, 3) }}</div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @php
                                     $creditBadge = match($o->credit_check_status) {
                                         'PASSED' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -297,7 +298,7 @@
                         <!-- Customer Select -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Customer *</label>
-                            <select wire:model.live="customer_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                            <select wire:model.live="customer_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white pl-3 pr-9 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red truncate">
                                 <option value="">Select Wholesale Customer</option>
                                 @foreach($customers as $c)
                                     <option value="{{ $c->customer_id }}">{{ $c->customer_name }} ({{ $c->customer_code }})</option>
@@ -310,7 +311,7 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch *</label>
                             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-                                <select wire:model.live="branch_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                                <select wire:model.live="branch_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white pl-3 pr-9 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red truncate">
                                     @foreach($branches as $b)
                                         <option value="{{ $b->branch_id }}">{{ $b->branch_name }} ({{ $b->branch_code }})</option>
                                     @endforeach
@@ -321,10 +322,10 @@
                             @error('branch_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
-                        <!-- Fulfilling Warehouse (Non-bonded only) -->
+                        <!-- Fulfilling Warehouse (Wholesale non-bonded only) -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Fulfillment Warehouse *</label>
-                            <select wire:model="warehouse_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                            <select wire:model="warehouse_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white pl-3 pr-9 text-xs font-medium text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red truncate">
                                 <option value="">Select Warehouse</option>
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
@@ -335,17 +336,83 @@
 
                         <!-- Payment Terms Days -->
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days)</label>
+                            <div class="flex items-center justify-between mb-1">
+                                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Payment Terms (Days)</label>
+                                @if($payment_term_name)
+                                    <span class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{{ $payment_term_name }}</span>
+                                @endif
+                            </div>
                             <input type="number" min="0" wire:model="payment_terms_days" placeholder="30" class="w-full h-9 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
                             @error('payment_terms_days') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
-                        <!-- Notes / Special Instructions (Span 2) -->
-                        <div class="sm:col-span-2">
+                        <!-- Other Charges (Packing Charge & VAT) -->
+                        <div class="sm:col-span-3 p-3 bg-slate-50/80 rounded-xl border border-slate-200/70">
+                            <span class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2">Other Charges</span>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Packing Charges (OMR)</label>
+                                    <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="packing_charge" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
+                                    @error('packing_charge') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider mb-1">VAT on Packing Charges (%)</label>
+                                    <input type="number" step="0.01" min="0" wire:model.live.debounce.300ms="packing_vat_rate" placeholder="5.00" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
+                                    @error('packing_vat_rate') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Notes / Special Instructions -->
+                        <div class="sm:col-span-3">
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Notes / Shipping Instructions</label>
                             <input type="text" wire:model="notes" placeholder="Delivery instructions, reference PO number..." class="w-full h-9 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs text-slate-800">
                             @error('notes') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
+
+                        <!-- Customer Credit & Exposure Standing Panel -->
+                        @if($customer_id)
+                            @php
+                                $exposure = (float) $customer_outstanding + (float) $grand_total;
+                                $isExceeded = $customer_credit_limit > 0 && ($exposure > ($customer_credit_limit + 0.001));
+                            @endphp
+                            <div class="sm:col-span-3 p-3.5 bg-slate-50/80 rounded-xl border {{ $isExceeded ? 'border-red-300 bg-red-50/30' : 'border-slate-200' }}">
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                        <span>Customer Credit &amp; Exposure Standing</span>
+                                    </span>
+                                    @if($customer_has_overdue)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 font-semibold text-[11px] border border-rose-200">
+                                            <svg class="w-3 h-3 text-rose-600" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>
+                                            <span>Warning: Customer has Overdue Invoices</span>
+                                        </span>
+                                    @endif
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                                    <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+                                        <div class="text-[10px] text-slate-500 uppercase font-semibold">Credit Limit</div>
+                                        <div class="font-mono font-bold text-slate-900 mt-0.5">{{ number_format($customer_credit_limit, 3) }} <span class="text-[10px] text-slate-400">OMR</span></div>
+                                    </div>
+                                    <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+                                        <div class="text-[10px] text-slate-500 uppercase font-semibold">Outstanding Balance</div>
+                                        <div class="font-mono font-bold text-slate-900 mt-0.5">{{ number_format($customer_outstanding, 3) }} <span class="text-[10px] text-slate-400">OMR</span></div>
+                                    </div>
+                                    <div class="bg-white p-2.5 rounded-lg border border-slate-200/80">
+                                        <div class="text-[10px] text-slate-500 uppercase font-semibold">Available Credit</div>
+                                        <div class="font-mono font-bold {{ $customer_available_credit > 0 ? 'text-emerald-700' : 'text-slate-700' }} mt-0.5">
+                                            {{ number_format($customer_available_credit, 3) }} <span class="text-[10px] text-slate-400">OMR</span>
+                                        </div>
+                                    </div>
+                                    <div class="bg-white p-2.5 rounded-lg border {{ $isExceeded ? 'border-red-300 bg-red-50/50' : 'border-slate-200/80' }}">
+                                        <div class="text-[10px] {{ $isExceeded ? 'text-red-700 font-bold' : 'text-slate-500' }} uppercase font-semibold">Exposure After Order</div>
+                                        <div class="font-mono font-bold {{ $isExceeded ? 'text-red-600' : 'text-slate-900' }} mt-0.5">
+                                            {{ number_format($exposure, 3) }} <span class="text-[10px] text-slate-400">OMR</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                     </div>
 
                     <!-- Line Items Section -->
@@ -376,19 +443,25 @@
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
+                                    @php
+                                        $productOptions = $products->map(fn($p) => [
+                                            'id' => $p->product_id,
+                                            'label' => $p->product_name,
+                                            'sublabel' => $p->sku_code,
+                                            'keywords' => $p->barcode,
+                                        ])->all();
+                                    @endphp
                                     @foreach($items as $idx => $row)
                                         <tr wire:key="line-item-{{ $idx }}" class="hover:bg-slate-50/50">
                                             <td class="px-3 py-2">
-                                                <select wire:model.live="items.{{ $idx }}.product_id" class="w-full h-8 rounded-lg border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
-                                                    <option value="">Select Product...</option>
-                                                    @foreach($products as $p)
-                                                        <option value="{{ $p->product_id }}">{{ $p->sku_code }} - {{ $p->product_name }}</option>
-                                                    @endforeach
-                                                </select>
+                                                <x-searchable-select wire:model.live="items.{{ $idx }}.product_id"
+                                                                     :options="$productOptions"
+                                                                     placeholder="Select Product..."
+                                                                     class="w-full h-8" />
                                                 @error("items.{$idx}.product_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
                                             <td class="px-3 py-2 font-mono text-slate-600">
-                                                {{ $row['uom_code'] ?: '-' }}
+                                                {{ $row['uom_code'] ?? '-' }}
                                             </td>
                                             <td class="px-3 py-2">
                                                 <input type="number" step="0.001" min="0.001" wire:model.live.debounce.300ms="items.{{ $idx }}.quantity" class="w-full h-8 rounded-lg border border-slate-200 text-xs font-mono focus:border-rmsc-red focus:ring-rmsc-red">
@@ -396,13 +469,18 @@
                                             </td>
                                             <td class="px-3 py-2">
                                                 <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $idx }}.unit_price" class="w-full h-8 rounded-lg border border-slate-200 text-xs font-mono focus:border-rmsc-red focus:ring-rmsc-red">
+                                                @if(($row['price_source'] ?? '') === 'CUSTOMER')
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 mt-1">Customer price</span>
+                                                @elseif(($row['price_source'] ?? '') === 'TIER')
+                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200 mt-1">Standard</span>
+                                                @endif
                                                 @error("items.{$idx}.unit_price") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
                                             <td class="px-3 py-2 font-mono text-slate-600">
-                                                {{ number_format($row['vat_rate'], 1) }}%
+                                                {{ number_format($row['vat_rate'] ?? 5.0, 1) }}%
                                             </td>
                                             <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">
-                                                {{ number_format($row['line_total'], 3) }}
+                                                {{ number_format($row['line_total'] ?? 0, 3) }}
                                             </td>
                                             <td class="px-2 py-2 text-center">
                                                 @if(count($items) > 1)
@@ -424,10 +502,31 @@
                                     <span>Subtotal:</span>
                                     <span class="font-mono font-medium">{{ number_format($subtotal, 3) }} OMR</span>
                                 </div>
+                                @if((float)$packing_charge > 0)
+                                <div class="flex justify-between text-slate-600">
+                                    <span>Other Charges (Packing):</span>
+                                    <span class="font-mono font-medium">{{ number_format((float)$packing_charge, 3) }} OMR</span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>VAT on Other Charges ({{ number_format((float)$packing_vat_rate, 1) }}%):</span>
+                                    <span class="font-mono font-medium">{{ number_format($packing_vat_amount, 3) }} OMR</span>
+                                </div>
+                                @endif
+                                <div class="flex justify-between text-slate-600">
+                                    <span>VAT on Items:</span>
+                                    <span class="font-mono font-medium">{{ number_format(max(0, $vat_total - $packing_vat_amount), 3) }} OMR</span>
+                                </div>
+                                @if((float)$packing_charge > 0)
+                                <div class="flex justify-between text-slate-700 font-semibold border-t border-slate-100 pt-1">
+                                    <span>Total VAT:</span>
+                                    <span class="font-mono">{{ number_format($vat_total, 3) }} OMR</span>
+                                </div>
+                                @else
                                 <div class="flex justify-between text-slate-600">
                                     <span>VAT Total:</span>
                                     <span class="font-mono font-medium">{{ number_format($vat_total, 3) }} OMR</span>
                                 </div>
+                                @endif
                                 <div class="border-t border-slate-200 pt-2 flex justify-between font-bold text-slate-900 text-sm">
                                     <span>Grand Total:</span>
                                     <span class="font-mono text-rmsc-red">{{ number_format($grand_total, 3) }} OMR</span>

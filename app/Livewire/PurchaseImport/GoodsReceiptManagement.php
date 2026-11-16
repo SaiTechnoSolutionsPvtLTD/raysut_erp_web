@@ -330,9 +330,20 @@ class GoodsReceiptManagement extends Component
             }
         });
 
-        $msg = $this->isEdit ? 'Goods Receipt Note updated successfully.' : 'Goods Receipt Note created & inventory updated successfully.';
+        $levelService = app(\App\Services\StockLevelService::class);
+        $levelNotes = [];
+        foreach ($this->items as $itemData) {
+            $qtyRec = (float) ($itemData['quantity_received'] ?? 0);
+            if ($qtyRec > 0 && ! empty($itemData['product_id'])) {
+                $eval = $levelService->evaluate((int) $itemData['product_id']);
+                $levelNotes[] = $eval['message'];
+            }
+        }
+
+        $extra = ! empty($levelNotes) ? ' ' . implode(' ', $levelNotes) : '';
+        $msg = ($this->isEdit ? 'Goods Receipt Note updated successfully.' : 'Goods Receipt Note created & inventory updated successfully.') . $extra;
         session()->flash('message', $msg);
-        $this->dispatch('notify', type: 'success', title: $this->isEdit ? 'GRN Updated' : 'GRN Created', message: "Goods Receipt Note '{$this->grn_number}' " . ($this->isEdit ? 'updated' : 'created') . ' successfully.');
+        $this->dispatch('notify', type: 'success', title: $this->isEdit ? 'GRN Updated' : 'GRN Created', message: "Goods Receipt Note '{$this->grn_number}' " . ($this->isEdit ? 'updated' : 'created') . ' successfully.' . $extra);
         $this->showModal = false;
     }
 

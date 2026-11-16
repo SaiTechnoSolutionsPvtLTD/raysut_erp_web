@@ -95,8 +95,19 @@ class Dashboard extends Component
 
         $totalWarehouseStockQty = $warehouses->sum('stocks_sum_quantity_on_hand');
 
+        $productsWithReorder = Product::where('is_active', true)->where('reorder_level', '>', 0)->get(['product_id', 'reorder_level']);
+        $sellableMap = app(\App\Services\StockAvailabilityService::class)->sellableTotals($productsWithReorder->pluck('product_id')->toArray());
+        $lowStockProductsCount = 0;
+        foreach ($productsWithReorder as $p) {
+            $sellable = (float) ($sellableMap[$p->product_id] ?? 0);
+            if ($sellable <= (float) $p->reorder_level) {
+                $lowStockProductsCount++;
+            }
+        }
+
         return view('livewire.dashboard', [
             'totalStockOnHandValue' => $totalStockOnHandValue,
+            'lowStockProductsCount' => $lowStockProductsCount,
             'openPurchaseOrdersCount' => $openPurchaseOrdersCount,
             'shipmentsInCustomsCount' => $shipmentsInCustomsCount,
             'discrepancyGrnsCount' => $discrepancyGrnsCount,

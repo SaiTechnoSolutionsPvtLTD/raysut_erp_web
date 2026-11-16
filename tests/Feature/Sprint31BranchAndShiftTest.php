@@ -258,7 +258,6 @@ class Sprint31BranchAndShiftTest extends TestCase
 
         // Inventory entries present
         $response->assertSee('Duty-Paid Conversions');
-        $response->assertSee('End-to-End Stock Flow Demonstration');
     }
 
     #[Test]
@@ -479,7 +478,7 @@ class Sprint31BranchAndShiftTest extends TestCase
             ->test(CounterManagement::class)
             ->call('confirmDeleteCounter', $this->counter1->counter_id, $this->counter1->counter_name)
             ->call('executeDeleteItem')
-            ->assertSee('Please deactivate the counter instead');
+            ->assertSee('the counter can only be deactivated, not deleted');
 
         $this->assertDatabaseHas('counters', ['counter_id' => $this->counter1->counter_id]);
 

@@ -99,6 +99,16 @@ class Product extends Model
                     ->withPivot('supplier_sku', 'last_purchase_cost');
     }
 
+    public function customerPrices()
+    {
+        return $this->hasMany(CustomerPrice::class, 'product_id', 'product_id');
+    }
+
+    public function supplierPrices()
+    {
+        return $this->hasMany(SupplierPrice::class, 'product_id', 'product_id');
+    }
+
     public function stocks()
     {
         return $this->hasMany(WarehouseStock::class, 'product_id', 'product_id');

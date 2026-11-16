@@ -16,6 +16,8 @@ use App\Livewire\BranchOperations\CounterManagement;
 use App\Livewire\BranchOperations\ShiftManagement;
 use App\Livewire\Dashboard;
 use App\Livewire\MasterData\CustomerManagement;
+use App\Livewire\MasterData\PaymentTermManagement;
+use App\Livewire\MasterData\PriceMasterManagement;
 use App\Livewire\MasterData\ProductManagement;
 use App\Livewire\MasterData\SupplierManagement;
 use App\Livewire\MasterData\TaxVatManagement;
@@ -32,13 +34,13 @@ use App\Livewire\Sales\Wholesale\SalesInvoiceManagement;
 use App\Livewire\Sales\Wholesale\SalesOrderManagement;
 use App\Livewire\System\AuditLogViewer;
 use App\Livewire\System\CompanyManagement;
+use App\Livewire\System\FacilityTypeManagement;
 use App\Livewire\System\RoleManagement;
 use App\Livewire\System\UserManagement;
 use App\Livewire\System\WarehouseManagement;
 use App\Livewire\WarehouseInventory\DutyPaidConversionManagement;
 use App\Livewire\WarehouseInventory\StockAdjustments;
 use App\Livewire\WarehouseInventory\StockBatches;
-use App\Livewire\WarehouseInventory\StockFlowDemo;
 use App\Livewire\WarehouseInventory\StockLedger;
 use App\Livewire\WarehouseInventory\StockOnHand;
 use App\Livewire\WarehouseInventory\StockTransfers;
@@ -69,6 +71,9 @@ Route::middleware(['auth'])->prefix('system')->name('system.')->group(function (
     Route::get('/counters/list', CounterManagement::class)->name('counters.index');
 
     Route::get('/warehouses', WarehouseManagement::class)->middleware('permission:Warehouse & Inventory,VIEW')->name('warehouses');
+
+    // Facility Types Master Routes (FacilityTypeManagement Livewire)
+    Route::get('/facility-types', FacilityTypeManagement::class)->middleware('permission:Branch & Shift Operations,VIEW')->name('facility-types');
 });
 
 // Module 2: Master Data
@@ -76,6 +81,8 @@ Route::middleware(['auth', 'permission:Master Data,VIEW'])->prefix('master-data'
     Route::get('/products', ProductManagement::class)->name('products');
     Route::get('/suppliers', SupplierManagement::class)->name('suppliers');
     Route::get('/customers', CustomerManagement::class)->name('customers');
+    Route::get('/price-master', PriceMasterManagement::class)->name('price-master');
+    Route::get('/payment-terms', PaymentTermManagement::class)->name('payment-terms');
     Route::get('/uom', UomManagement::class)->name('uom');
     Route::get('/tax-rates', TaxVatManagement::class)->name('tax-rates');
 });
@@ -107,7 +114,6 @@ Route::middleware(['auth', 'permission:Warehouse & Inventory,VIEW'])->prefix('wa
     Route::get('/duty-conversions', DutyPaidConversionManagement::class)->name('duty-conversions');
     Route::get('/transfers', StockTransfers::class)->name('transfers');
     Route::get('/adjustments', StockAdjustments::class)->name('adjustments');
-    Route::get('/stock-flow-demo', StockFlowDemo::class)->name('stock-flow-demo');
 });
 
 // Shift Management Routes
@@ -127,6 +133,7 @@ Route::middleware(['auth'])->prefix('pos')->name('pos.')->group(function () {
 
     Route::middleware([RequireOpenShift::class])->group(function () {
         Route::get('/terminal', [PosController::class, 'terminal'])->name('terminal');
+        Route::get('/stock-availability', [PosController::class, 'stockAvailability'])->name('stock-availability');
         Route::get('/permit-lookup', [PosController::class, 'lookupPermit'])->name('permit-lookup');
         Route::post('/permit/extract', [PosController::class, 'extractPermitScreenshot'])->middleware('throttle:10,1')->name('permit.extract');
         Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');

@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\Counter;
+use App\Models\FacilityType;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -19,8 +20,6 @@ use Livewire\WithPagination;
 class BranchManagement extends Component
 {
     use AuthorizesRequests, WithPagination;
-
-    public const TYPES = ['RETAIL', 'WHOLESALE', 'HARBOR', 'GROCERY', 'MIXED', 'LOGISTICS'];
 
     // Filters
     public string $search = '';
@@ -59,7 +58,23 @@ class BranchManagement extends Component
         return [
             'branch_code' => ['required', 'string', 'max:20', Rule::unique(Branch::class, 'branch_code')->ignore($this->branchId, 'branch_id')],
             'branch_name' => ['required', 'string', 'max:255'],
-            'branch_type' => ['required', Rule::in(self::TYPES)],
+            'branch_type' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::exists('facility_types', 'type_code')->where(function ($query) {
+                    $query->whereIn('applies_to', ['BRANCH', 'BOTH']);
+                    if ($this->isEdit && $this->branchId) {
+                        $currentType = Branch::where('branch_id', $this->branchId)->value('branch_type');
+                        $query->where(function ($q) use ($currentType) {
+                            $q->where('is_active', true)
+                              ->orWhere('type_code', $currentType);
+                        });
+                    } else {
+                        $query->where('is_active', true);
+                    }
+                }),
+            ],
             'city'        => ['nullable', 'string', 'max:100'],
             'address'     => ['nullable', 'string', 'max:500'],
             'is_active'   => ['boolean'],
@@ -125,6 +140,12 @@ class BranchManagement extends Component
 
         $nextId = (Branch::max('branch_id') ?? 0) + 1;
         $this->branch_code = 'BR-' . str_pad((string) $nextId, 3, '0', STR_PAD_LEFT);
+
+        $defaultType = FacilityType::whereIn('applies_to', ['BRANCH', 'BOTH'])
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->value('type_code') ?? 'RETAIL';
+        $this->branch_type = $defaultType;
 
         $this->showModal = true;
     }
@@ -216,6 +237,11 @@ class BranchManagement extends Component
         $branch = $this->findBranch($this->branchId);
         $this->authorize('update', $branch);
 
+        if (! in_array($branch->branch_type, ['RETAIL', 'MIXED'])) {
+            $this->addError('new_counter_code', 'Counters can only be added to RETAIL or MIXED branches.');
+            return;
+        }
+
         $data = $this->validate([
             'new_counter_code'        => ['required', 'string', 'max:50'],
             'new_counter_name'        => ['required', 'string', 'max:100'],
@@ -229,11 +255,12 @@ class BranchManagement extends Component
 
         $counter = new Counter();
         $counter->forceFill([
-            'branch_id'    => $branch->branch_id,
-            'counter_code' => $data['new_counter_code'],
-            'counter_name' => $data['new_counter_name'],
-            'terminal_id'  => $data['new_counter_terminal_id'] ?: null,
-            'is_active'    => true,
+            'branch_id'     => $branch->branch_id,
+            'counter_code'  => $data['new_counter_code'],
+            'counter_name'  => $data['new_counter_name'],
+            'terminal_id'   => $data['new_counter_terminal_id'] ?: null,
+            'sales_channel' => 'RETAIL',
+            'is_active'     => true,
         ])->save();
 
         $this->reset(['new_counter_code', 'new_counter_name', 'new_counter_terminal_id']);
@@ -386,6 +413,23 @@ class BranchManagement extends Component
             ? Counter::where('branch_id', $this->branchId)->orderBy('counter_code')->get()
             : collect();
 
-        return view('livewire.branch-operations.branch-management', compact('branches', 'counters'))->layout('layouts.app');
+        // Load active types where applies_to IN (BRANCH, BOTH)
+        // When editing a record whose type is now inactive, still show that type
+        $branchTypesQuery = FacilityType::query()
+            ->whereIn('applies_to', ['BRANCH', 'BOTH']);
+
+        if ($this->isEdit && $this->branch_type) {
+            $currentType = $this->branch_type;
+            $branchTypesQuery->where(function ($q) use ($currentType) {
+                $q->where('is_active', true)
+                  ->orWhere('type_code', $currentType);
+            });
+        } else {
+            $branchTypesQuery->where('is_active', true);
+        }
+
+        $branchTypes = $branchTypesQuery->orderBy('sort_order')->orderBy('type_name')->get();
+
+        return view('livewire.branch-operations.branch-management', compact('branches', 'counters', 'branchTypes'))->layout('layouts.app');
     }
 }

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Traits\Auditable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UomConversion extends Model
 {
@@ -19,23 +20,25 @@ class UomConversion extends Model
         'from_uom_id',
         'to_uom_id',
         'conversion_factor',
+        'is_active',
     ];
 
     protected $casts = [
-        'conversion_factor' => 'decimal:4',
+        'conversion_factor' => 'decimal:6',
+        'is_active' => 'boolean',
     ];
 
-    public function product()
+    public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id', 'product_id');
     }
 
-    public function fromUom()
+    public function fromUom(): BelongsTo
     {
         return $this->belongsTo(Uom::class, 'from_uom_id', 'uom_id');
     }
 
-    public function toUom()
+    public function toUom(): BelongsTo
     {
         return $this->belongsTo(Uom::class, 'to_uom_id', 'uom_id');
     }

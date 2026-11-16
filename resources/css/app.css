@@ -9,6 +9,10 @@
         font-family: 'Poppins', sans-serif;
     }
 
+    html, body {
+        height: 100%;
+    }
+
     body {
         font-family: 'Poppins', sans-serif;
         background-color: #F8FAFC;
@@ -22,6 +26,54 @@
     .font-mono {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
     }
+
+    select:not([multiple]):not([size]) {
+        padding-right: 2.25rem !important;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+        background-position: right 0.625rem center;
+        background-size: 1rem 1rem;
+    }
+
+    input[type="date"] {
+        padding-right: 0.5rem !important;
+    }
+
+    /* List UI Compact Tables: Reduces cell padding to fit standard laptop/desktop widths without horizontal scroll */
+    .overflow-x-auto > table th,
+    .overflow-x-auto table th {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+        font-size: 0.6875rem !important;
+        line-height: 1rem !important;
+        letter-spacing: 0.025em;
+        white-space: nowrap;
+    }
+
+    .overflow-x-auto > table td,
+    .overflow-x-auto table td {
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        padding-top: 0.5rem !important;
+        padding-bottom: 0.5rem !important;
+        font-size: 0.75rem !important;
+        line-height: 1.125rem !important;
+    }
+
+    .overflow-x-auto > table td.font-mono,
+    .overflow-x-auto table td.font-mono,
+    .overflow-x-auto > table td:last-child,
+    .overflow-x-auto table td:last-child {
+        white-space: nowrap !important;
+    }
+
+    .overflow-x-auto > table td.whitespace-nowrap:not(.font-mono):not(:last-child),
+    .overflow-x-auto table td.whitespace-nowrap:not(.font-mono):not(:last-child) {
+        white-space: normal !important;
+    }
 }
 
 @layer utilities {
@@ -31,5 +83,37 @@
     .no-scrollbar {
         -ms-overflow-style: none;
         scrollbar-width: none;
+    }
+
+    .overflow-x-auto,
+    .overflow-y-auto {
+        scrollbar-width: thin;
+        scrollbar-color: #CBD5E1 transparent;
+    }
+    .overflow-x-auto::-webkit-scrollbar,
+    .overflow-y-auto::-webkit-scrollbar {
+        height: 6px;
+        width: 6px;
+    }
+    .overflow-x-auto::-webkit-scrollbar-track,
+    .overflow-y-auto::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    .overflow-x-auto::-webkit-scrollbar-thumb,
+    .overflow-y-auto::-webkit-scrollbar-thumb {
+        background-color: #CBD5E1;
+        border-radius: 9999px;
+    }
+    .overflow-x-auto::-webkit-scrollbar-thumb:hover,
+    .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+        background-color: #94A3B8;
+    }
+
+    .overflow-x-auto > table thead th,
+    .overflow-x-auto table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background-color: #F8FAFC;
     }
 }

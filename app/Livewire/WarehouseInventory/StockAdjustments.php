@@ -218,7 +218,22 @@ class StockAdjustments extends Component
                     }
                 }
 
-                $this->dispatch('notify', type: 'success', title: 'Stock Adjustment Posted', message: "Physical count voucher {$adjustment->adjustment_number} posted & stock ledgers updated.");
+                $levelService = app(\App\Services\StockLevelService::class);
+                $levelNotes = [];
+                foreach ($this->items as $item) {
+                    $cntQty = (float) $item['counted_quantity'];
+                    $sysQty = (float) $item['system_quantity'];
+                    if ($cntQty > $sysQty) {
+                        $batch = StockBatch::find($item['batch_id']);
+                        if ($batch) {
+                            $eval = $levelService->evaluate($batch->product_id);
+                            $levelNotes[] = $eval['message'];
+                        }
+                    }
+                }
+
+                $extra = ! empty($levelNotes) ? ' ' . implode(' ', $levelNotes) : '';
+                $this->dispatch('notify', type: 'success', title: 'Stock Adjustment Posted', message: "Physical count voucher {$adjustment->adjustment_number} posted & stock ledgers updated.{$extra}");
             });
 
             $this->closeModal();

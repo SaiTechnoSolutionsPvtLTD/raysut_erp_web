@@ -141,27 +141,27 @@
                         <table class="w-full text-left border-collapse text-xs">
                             <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
                                 <tr>
-                                    <th class="py-2.5 px-4">Assessment ID</th>
-                                    <th class="py-2.5 px-4">Shipment Ref &amp; Bayan</th>
-                                    <th class="py-2.5 px-4 text-right">CIF Value (OMR)</th>
-                                    <th class="py-2.5 px-4 text-center">Duty Rate</th>
-                                    <th class="py-2.5 px-4 text-right">Customs Duty</th>
-                                    <th class="py-2.5 px-4 text-right">Other Charges</th>
-                                    <th class="py-2.5 px-4 text-right">Total Landed Cost</th>
-                                    <th class="py-2.5 px-4">Assessed Date</th>
-                                    <th class="py-2.5 px-4 text-right">Actions</th>
+                                    <th class="py-2.5 px-3">Assessment ID</th>
+                                    <th class="py-2.5 px-3">Shipment Ref &amp; Bayan</th>
+                                    <th class="py-2.5 px-3 text-right">CIF Value (OMR)</th>
+                                    <th class="py-2.5 px-3 text-center">Duty Rate</th>
+                                    <th class="py-2.5 px-3 text-right">Customs Duty</th>
+                                    <th class="py-2.5 px-3 text-right hidden xl:table-cell">Other Charges</th>
+                                    <th class="py-2.5 px-3 text-right">Total Landed Cost</th>
+                                    <th class="py-2.5 px-3 hidden lg:table-cell">Assessed Date</th>
+                                    <th class="py-2.5 px-3 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100 text-slate-700">
                                 @forelse($assessments as $a)
                                     <tr class="hover:bg-slate-50/80 transition">
                                         <!-- Assessment ID -->
-                                        <td class="py-3 px-4 font-mono font-bold text-rmsc-red" style="white-space: nowrap;">
+                                        <td class="py-2.5 px-3 font-mono font-bold text-rmsc-red" style="white-space: nowrap;">
                                             #ASSESS-{{ str_pad((string)$a->assessment_id, 4, '0', STR_PAD_LEFT) }}
                                         </td>
 
                                         <!-- Shipment Ref & Bayan -->
-                                        <td class="py-3 px-4">
+                                        <td class="py-2.5 px-3">
                                             <div class="font-bold text-indigo-700 font-mono">{{ $a->shipment?->shipment_ref }}</div>
                                             <div class="text-[11px] text-slate-500 font-medium mt-0.5">
                                                 {{ $a->shipment?->bayan_declaration_no ? 'Bayan: ' . $a->shipment->bayan_declaration_no : ($a->shipment?->purchaseOrder?->supplier?->supplier_name ?? 'Import Shipment') }}
@@ -169,40 +169,43 @@
                                         </td>
 
                                         <!-- CIF Value -->
-                                        <td class="py-3 px-4 text-right font-mono font-medium text-slate-800">
+                                        <td class="py-2.5 px-3 text-right font-mono font-medium text-slate-800">
                                             {{ number_format($a->cif_value, 3) }}
                                         </td>
 
                                         <!-- Duty Rate -->
-                                        <td class="py-3 px-4 text-center">
+                                        <td class="py-2.5 px-3 text-center">
                                             <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 font-mono">
                                                 {{ number_format($a->duty_rate_percent, 1) }}%
                                             </span>
                                         </td>
 
                                         <!-- Duty Amount -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
                                             {{ number_format($a->duty_amount, 3) }}
+                                            @if((float)$a->other_charges > 0)
+                                                <div class="xl:hidden text-[10px] text-slate-400 font-normal">+{{ number_format($a->other_charges, 3) }} oth</div>
+                                            @endif
                                         </td>
 
                                         <!-- Other Charges -->
-                                        <td class="py-3 px-4 text-right font-mono text-slate-500">
+                                        <td class="py-2.5 px-3 text-right font-mono text-slate-500 hidden xl:table-cell">
                                             {{ number_format($a->other_charges, 3) }}
                                         </td>
 
                                         <!-- Total Landed Cost -->
-                                        <td class="py-3 px-4 text-right font-mono font-bold text-emerald-600" style="white-space: nowrap;">
+                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-600" style="white-space: nowrap;">
                                             OMR {{ number_format($a->total_landed_cost, 3) }}
                                         </td>
 
                                         <!-- Assessed Date & Officer -->
-                                        <td class="py-3 px-4 font-mono" style="white-space: nowrap;">
+                                        <td class="py-2.5 px-3 font-mono hidden lg:table-cell" style="white-space: nowrap;">
                                             <div class="font-semibold text-slate-800">{{ $a->assessed_date ? $a->assessed_date->format('d M Y') : '-' }}</div>
                                             <div class="text-[10px] text-slate-400 mt-0.5">{{ $a->assessor?->full_name ?? $a->assessor?->name ?? 'Customs Admin' }}</div>
                                         </td>
 
                                         <!-- Actions -->
-                                        <td class="py-3 px-4 text-right">
+                                        <td class="py-2.5 px-3 text-right">
                                             <div class="flex items-center justify-end space-x-1">
                                                 <!-- View Details -->
                                                 <button type="button" wire:click="openViewModal({{ $a->assessment_id }})" @click="openView = true" class="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition cursor-pointer" title="View Assessment Breakdown">
@@ -291,7 +294,7 @@
                             <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50" style="display: flex; flex-direction: column; gap: 1rem;">
                                 <div>
                                     <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Select Import Shipment *</label>
-                                    <select wire:model.live="shipment_id" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                    <select wire:model.live="shipment_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                         <option value="">-- Choose Import Shipment --</option>
                                         @foreach($shipments as $s)
                                             <option value="{{ $s->shipment_id }}">
@@ -318,7 +321,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Assessor / Customs Officer *</label>
-                                        <select wire:model="assessed_by" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800">
+                                        <select wire:model="assessed_by" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
                                             @foreach($users as $u)
                                                 <option value="{{ $u->user_id }}">{{ $u->full_name ?? $u->name }}</option>
                                             @endforeach

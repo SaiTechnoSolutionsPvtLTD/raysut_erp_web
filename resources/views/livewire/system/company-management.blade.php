@@ -106,7 +106,7 @@
 
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">Base Reporting Currency *</label>
-                            <select wire:model="base_currency_code" class="w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium shadow-2xs bg-slate-50">
+                            <select wire:model="base_currency_code" class="min-w-0 w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium shadow-2xs bg-slate-50 pl-3 pr-9 truncate">
                                 <option value="OMR">OMR — Omani Rial (3 Decimals)</option>
                             </select>
                             <p class="text-[11px] text-slate-400 mt-1">OMR standard requiring 3 decimal places across all transactions</p>

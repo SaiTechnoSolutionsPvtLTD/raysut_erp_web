@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ class Warehouse extends Model
         'warehouse_code',
         'warehouse_name',
         'warehouse_type',
+        'sales_channel',
         'customs_bond_ref',
         'is_active',
     ];
@@ -28,6 +30,16 @@ class Warehouse extends Model
     protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    public function scopeRetail(Builder $query): Builder
+    {
+        return $query->where('sales_channel', 'RETAIL');
+    }
+
+    public function scopeWholesale(Builder $query): Builder
+    {
+        return $query->where('sales_channel', 'WHOLESALE');
+    }
 
     public function company(): BelongsTo
     {

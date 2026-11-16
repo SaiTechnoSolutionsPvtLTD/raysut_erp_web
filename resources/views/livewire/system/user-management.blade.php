@@ -144,7 +144,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Default Branch</label>
-                            <select wire:model="default_branch_id" class="w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm">
+                            <select wire:model="default_branch_id" class="min-w-0 w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm pl-3 pr-9 truncate">
                                 <option value="">-- Central / All Branches --</option>
                                 @foreach($branches as $b)
                                     <option value="{{ $b->branch_id }}">{{ $b->branch_name }} ({{ $b->branch_code }})</option>
@@ -154,7 +154,7 @@
 
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Language Preference</label>
-                            <select wire:model="preferred_language" class="w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm">
+                            <select wire:model="preferred_language" class="min-w-0 w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm pl-3 pr-9 truncate">
                                 <option value="EN">English (EN)</option>
                                 <option value="AR">Arabic (AR)</option>
                             </select>

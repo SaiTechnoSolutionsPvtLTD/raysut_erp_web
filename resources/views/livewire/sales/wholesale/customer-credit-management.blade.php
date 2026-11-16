@@ -57,14 +57,14 @@
             </div>
 
             <!-- Credit Status Filter -->
-            <select wire:model.live="credit_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="credit_status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Credit Status</option>
                 <option value="ACTIVE">Active (Allowed)</option>
                 <option value="ON_HOLD">On Hold (Blocked)</option>
             </select>
 
             <!-- Customer Type Filter -->
-            <select wire:model.live="customer_type_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="customer_type_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Types</option>
                 <option value="WHOLESALE">Wholesale</option>
                 <option value="RETAIL">Retail</option>
@@ -106,48 +106,54 @@
             <table class="w-full text-left border-collapse">
                 <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
                     <tr>
-                        <th class="px-6 py-3.5">Customer</th>
-                        <th class="px-6 py-3.5">Type</th>
-                        <th class="px-6 py-3.5 text-right">Credit Limit</th>
-                        <th class="px-6 py-3.5 text-right">Outstanding</th>
-                        <th class="px-6 py-3.5 text-right">Available</th>
-                        <th class="px-6 py-3.5 text-center">Terms</th>
-                        <th class="px-6 py-3.5 text-center">Overdue?</th>
-                        <th class="px-6 py-3.5">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-4 py-3">Customer</th>
+                        <th class="px-4 py-3 hidden sm:table-cell">Type</th>
+                        <th class="px-4 py-3 text-right">Credit Limit</th>
+                        <th class="px-4 py-3 text-right">Outstanding</th>
+                        <th class="px-4 py-3 text-right">Available</th>
+                        <th class="px-4 py-3 text-center hidden lg:table-cell">Terms</th>
+                        <th class="px-4 py-3 text-center hidden md:table-cell">Overdue?</th>
+                        <th class="px-4 py-3">Status</th>
+                        <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($customers as $c)
                         <tr wire:key="customer-credit-{{ $c->customer_id }}" class="hover:bg-slate-50/60 transition group">
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 <a href="{{ route('wholesale.credit.show', $c) }}" class="font-semibold text-xs text-slate-900 hover:text-rmsc-red hover:underline block">
                                     {{ $c->customer_name }}
                                 </a>
-                                <span class="text-[11px] font-mono text-slate-400">{{ $c->customer_code }}</span>
+                                <div class="text-[11px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                    <span>{{ $c->customer_code }}</span>
+                                    <span class="lg:hidden text-slate-500 font-sans text-[10px]">({{ $c->payment_terms_days ?? 30 }}d)</span>
+                                    @if($c->has_overdue)
+                                        <span class="md:hidden text-rose-600 font-bold text-[10px]">OVERDUE</span>
+                                    @endif
+                                </div>
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3 hidden sm:table-cell">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                                     {{ $c->customer_type ?? 'WHOLESALE' }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-800 text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-slate-800 text-right">
                                 {{ number_format($c->computed_limit, 3) }}
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-right">
+                            <td class="px-4 py-3 font-mono text-xs text-right">
                                 <span class="{{ $c->computed_outstanding > 0 ? 'text-slate-900 font-semibold' : 'text-slate-400' }}">
                                     {{ number_format($c->computed_outstanding, 3) }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs font-bold text-right">
+                            <td class="px-4 py-3 font-mono text-xs font-bold text-right">
                                 <span class="{{ $c->computed_available <= 0 ? 'text-rmsc-red' : 'text-emerald-700' }}">
                                     {{ number_format($c->computed_available, 3) }}
                                 </span> <span class="text-[10px] font-sans font-normal text-slate-400">OMR</span>
                             </td>
-                            <td class="px-6 py-4 text-center font-mono text-xs text-slate-600">
+                            <td class="px-4 py-3 text-center font-mono text-xs text-slate-600 hidden lg:table-cell">
                                 {{ $c->payment_terms_days ?? 30 }}d
                             </td>
-                            <td class="px-6 py-4 text-center">
+                            <td class="px-4 py-3 text-center hidden md:table-cell">
                                 @if($c->has_overdue)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                                         YES (Overdue)
@@ -158,7 +164,7 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4">
+                            <td class="px-4 py-3">
                                 @if($c->credit_status === 'ACTIVE')
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -171,7 +177,7 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-3 text-right">
                                 <div class="flex items-center justify-end space-x-1">
                                     <!-- View Ledger Link -->
                                     <a href="{{ route('wholesale.credit.show', $c) }}" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="View Credit Ledger">
@@ -209,7 +215,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="9" class="px-4 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No customer credit profiles found.</p>
@@ -312,15 +318,22 @@
                             @error('creditLimit') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Terms (Days) *</label>
-                            <input type="number" min="0" wire:model="paymentTermsDays" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono focus:border-rmsc-red focus:ring-rmsc-red">
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Term *</label>
+                            <select wire:model.live="paymentTermId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
+                                <option value="">Select Payment Term</option>
+                                @foreach($paymentTerms as $term)
+                                    <option value="{{ $term->payment_term_id }}">{{ $term->term_name }} ({{ $term->days }} {{ Str::plural('day', $term->days) }})</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" wire:model="paymentTermsDays">
+                            @error('paymentTermId') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                             @error('paymentTermsDays') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Credit Status *</label>
-                        <select wire:model="creditStatus" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model="creditStatus" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="ACTIVE">ACTIVE - Orders Allowed Within Limit</option>
                             <option value="ON_HOLD">ON HOLD - All Wholesale Orders Blocked</option>
                         </select>
@@ -373,7 +386,7 @@
 
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Select Open Invoice *</label>
-                        <select wire:model.live="paymentInvoiceId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model.live="paymentInvoiceId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="">Select Invoice...</option>
                             @foreach($unpaidInvoices as $inv)
                                 <option value="{{ $inv['invoice_id'] }}">
@@ -392,7 +405,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Method *</label>
-                            <select wire:model="paymentMethod" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                            <select wire:model="paymentMethod" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                                 <option value="BANK_TRANSFER">Bank Transfer</option>
                                 <option value="CHEQUE">Cheque</option>
                                 <option value="CARD">Card</option>

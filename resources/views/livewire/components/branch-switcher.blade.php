@@ -4,7 +4,7 @@
             <svg class="w-4 h-4 text-slate-500 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5m0 0h4m-4 0V9a2 2 0 012-2h2a2 2 0 012 2v12" />
             </svg>
-            <select wire:change="switchBranch($event.target.value)" class="text-xs font-semibold bg-transparent border-0 focus:ring-0 text-slate-700 dark:text-slate-200 cursor-pointer pr-8 py-1">
+            <select wire:change="switchBranch($event.target.value)" class="text-xs font-semibold bg-transparent border-0 focus:ring-0 text-slate-700 dark:text-slate-200 cursor-pointer pr-9 py-1 truncate">
                 <option value="all" {{ is_null($selectedBranchId) ? 'selected' : '' }}>🏢 All Branches (HQ View)</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}" {{ $selectedBranchId == $b->branch_id ? 'selected' : '' }}>

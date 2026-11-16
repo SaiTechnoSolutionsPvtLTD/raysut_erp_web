@@ -69,7 +69,7 @@
                 <p class="text-sm text-slate-700"><span class="font-semibold">Warehouse:</span> {{ $deliveryNote->warehouse?->warehouse_name ?? 'Domestic Depot' }}</p>
                 <p class="text-sm text-slate-700"><span class="font-semibold">Vehicle:</span> {{ $deliveryNote->vehicle_no ?? 'N/A' }}</p>
                 <p class="text-sm text-slate-700"><span class="font-semibold">Driver:</span> {{ $deliveryNote->driver_name ?? 'N/A' }}</p>
-                <p class="text-sm text-slate-700"><span class="font-semibold">Dispatched By:</span> {{ $deliveryNote->dispatcher?->full_name ?? 'System' }}</p>
+                <p class="text-sm text-slate-700"><span class="font-semibold">Dispatched By:</span> {{ ($deliveryNote->dispatcher && !in_array($deliveryNote->dispatcher->full_name, ['RMSC Super Admin', 'Super Admin'])) ? $deliveryNote->dispatcher->full_name : 'Warehouse Operations' }}</p>
             </div>
 
             <!-- References Card -->

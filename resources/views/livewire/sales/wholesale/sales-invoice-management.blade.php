@@ -23,7 +23,7 @@
             </div>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="POSTED">Posted</option>
                 <option value="PAID">Paid</option>
@@ -34,7 +34,7 @@
 
             <!-- Branch Filter (HQ only) -->
             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -84,56 +84,67 @@
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
-                <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80">
+                <thead class="bg-slate-50 uppercase text-xs font-semibold text-slate-500 border-b border-slate-200/80 sticky top-0 z-10">
                     <tr>
-                        <th class="px-6 py-3.5">Invoice No</th>
-                        <th class="px-6 py-3.5">Customer</th>
-                        <th class="px-6 py-3.5">Branch</th>
-                        <th class="px-6 py-3.5">Order / DN Ref</th>
-                        <th class="px-6 py-3.5">Due Date</th>
-                        <th class="px-6 py-3.5 text-right">Grand Total</th>
-                        <th class="px-6 py-3.5 text-right">Balance Due</th>
-                        <th class="px-6 py-3.5">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        <th class="px-3 py-3">Invoice &amp; Dates</th>
+                        <th class="px-3 py-3">Customer &amp; Branch</th>
+                        <th class="px-3 py-3 text-right">Grand Total</th>
+                        <th class="px-3 py-3 text-right">Balance Due</th>
+                        <th class="px-3 py-3 text-center">Status</th>
+                        <th class="px-3 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($invoices as $inv)
                         <tr wire:key="sales-invoice-{{ $inv->invoice_id }}" class="hover:bg-slate-50/60 transition group">
-                            <td class="px-6 py-4">
+                            <!-- Invoice No & Dates -->
+                            <td class="px-3 py-3 whitespace-nowrap">
                                 <a href="{{ route('wholesale.invoices.show', $inv) }}" class="font-mono font-bold text-xs text-rmsc-red hover:underline block">
                                     {{ $inv->invoice_no }}
                                 </a>
-                                <span class="text-[10px] text-slate-400 font-mono">{{ $inv->invoice_date->format('d M Y') }}</span>
+                                <div class="text-[10px] text-slate-400 font-mono mt-0.5">
+                                    <span>{{ $inv->invoice_date->format('d M Y') }}</span>
+                                    <span class="text-slate-500"> · Due: {{ $inv->due_date ? $inv->due_date->format('d M') : 'TBD' }}</span>
+                                </div>
                             </td>
-                            <td class="px-6 py-4">
+
+                            <!-- Customer & Branch & Refs -->
+                            <td class="px-3 py-3">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $inv->customer?->customer_name ?? '-' }}</div>
-                                <div class="text-[11px] font-mono text-slate-400">{{ $inv->customer?->customer_code }}</div>
-                            </td>
-                            <td class="px-6 py-4">
-                                <span class="text-xs text-slate-800 font-medium">{{ $inv->branch?->branch_name ?? '-' }}</span>
-                                <span class="text-[11px] font-mono text-slate-400 block">{{ $inv->branch?->branch_code }}</span>
-                            </td>
-                            <td class="px-6 py-4 text-xs font-mono text-slate-700">
-                                @if($inv->deliveryNote)
-                                    <div>DN: <a href="{{ route('wholesale.delivery-notes.show', $inv->deliveryNote) }}" class="text-rmsc-red hover:underline">{{ $inv->deliveryNote->dn_no }}</a></div>
+                                <div class="text-[11px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap mt-0.5">
+                                    <span>{{ $inv->customer?->customer_code }}</span>
+                                    <span>&bull;</span>
+                                    <span class="text-slate-600 font-sans">{{ $inv->branch?->branch_name ?? $inv->branch?->branch_code }}</span>
+                                    @if((float)($outstandingBalances[$inv->customer_id] ?? 0) > 0)
+                                        <span class="text-amber-700 font-sans text-[10px]">&bull; Out: {{ number_format((float) ($outstandingBalances[$inv->customer_id] ?? 0), 3) }}</span>
+                                    @endif
+                                </div>
+                                @if($inv->deliveryNote || $inv->salesOrder)
+                                    <div class="text-[10px] font-mono text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                                        @if($inv->deliveryNote)
+                                            <span>DN: <a href="{{ route('wholesale.delivery-notes.show', $inv->deliveryNote) }}" class="text-rmsc-red hover:underline font-semibold">{{ $inv->deliveryNote->dn_no }}</a></span>
+                                        @endif
+                                        @if($inv->salesOrder)
+                                            <span>SO: <a href="{{ route('wholesale.orders.show', $inv->salesOrder) }}" class="hover:underline text-slate-600">{{ $inv->salesOrder->so_no }}</a></span>
+                                        @endif
+                                    </div>
                                 @endif
-                                @if($inv->salesOrder)
-                                    <div class="text-slate-500">SO: <a href="{{ route('wholesale.orders.show', $inv->salesOrder) }}" class="hover:underline">{{ $inv->salesOrder->so_no }}</a></div>
-                                @endif
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs text-slate-600">
-                                {{ $inv->due_date ? $inv->due_date->format('d M Y') : '-' }}
+
+                            <!-- Grand Total -->
+                            <td class="px-3 py-3 font-mono text-xs font-semibold text-slate-900 text-right whitespace-nowrap">
+                                {{ number_format($inv->grand_total, 3) }} <span class="text-[10px] font-sans text-slate-400">OMR</span>
                             </td>
-                            <td class="px-6 py-4 font-mono text-xs font-semibold text-slate-900 text-right">
-                                {{ number_format($inv->grand_total, 3) }}
-                            </td>
-                            <td class="px-6 py-4 font-mono text-xs text-right">
+
+                            <!-- Balance Due -->
+                            <td class="px-3 py-3 font-mono text-xs text-right whitespace-nowrap">
                                 <span class="{{ (float)$inv->balance_due > 0 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-semibold' }}">
                                     {{ number_format($inv->balance_due, 3) }}
                                 </span> <span class="text-[10px] font-sans text-slate-400">OMR</span>
                             </td>
-                            <td class="px-6 py-4">
+
+                            <!-- Status -->
+                            <td class="px-3 py-3 text-center whitespace-nowrap">
                                 @php
                                     $statusPills = [
                                         'DRAFT' => 'bg-slate-100 text-slate-600 border-slate-200',
@@ -148,7 +159,9 @@
                                     {{ $inv->status }}
                                 </span>
                             </td>
-                            <td class="px-6 py-4 text-right">
+
+                            <!-- Actions -->
+                            <td class="px-3 py-3 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end space-x-1">
                                     <!-- View Link -->
                                     <a href="{{ route('wholesale.invoices.show', $inv) }}" class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="View Details">
@@ -182,7 +195,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="6" class="px-4 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No sales invoices found.</p>
@@ -237,7 +250,7 @@
                 @if($sourceType === 'DELIVERY_NOTE')
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Select Dispatched Delivery Note *</label>
-                        <select wire:model="selectedSourceId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model="selectedSourceId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="">Select Delivery Note...</option>
                             @foreach($unInvoicedDns as $dn)
                                 <option value="{{ $dn->delivery_note_id }}">{{ $dn->dn_no }} - {{ $dn->salesOrder?->customer?->customer_name }} (SO: {{ $dn->salesOrder?->so_no }})</option>
@@ -248,7 +261,7 @@
                 @else
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Select Confirmed Sales Order *</label>
-                        <select wire:model="selectedSourceId" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                        <select wire:model="selectedSourceId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                             <option value="">Select Sales Order...</option>
                             @foreach($unInvoicedOrders as $so)
                                 <option value="{{ $so->order_id }}">{{ $so->so_no }} - {{ $so->customer?->customer_name }} ({{ number_format($so->grand_total, 3) }} OMR)</option>
@@ -304,7 +317,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Method *</label>
-                            <select wire:model="paymentMethod" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red">
+                            <select wire:model="paymentMethod" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
                                 <option value="BANK_TRANSFER">Bank Transfer</option>
                                 <option value="CHEQUE">Cheque</option>
                                 <option value="CARD">Card</option>

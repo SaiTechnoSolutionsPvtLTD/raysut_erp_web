@@ -32,6 +32,8 @@ class CashierShift extends Model
         'approved_at',
         'notes',
         'status',
+        'report_snapshot',
+        'report_generated_at',
     ];
 
     protected $casts = [
@@ -43,6 +45,8 @@ class CashierShift extends Model
         'counted_cash' => 'decimal:3',
         'card_total' => 'decimal:3',
         'variance' => 'decimal:3',
+        'report_snapshot' => 'array',
+        'report_generated_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
@@ -73,5 +77,27 @@ class CashierShift extends Model
     public function retailSales(): HasMany
     {
         return $this->hasMany(RetailSale::class, 'cashier_shift_id', 'shift_id');
+    }
+
+    public function getShiftSequenceLabelAttribute(): string
+    {
+        $date = $this->opened_at ? $this->opened_at->toDateString() : now()->toDateString();
+
+        $seq = static::where('counter_id', $this->counter_id)
+            ->whereDate('opened_at', $date)
+            ->where(function ($q) {
+                if ($this->opened_at) {
+                    $q->where('opened_at', '<', $this->opened_at)
+                      ->orWhere(function ($sub) {
+                          $sub->where('opened_at', $this->opened_at);
+                          if ($this->shift_id) {
+                              $sub->where('shift_id', '<=', $this->shift_id);
+                          }
+                      });
+                }
+            })
+            ->count();
+
+        return 'Shift ' . max(1, $seq);
     }
 }

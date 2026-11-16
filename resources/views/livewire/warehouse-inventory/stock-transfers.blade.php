@@ -119,7 +119,7 @@
                     </div>
 
                     <!-- Source Warehouse Select Filter -->
-                    <select wire:model.live="source_warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
+                    <select wire:model.live="source_warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[200px] truncate">
                         <option value="">All Source Warehouses</option>
                         @foreach($warehouses as $wh)
                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }}</option>
@@ -127,7 +127,7 @@
                     </select>
 
                     <!-- Destination Warehouse Select Filter -->
-                    <select wire:model.live="dest_warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer max-w-[200px]">
+                    <select wire:model.live="dest_warehouse_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[200px] truncate">
                         <option value="">All Destination Warehouses</option>
                         @foreach($warehouses as $wh)
                             <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }}</option>
@@ -135,7 +135,7 @@
                     </select>
 
                     <!-- Status Select -->
-                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                         <option value="">All Statuses</option>
                         <option value="DRAFT">Draft</option>
                         <option value="IN_TRANSIT">In-Transit</option>
@@ -338,7 +338,7 @@
                         <!-- Source Warehouse -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Source Warehouse *</label>
-                            <select wire:model="source_warehouse_id" class="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                            <select wire:model="source_warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                 <option value="">Select Source Depot...</option>
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
@@ -350,7 +350,7 @@
                         <!-- Destination Warehouse -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Destination Warehouse *</label>
-                            <select wire:model="destination_warehouse_id" class="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                            <select wire:model="destination_warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                 <option value="">Select Destination Depot...</option>
                                 @foreach($warehouses as $wh)
                                     <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
@@ -379,7 +379,7 @@
                                     <div class="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5">
                                         <div>
                                             <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stock Batch *</label>
-                                            <select wire:model="items.{{ $index }}.batch_id" class="w-full h-9 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer">
+                                            <select wire:model="items.{{ $index }}.batch_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
                                                 <option value="">-- Select Batch to Transfer --</option>
                                                 @foreach($availableBatches as $batch)
                                                     <option value="{{ $batch->batch_id }}">

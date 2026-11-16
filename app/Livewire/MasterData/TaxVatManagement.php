@@ -3,7 +3,10 @@
 namespace App\Livewire\MasterData;
 
 use App\Models\AuditLog;
+use App\Models\Product;
 use App\Models\TaxVatRate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -11,40 +14,93 @@ class TaxVatManagement extends Component
 {
     use WithPagination;
 
+    // Filters
     public $search = '';
-    public $showCreateModal = false;
-    public $showDeleteModal = false;
+    public $typeFilter = '';
+    public $statusFilter = '';
 
-    // Form fields
-    public $tax_rate_id;
+    // Modal State
+    public $showModal = false;
+    public $tax_rate_id = null;
     public $tax_name = '';
-    public $tax_type = 'VAT';
+    public $tax_code = '';
+    public $tax_type = 'STANDARD';
     public $rate_percent = 5.0;
+    public $description = '';
     public $effective_from = '';
-    public $effective_to = '';
+    public $effective_to = null;
+    public $is_default = false;
     public $is_active = true;
 
-    // Delete state
-    public $taxToDelete = null;
+    // Warning state when editing a rate linked to products
+    public $original_rate_percent = null;
+    public $products_linked_count = 0;
 
-    protected $rules = [
-        'tax_name' => 'required|string|max:100',
-        'tax_type' => 'required|in:VAT,EXCISE,CUSTOMS_DUTY,OTHER',
-        'rate_percent' => 'required|numeric|min:0|max:500',
-        'effective_from' => 'required|date',
-        'effective_to' => 'nullable|date|after_or_equal:effective_from',
-        'is_active' => 'boolean',
-    ];
+    // Delete Modal State
+    public $showDeleteModal = false;
+    public $taxToDeleteId = null;
+    public $taxToDeleteName = '';
+    public $taxToDeleteInUse = false;
+    public $taxToDeleteCount = 0;
 
-    public function mount()
+    public function mount(): void
     {
         $this->effective_from = now()->format('Y-m-d');
     }
 
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedTypeFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    protected function checkPermission(string $action): void
+    {
+        $user = auth()->user();
+        if (! $user) {
+            abort(401);
+        }
+
+        if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin') || $user->hasRole('Branch Admin')) {
+            return;
+        }
+
+        if (! $user->hasPermission('Master Data', $action)) {
+            abort(403, "You do not have {$action} permissions for Master Data.");
+        }
+    }
+
     public function render()
     {
-        $taxRates = TaxVatRate::where('tax_name', 'like', "%{$this->search}%")
-            ->orWhere('tax_type', 'like', "%{$this->search}%")
+        $query = TaxVatRate::withCount('products');
+
+        if ($this->search) {
+            $s = trim($this->search);
+            $query->where(function ($q) use ($s) {
+                $q->where('tax_name', 'like', "%{$s}%")
+                    ->orWhere('tax_code', 'like', "%{$s}%")
+                    ->orWhere('description', 'like', "%{$s}%");
+            });
+        }
+
+        if ($this->typeFilter) {
+            $query->where('tax_type', $this->typeFilter);
+        }
+
+        if ($this->statusFilter !== '') {
+            $query->where('is_active', (bool) $this->statusFilter);
+        }
+
+        $taxRates = $query->orderBy('is_default', 'desc')
             ->orderBy('rate_percent', 'desc')
             ->paginate(10);
 
@@ -53,87 +109,260 @@ class TaxVatManagement extends Component
         ])->layout('layouts.app');
     }
 
-    public function openCreateModal()
+    public function openCreateModal(): void
     {
-        $this->reset(['tax_rate_id', 'tax_name', 'tax_type', 'rate_percent', 'effective_to']);
-        $this->tax_type = 'VAT';
-        $this->rate_percent = 5.0;
-        $this->effective_from = now()->format('Y-m-d');
-        $this->is_active = true;
-        $this->showCreateModal = true;
-    }
-
-    public function editTax($id)
-    {
-        $tax = TaxVatRate::findOrFail($id);
-        $this->tax_rate_id = $tax->tax_rate_id;
-        $this->tax_name = $tax->tax_name;
-        $this->tax_type = $tax->tax_type;
-        $this->rate_percent = (float)$tax->rate_percent;
-        $this->effective_from = $tax->effective_from;
-        $this->effective_to = $tax->effective_to;
-        $this->is_active = (bool)$tax->is_active;
-        $this->showCreateModal = true;
-    }
-
-    public function saveTax()
-    {
-        $this->validate();
-
-        $isEdit = !empty($this->tax_rate_id);
-
-        $tax = TaxVatRate::updateOrCreate(
-            ['tax_rate_id' => $this->tax_rate_id],
-            [
-                'tax_name' => $this->tax_name,
-                'tax_type' => $this->tax_type,
-                'rate_percent' => $this->rate_percent,
-                'effective_from' => $this->effective_from,
-                'effective_to' => $this->effective_to ?: null,
-                'is_active' => $this->is_active,
-            ]
-        );
-
-        AuditLog::create([
-            'user_id' => auth()->id(),
-            'module_name' => 'Master Data',
-            'action' => $isEdit ? 'UPDATE' : 'CREATE',
-            'record_table' => 'tax_vat_rates',
-            'record_id' => $tax->tax_rate_id,
-            'details_json' => ['name' => $tax->tax_name, 'rate' => $tax->rate_percent],
-            'ip_address' => request()->ip(),
+        $this->checkPermission('CREATE');
+        $this->reset([
+            'tax_rate_id',
+            'tax_name',
+            'tax_code',
+            'description',
+            'effective_to',
+            'original_rate_percent',
+            'products_linked_count',
         ]);
 
-        $this->showCreateModal = false;
-        $this->dispatch('toast', message: $isEdit ? "Tax rate updated successfully." : "Tax rate created successfully.", type: 'success');
+        $this->tax_type = 'STANDARD';
+        $this->rate_percent = 5.0;
+        $this->effective_from = now()->format('Y-m-d');
+        $this->is_default = false;
+        $this->is_active = true;
+        $this->resetValidation();
+        $this->showModal = true;
     }
 
-    public function confirmDeleteTax($id)
+    public function editTax(int $id): void
     {
-        $this->taxToDelete = TaxVatRate::findOrFail($id);
-        $this->showDeleteModal = true;
+        $this->checkPermission('EDIT');
+        $tax = TaxVatRate::withCount('products')->findOrFail($id);
+
+        $this->tax_rate_id = $tax->tax_rate_id;
+        $this->tax_name = $tax->tax_name;
+        $this->tax_code = $tax->tax_code ?? '';
+        $this->tax_type = $tax->tax_type;
+        $this->rate_percent = (float) $tax->rate_percent;
+        $this->description = $tax->description ?? '';
+        $this->effective_from = $tax->effective_from ? $tax->effective_from->format('Y-m-d') : '';
+        $this->effective_to = $tax->effective_to ? $tax->effective_to->format('Y-m-d') : null;
+        $this->is_default = (bool) $tax->is_default;
+        $this->is_active = (bool) $tax->is_active;
+
+        $this->original_rate_percent = (float) $tax->rate_percent;
+        $this->products_linked_count = $tax->products_count;
+
+        $this->resetValidation();
+        $this->showModal = true;
     }
 
-    public function deleteTax()
+    public function saveTax(): void
     {
-        if ($this->taxToDelete) {
-            $name = $this->taxToDelete->tax_name;
+        $isEdit = ! empty($this->tax_rate_id);
+        $this->checkPermission($isEdit ? 'EDIT' : 'CREATE');
+
+        $this->validate([
+            'tax_name' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('tax_vat_rates', 'tax_name')->ignore($this->tax_rate_id, 'tax_rate_id'),
+            ],
+            'tax_code' => [
+                'nullable',
+                'string',
+                'max:30',
+                Rule::unique('tax_vat_rates', 'tax_code')->ignore($this->tax_rate_id, 'tax_rate_id'),
+            ],
+            'tax_type' => 'required|string|in:STANDARD,ZERO_RATED,EXEMPT,EXCISE,CUSTOMS_DUTY,VAT,OTHER',
+            'rate_percent' => 'required|numeric|min:0|max:100',
+            'description' => 'nullable|string|max:255',
+            'effective_from' => 'required|date',
+            'effective_to' => 'nullable|date|after_or_equal:effective_from',
+            'is_default' => 'boolean',
+            'is_active' => 'boolean',
+        ], [
+            'effective_to.after_or_equal' => 'Effective To date must be on or after Effective From date.',
+        ]);
+
+        DB::transaction(function () use ($isEdit) {
+            // Rule: Only one tax rate can be default. Unset others if this is default.
+            if ($this->is_default) {
+                TaxVatRate::where('is_default', true)
+                    ->when($this->tax_rate_id, fn ($q) => $q->where('tax_rate_id', '!=', $this->tax_rate_id))
+                    ->update(['is_default' => false]);
+            }
+
+            $tax = TaxVatRate::updateOrCreate(
+                ['tax_rate_id' => $this->tax_rate_id],
+                [
+                    'tax_name' => trim($this->tax_name),
+                    'tax_code' => strtoupper(trim($this->tax_code)) ?: null,
+                    'tax_type' => $this->tax_type,
+                    'rate_percent' => $this->rate_percent,
+                    'description' => trim($this->description) ?: null,
+                    'effective_from' => $this->effective_from,
+                    'effective_to' => $this->effective_to ?: null,
+                    'is_default' => (bool) $this->is_default,
+                    'is_active' => (bool) $this->is_active,
+                ]
+            );
 
             AuditLog::create([
                 'user_id' => auth()->id(),
                 'module_name' => 'Master Data',
-                'action' => 'DELETE',
+                'action' => $isEdit ? 'UPDATE' : 'CREATE',
                 'record_table' => 'tax_vat_rates',
-                'record_id' => $this->taxToDelete->tax_rate_id,
-                'details_json' => ['name' => $name],
+                'record_id' => $tax->tax_rate_id,
+                'details_json' => [
+                    'name' => $tax->tax_name,
+                    'code' => $tax->tax_code,
+                    'rate' => $tax->rate_percent,
+                    'type' => $tax->tax_type,
+                    'is_default' => $tax->is_default,
+                ],
                 'ip_address' => request()->ip(),
             ]);
+        });
 
-            $this->taxToDelete->delete();
-            $this->showDeleteModal = false;
-            $this->taxToDelete = null;
+        $this->showModal = false;
+        session()->flash('message', $isEdit ? "Tax rate '{$this->tax_name}' updated successfully." : "Tax rate '{$this->tax_name}' created successfully.");
+        $this->dispatch('toast', message: $isEdit ? 'Tax rate updated successfully.' : 'Tax rate created successfully.', type: 'success');
+    }
 
-            $this->dispatch('toast', message: "Tax rate '{$name}' deleted successfully.", type: 'warning');
+    public function confirmDeleteTax(int $id): void
+    {
+        $this->checkPermission('DELETE');
+        $tax = TaxVatRate::withCount('products')->findOrFail($id);
+
+        $this->taxToDeleteId = $tax->tax_rate_id;
+        $this->taxToDeleteName = $tax->tax_name;
+        $this->taxToDeleteCount = $tax->products_count;
+        $this->taxToDeleteInUse = ($tax->products_count > 0);
+        $this->showDeleteModal = true;
+    }
+
+    public function executeDeleteTax(): void
+    {
+        $this->checkPermission('DELETE');
+        if (! $this->taxToDeleteId) {
+            return;
         }
+
+        $tax = TaxVatRate::withCount('products')->findOrFail($this->taxToDeleteId);
+
+        if ($tax->products_count > 0) {
+            $this->showDeleteModal = false;
+            session()->flash('error', "Cannot delete tax rate '{$tax->tax_name}' because it is assigned to {$tax->products_count} existing product(s). You can deactivate it instead.");
+            $this->dispatch('toast', message: "Cannot delete tax rate '{$tax->tax_name}'. It is in use.", type: 'error');
+            return;
+        }
+
+        $name = $tax->tax_name;
+
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'module_name' => 'Master Data',
+            'action' => 'DELETE',
+            'record_table' => 'tax_vat_rates',
+            'record_id' => $tax->tax_rate_id,
+            'details_json' => ['name' => $name],
+            'ip_address' => request()->ip(),
+        ]);
+
+        $tax->delete();
+        $this->showDeleteModal = false;
+        $this->taxToDeleteId = null;
+
+        session()->flash('message', "Tax rate '{$name}' was successfully deleted.");
+        $this->dispatch('toast', message: "Tax rate '{$name}' deleted successfully.", type: 'warning');
+    }
+
+    public function deactivateTax(int $id): void
+    {
+        $this->checkPermission('EDIT');
+        $tax = TaxVatRate::findOrFail($id);
+
+        $updates = ['is_active' => false];
+        if ($tax->is_default) {
+            $updates['is_default'] = false;
+        }
+
+        $tax->update($updates);
+
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'module_name' => 'Master Data',
+            'action' => 'DEACTIVATE',
+            'record_table' => 'tax_vat_rates',
+            'record_id' => $tax->tax_rate_id,
+            'details_json' => ['name' => $tax->tax_name, 'is_active' => false],
+            'ip_address' => request()->ip(),
+        ]);
+
+        $this->showDeleteModal = false;
+        $this->taxToDeleteId = null;
+
+        session()->flash('message', "Tax rate '{$tax->tax_name}' has been deactivated.");
+        $this->dispatch('toast', message: "Tax rate '{$tax->tax_name}' deactivated.", type: 'success');
+    }
+
+    public function toggleTaxStatus(int $id): void
+    {
+        $this->checkPermission('EDIT');
+        $tax = TaxVatRate::findOrFail($id);
+        $newActive = ! $tax->is_active;
+
+        $updates = ['is_active' => $newActive];
+        if (! $newActive && $tax->is_default) {
+            $updates['is_default'] = false;
+        }
+
+        $tax->update($updates);
+
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'module_name' => 'Master Data',
+            'action' => $newActive ? 'ACTIVATE' : 'DEACTIVATE',
+            'record_table' => 'tax_vat_rates',
+            'record_id' => $tax->tax_rate_id,
+            'details_json' => ['name' => $tax->tax_name, 'is_active' => $newActive],
+            'ip_address' => request()->ip(),
+        ]);
+
+        $statusText = $newActive ? 'activated' : 'deactivated';
+        session()->flash('message', "Tax rate '{$tax->tax_name}' {$statusText}.");
+    }
+
+    public function setAsDefault(int $id): void
+    {
+        $this->checkPermission('EDIT');
+        DB::transaction(function () use ($id) {
+            TaxVatRate::where('is_default', true)->update(['is_default' => false]);
+            $tax = TaxVatRate::findOrFail($id);
+            $tax->update([
+                'is_default' => true,
+                'is_active' => true,
+            ]);
+
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'module_name' => 'Master Data',
+                'action' => 'SET_DEFAULT',
+                'record_table' => 'tax_vat_rates',
+                'record_id' => $tax->tax_rate_id,
+                'details_json' => ['name' => $tax->tax_name, 'rate' => $tax->rate_percent],
+                'ip_address' => request()->ip(),
+            ]);
+        });
+
+        session()->flash('message', 'Tax rate has been set as the system default.');
+        $this->dispatch('toast', message: 'Default tax rate updated.', type: 'success');
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->typeFilter = '';
+        $this->statusFilter = '';
+        $this->resetPage();
     }
 }

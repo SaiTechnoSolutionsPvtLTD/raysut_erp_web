@@ -18,27 +18,56 @@ class CreditService
      */
     public function getOutstandingBalance(Customer $customer): float
     {
+        return $this->getOutstandingBalances([$customer->customer_id])[$customer->customer_id] ?? 0.0;
+    }
+
+    /**
+     * Get outstanding balances for multiple customers in bulk.
+     *
+     * @param array $customerIds
+     * @return array Keyed by customer_id
+     */
+    public function getOutstandingBalances(array $customerIds): array
+    {
+        $customerIds = array_values(array_filter(array_unique($customerIds)));
+        if (empty($customerIds)) {
+            return [];
+        }
+
+        $balances = [];
+        foreach ($customerIds as $id) {
+            $balances[$id] = 0.0;
+        }
+
         // 1. Outstanding balances on posted/partially paid invoices
-        $invoiceBalances = (float) SalesInvoice::where('customer_id', $customer->customer_id)
+        $invoiceBalances = SalesInvoice::whereIn('customer_id', $customerIds)
             ->whereIn('status', ['POSTED', 'PARTIALLY_PAID'])
-            ->selectRaw('SUM(grand_total - amount_paid) as outstanding')
-            ->value('outstanding') ?? 0.0;
+            ->selectRaw('customer_id, SUM(grand_total - amount_paid) as outstanding')
+            ->groupBy('customer_id')
+            ->pluck('outstanding', 'customer_id');
+
+        foreach ($invoiceBalances as $custId => $amount) {
+            $balances[$custId] += (float) $amount;
+        }
 
         // 2. Open confirmed sales orders not yet invoiced
-        $openOrders = SalesOrder::where('customer_id', $customer->customer_id)
+        $openOrders = SalesOrder::whereIn('customer_id', $customerIds)
             ->whereIn('status', ['CONFIRMED', 'PARTIALLY_DISPATCHED', 'DISPATCHED'])
             ->with(['invoices' => function ($q) {
                 $q->where('status', '!=', 'VOIDED');
             }])
             ->get();
 
-        $openSoUninvoiced = 0.0;
         foreach ($openOrders as $so) {
             $invoicedTotal = (float) $so->invoices->sum('grand_total');
-            $openSoUninvoiced += max(0.0, (float) $so->grand_total - $invoicedTotal);
+            $balances[$so->customer_id] += max(0.0, (float) $so->grand_total - $invoicedTotal);
         }
 
-        return round($invoiceBalances + $openSoUninvoiced, 3);
+        foreach ($balances as $custId => $val) {
+            $balances[$custId] = round($val, 3);
+        }
+
+        return $balances;
     }
 
     /**

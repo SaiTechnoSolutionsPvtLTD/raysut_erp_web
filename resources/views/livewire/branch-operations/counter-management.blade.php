@@ -23,7 +23,7 @@
             </div>
 
             <!-- Branch Filter -->
-            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="branch_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Branches</option>
                 @foreach($branches as $b)
                     <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
@@ -31,7 +31,7 @@
             </select>
 
             <!-- Status Filter -->
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Status</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
@@ -78,7 +78,7 @@
                         <th class="px-6 py-4">Branch Facility</th>
                         <th class="px-6 py-4">Terminal ID</th>
                         <th class="px-6 py-4">Assigned Cashier</th>
-                        <th class="px-6 py-4">Shift History</th>
+                        <th class="px-6 py-4">Shift History & Status</th>
                         <th class="px-6 py-4">Status</th>
                         @if(auth()->user()?->hasPermission('Branch & Shift Operations', 'EDIT') || auth()->user()?->hasPermission('Branch & Shift Operations', 'DELETE'))
                         <th class="px-6 py-4 text-right">Actions</th>
@@ -111,9 +111,23 @@
                                 @endif
                             </td>
                             <td class="px-6 py-4 font-mono text-xs">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold text-[11px] border border-blue-200">
-                                    {{ $cnt->shifts_count ?? 0 }} Shift(s)
-                                </span>
+                                <div>
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold text-[11px] border border-blue-200">
+                                        {{ $cnt->shifts_count ?? 0 }} Shift(s)
+                                    </span>
+                                </div>
+                                <div class="mt-1">
+                                    @if($cnt->currentShift)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold text-[10px] border border-emerald-200" title="Active Shift #{{ $cnt->currentShift->shift_id }}">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                            OPEN: {{ $cnt->currentShift->user?->username ?? ('#' . $cnt->currentShift->shift_id) }}
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-50 text-slate-500 font-medium text-[10px] border border-slate-200">
+                                            No Active Shift
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-6 py-4">
                                 @php
@@ -213,10 +227,10 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Facility *</label>
-                            <select wire:model="branch_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800">
+                            <select wire:model="branch_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
                                 <option value="">Select Branch</option>
                                 @foreach($branches as $b)
-                                    <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
+                                    <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }} ({{ $b->branch_type }})</option>
                                 @endforeach
                             </select>
                             @error('branch_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
@@ -228,17 +242,27 @@
                         </div>
                     </div>
 
-                    <!-- Assigned Cashier -->
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Default Assigned Cashier</label>
-                        <select wire:model="assigned_user_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800">
-                            <option value="">Unassigned (Open to any cashier)</option>
-                            @foreach($cashiers as $c)
-                                <option value="{{ $c->user_id }}">{{ $c->full_name }} ({{ $c->username }})</option>
-                            @endforeach
-                        </select>
-                        <p class="text-[11px] text-slate-400 mt-1">Cashiers assigned to this counter have priority for shift opening.</p>
-                        @error('assigned_user_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                    <!-- Channel & Assigned Cashier -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Sales Channel</label>
+                            <div class="h-10 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-700 flex items-center justify-between">
+                                <span>Retail</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">RETAIL</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-1">POS counters are exclusively dedicated to Retail operations.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Default Assigned Cashier</label>
+                            <select wire:model="assigned_user_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
+                                <option value="">Unassigned (Open to any cashier)</option>
+                                @foreach($cashiers as $c)
+                                    <option value="{{ $c->user_id }}">{{ $c->full_name }} ({{ $c->username }})</option>
+                                @endforeach
+                            </select>
+                            <p class="text-[11px] text-slate-400 mt-1">Cashiers assigned to this counter have priority for shift opening.</p>
+                            @error('assigned_user_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                        </div>
                     </div>
 
                     <!-- Status -->
