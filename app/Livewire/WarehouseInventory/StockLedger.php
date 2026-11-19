@@ -132,7 +132,7 @@ class StockLedger extends Component
                   ->orWhere('notes', 'like', $search)
                   ->orWhereHas('product', function ($pq) use ($search) {
                       $pq->where('product_name', 'like', $search)
-                         ->orWhere('product_code', 'like', $search)
+                         ->orWhere('sku_code', 'like', $search)
                          ->orWhere('barcode', 'like', $search);
                   })
                   ->orWhereHas('batch', function ($bq) use ($search) {
@@ -179,7 +179,7 @@ class StockLedger extends Component
                     $row->created_at?->format('Y-m-d H:i:s'),
                     $row->warehouse?->warehouse_code . ' (' . $row->warehouse?->warehouse_name . ')',
                     $row->branch?->branch_code,
-                    $row->product?->product_code,
+                    $row->product?->sku_code,
                     $row->product?->product_name,
                     $row->batch?->batch_number,
                     $row->batch?->duty_status,
@@ -219,7 +219,7 @@ class StockLedger extends Component
         $warehouses = $warehousesQuery->get();
 
         $branches = $isHq ? Branch::where('is_active', true)->orderBy('branch_code')->get() : collect();
-        $products = Product::where('is_active', true)->orderBy('product_name')->get(['product_id', 'product_code', 'product_name']);
+        $products = Product::where('is_active', true)->orderBy('product_name')->get(['product_id', 'sku_code', 'product_name']);
 
         // Summary strip calculation (on-hand, reserved, available for current warehouse/product filter)
         $stockSummaryQuery = WarehouseStock::query();

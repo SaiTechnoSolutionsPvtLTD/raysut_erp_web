@@ -2,6 +2,7 @@
 
 namespace App\Livewire\MasterData;
 
+use App\Livewire\Concerns\HasBulkImportExport;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerCreditTerm;
@@ -15,7 +16,12 @@ use Livewire\WithPagination;
 
 class PaymentTermManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, WithPagination, HasBulkImportExport;
+
+    public function getMasterKey(): string
+    {
+        return 'payment_terms';
+    }
 
     // Filters
     public string $search = '';

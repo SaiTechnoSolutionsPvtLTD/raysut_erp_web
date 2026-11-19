@@ -348,7 +348,7 @@ test('can toggle UOM status and toggle conversion status with audit logs', funct
 });
 
 test('can set a tax rate as system default and toggle tax active status', function () {
-    $zeroVat = TaxVatRate::where('tax_name', 'Zero-Rated VAT 0%')->firstOrFail();
+    $zeroVat = TaxVatRate::where('tax_code', 'VAT-ZERO')->firstOrFail();
     $stdVat = TaxVatRate::where('tax_name', 'Standard VAT 5%')->firstOrFail();
 
     expect($stdVat->is_default)->toBeTrue();

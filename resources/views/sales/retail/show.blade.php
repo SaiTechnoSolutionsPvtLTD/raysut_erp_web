@@ -115,7 +115,7 @@
                                 <td class="py-3 px-5 text-slate-400">{{ $i + 1 }}</td>
                                 <td class="py-3 px-5">
                                     <span class="font-semibold text-slate-900">{{ $item->product?->product_name ?? 'N/A' }}</span>
-                                    <span class="block text-xs font-mono text-slate-400">{{ $item->product?->product_code }}</span>
+                                    <span class="block text-xs font-mono text-slate-400">{{ $item->product?->sku_code }}</span>
                                 </td>
                                 <td class="py-3 px-5 font-mono text-slate-700">
                                     {{ $item->batch?->batch_number ?? ($item->batch_id ? "#{$item->batch_id}" : 'N/A') }}
@@ -196,4 +196,3 @@
         @endif
     </div>
 </x-app-layout>
-

@@ -152,7 +152,7 @@
                             {{-- Product / SKU / Batch / Duty --}}
                             <td class="py-3 px-3 max-w-[260px] xl:max-w-[340px]">
                                 <div class="font-semibold text-slate-900 truncate" title="{{ $entry->product?->product_name }}">{{ $entry->product?->product_name ?? 'N/A' }}</div>
-                                <div class="text-[10px] font-mono text-slate-400 truncate">{{ $entry->product?->product_code }}</div>
+                                <div class="text-[10px] font-mono text-slate-400 truncate">{{ $entry->product?->sku_code }}</div>
                                 <div class="flex flex-wrap items-center gap-1.5 mt-1">
                                     <span class="font-mono text-[10px] text-slate-600 break-all">{{ $entry->batch?->batch_number ?? "B-{$entry->batch_id}" }}</span>
                                     @if(($entry->batch?->duty_status ?? '') === 'DUTY_PAID')

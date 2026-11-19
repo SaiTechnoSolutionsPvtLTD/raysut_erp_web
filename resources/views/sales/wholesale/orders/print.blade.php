@@ -293,7 +293,7 @@
                 <tr>
                     <td>
                         <div class="wq-title-bar"></div>
-                        <div class="wq-title">Sales Order</div>
+                        <div class="wq-title">SALES ORDER</div>
                         <div class="wq-title-tag">Wholesale &middot; Order Confirmation</div>
 
                         <div class="wq-biz-name">{{ $co['name'] }}</div>

@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        Schema::dropIfExists('permit_verifications'); // clears the half-created table left by the failed run
+
         Schema::create('permit_verifications', function (Blueprint $table) {
             $table->increments('id');
-            $table->unsignedBigInteger('retail_sale_id')->nullable()->unique();
+            $table->unsignedInteger('retail_sale_id')->nullable()->unique(); // must match retail_sales.id (increments = unsigned INT)
             $table->unsignedInteger('branch_id');
             $table->unsignedInteger('counter_id')->nullable();
             $table->unsignedInteger('cashier_shift_id')->nullable();

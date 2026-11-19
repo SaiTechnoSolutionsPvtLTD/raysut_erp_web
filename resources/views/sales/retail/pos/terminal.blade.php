@@ -206,38 +206,6 @@
          @keydown.f6.window.prevent="openStockModal()"
          @keydown.escape.window="showPaymentModal = false; showPermitModal = false; showStockModal = false"
          class="pos-root">
-        <!-- Top Terminal Bar -->
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-rmsc-red/10 flex items-center justify-center text-rmsc-red">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                </div>
-                <div>
-                    <h1 class="text-base font-extrabold text-slate-900 tracking-tight">Retail POS Billing Terminal</h1>
-                    <div class="flex items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
-                        @if($currentShift)
-                            <span class="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                SHIFT #{{ $currentShift->shift_id }} OPEN
-                            </span>
-                            <span>&bull;</span>
-                            <span class="font-bold text-slate-700">{{ $currentShift->counter?->counter_code ?? 'POS-01' }}</span>
-                            <span>&bull;</span>
-                            <span>{{ $currentShift->counter?->counter_name }}</span>
-                        @endif
-                    </div>
-                </div>
-            </div>
-            <div class="flex items-center gap-3 text-xs">
-                <span class="text-slate-500 font-medium">Master Data:</span>
-                <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold border border-slate-200">
-                    Calculated Oman VAT
-                </span>
-                <a href="{{ route('shifts.index') }}" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs transition">
-                    Shift Control
-                </a>
-            </div>
-        </div>
 
         <div class="pos-shell">
 

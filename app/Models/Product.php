@@ -18,24 +18,36 @@ class Product extends Model
         'sku_code',
         'barcode',
         'product_name',
+        'alt_name',
         'category_id',
         'brand_id',
+        'group_id',
+        'sub_group_id',
+        'product_type_id',
+        'agency_id',
         'base_uom_id',
+        'default_uom_id',
         'tax_rate_id',
         'hs_code',
         'pack_size',
+        'origin_country_code',
         'reorder_level',
         'is_duty_free_eligible',
-        'is_permit_required',
+        'is_stock_item',
+        'has_expiry',
         'image_path',
         'is_active',
+        'legacy_meta',
     ];
 
     protected $casts = [
         'is_duty_free_eligible' => 'boolean',
         'is_permit_required' => 'boolean',
+        'is_stock_item' => 'boolean',
+        'has_expiry' => 'boolean',
         'is_active' => 'boolean',
         'reorder_level' => 'decimal:2',
+        'legacy_meta' => 'array',
     ];
 
     public function requiresPermit(): bool
@@ -68,9 +80,39 @@ class Product extends Model
         return $this->belongsTo(Brand::class, 'brand_id', 'brand_id');
     }
 
+    public function group()
+    {
+        return $this->belongsTo(ProductGroup::class, 'group_id', 'group_id');
+    }
+
+    public function subGroup()
+    {
+        return $this->belongsTo(ProductSubGroup::class, 'sub_group_id', 'sub_group_id');
+    }
+
+    public function productType()
+    {
+        return $this->belongsTo(ProductType::class, 'product_type_id', 'product_type_id');
+    }
+
+    public function agency()
+    {
+        return $this->belongsTo(Agency::class, 'agency_id', 'agency_id');
+    }
+
     public function uom()
     {
         return $this->belongsTo(Uom::class, 'base_uom_id', 'uom_id');
+    }
+
+    public function baseUom()
+    {
+        return $this->belongsTo(Uom::class, 'base_uom_id', 'uom_id');
+    }
+
+    public function defaultUom()
+    {
+        return $this->belongsTo(Uom::class, 'default_uom_id', 'uom_id');
     }
 
     public function taxRate()

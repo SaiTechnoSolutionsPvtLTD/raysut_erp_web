@@ -126,6 +126,7 @@ class WholesalePrintLayoutTest extends TestCase
             'product_id' => $this->product->product_id,
             'quantity_on_hand' => 1000.0,
             'quantity_reserved' => 0.0,
+            'quantity_available' => 1000.0,
         ]);
     }
 
@@ -152,10 +153,9 @@ class WholesalePrintLayoutTest extends TestCase
             ->get(route('wholesale.quotations.print', $quotation));
 
         $response->assertStatus(200);
-        $response->assertSee('Wholesale Quotation');
-        $response->assertSee('Consignee (Ship to)');
-        $response->assertSee('Buyer (Bill to)');
-        $response->assertSee('Amount Chargeable (in words)');
+        $response->assertSee('WHOLESALE QUOTATION');
+        $response->assertSee('Billed To:');
+        $response->assertSee('Total In Words');
         $response->assertSee($quotation->quote_no);
         $response->assertSee('LNC Plasto Industries Client LLC');
     }
@@ -198,9 +198,9 @@ class WholesalePrintLayoutTest extends TestCase
             ->get(route('wholesale.delivery-notes.print', $deliveryNote));
 
         $response->assertStatus(200);
-        $response->assertSee('Delivery Note');
-        $response->assertSee('Consignee (Ship to)');
-        $response->assertSee('Buyer (Bill to)');
+        $response->assertSee('DELIVERY NOTE');
+        $response->assertSee('Ship To (Consignee):');
+        $response->assertSee('Buyer (Billed To):');
         $response->assertSee($deliveryNote->dn_no);
         $response->assertDontSee('Rate');
         $response->assertDontSee('Amount (excl. VAT)');
@@ -246,11 +246,10 @@ class WholesalePrintLayoutTest extends TestCase
             ->get(route('wholesale.invoices.print', $invoice));
 
         $response->assertStatus(200);
-        $response->assertSee('Tax Invoice');
-        $response->assertSee('Consignee (Ship to)');
-        $response->assertSee('Buyer (Bill to)');
-        $response->assertSee('Amount Chargeable (in words)');
-        $response->assertSee('Authorised Signatory');
+        $response->assertSee('TAX INVOICE');
+        $response->assertSee('Billed To');
+        $response->assertSee('Total In Words');
+        $response->assertSee('Authorized Signatory');
         $response->assertSee($invoice->invoice_no);
     }
 }

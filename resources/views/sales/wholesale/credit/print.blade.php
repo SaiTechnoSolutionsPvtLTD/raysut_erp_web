@@ -232,7 +232,7 @@
                 <tr>
                     <td>
                         <div class="wq-title-bar"></div>
-                        <div class="wq-title">Credit Statement</div>
+                        <div class="wq-title">CREDIT STATEMENT</div>
                         <div class="wq-title-tag">Accounts Receivable &middot; Customer Account Statement</div>
 
                         <div class="wq-biz-name">{{ $co['name'] }}</div>

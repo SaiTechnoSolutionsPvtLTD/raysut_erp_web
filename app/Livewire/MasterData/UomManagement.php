@@ -2,6 +2,7 @@
 
 namespace App\Livewire\MasterData;
 
+use App\Livewire\Concerns\HasBulkImportExport;
 use App\Models\AuditLog;
 use App\Models\Product;
 use App\Models\Uom;
@@ -14,6 +15,12 @@ use Livewire\WithPagination;
 class UomManagement extends Component
 {
     use WithPagination;
+    use HasBulkImportExport;
+
+    public function getMasterKey(): string
+    {
+        return 'uom';
+    }
 
     // Active tab: 'uom' or 'conversions'
     public $activeTab = 'uom';

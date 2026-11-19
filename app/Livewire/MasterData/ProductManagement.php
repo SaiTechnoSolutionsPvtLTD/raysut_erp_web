@@ -2,10 +2,15 @@
 
 namespace App\Livewire\MasterData;
 
+use App\Livewire\Concerns\HasBulkImportExport;
+use App\Models\Agency;
 use App\Models\Brand;
 use App\Models\Product;
 use App\Models\ProductCategory;
+use App\Models\ProductGroup;
 use App\Models\ProductPricingTier;
+use App\Models\ProductSubGroup;
+use App\Models\ProductType;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
 use Livewire\Component;
@@ -14,10 +19,14 @@ use Livewire\WithPagination;
 class ProductManagement extends Component
 {
     use WithPagination;
+    use HasBulkImportExport;
 
     public $search = '';
     public $category_id = '';
     public $brand_id = '';
+    public $group_id = '';
+    public $product_type_id = '';
+    public $statusFilter = '';
 
     public $showModal = false;
     public $isEdit = false;
@@ -26,15 +35,25 @@ class ProductManagement extends Component
     public $sku_code;
     public $barcode;
     public $product_name;
+    public $alt_name;
     public $cat_id;
     public $brd_id;
+    public $modal_group_id;
+    public $modal_sub_group_id;
+    public $modal_product_type_id;
+    public $modal_agency_id;
     public $base_uom_id;
+    public $default_uom_id;
     public $tax_rate_id;
     public $hs_code;
     public $pack_size;
+    public $origin_country_code;
     public $unit_price = '';
     public $reorder_level = 0;
     public $is_duty_free_eligible = false;
+    public $is_stock_item = true;
+    public $has_expiry = false;
+    public $is_permit_required = false;
     public $is_active = true;
 
     // Dynamic Add New & Delete Manager properties
@@ -57,6 +76,11 @@ class ProductManagement extends Component
     public string $itemToDeleteType = '';
     public int $itemToDeleteId = 0;
     public string $itemToDeleteName = '';
+
+    public function getMasterKey(): string
+    {
+        return 'products';
+    }
 
     public function confirmDeleteItem(string $type, int $id, string $name): void
     {
@@ -139,15 +163,25 @@ class ProductManagement extends Component
             'sku_code' => 'required|string|max:50|unique:products,sku_code,' . ($this->product_id ?? 'NULL') . ',product_id',
             'barcode' => 'nullable|string|max:50',
             'product_name' => 'required|string|max:200',
+            'alt_name' => 'nullable|string|max:200',
             'cat_id' => 'required',
             'brd_id' => 'nullable',
+            'modal_group_id' => 'nullable',
+            'modal_sub_group_id' => 'nullable',
+            'modal_product_type_id' => 'nullable',
+            'modal_agency_id' => 'nullable',
             'base_uom_id' => 'required',
+            'default_uom_id' => 'nullable',
             'tax_rate_id' => 'nullable',
             'hs_code' => 'nullable|string|max:20',
             'pack_size' => 'nullable|string|max:50',
+            'origin_country_code' => 'nullable|string|max:10',
             'unit_price' => 'nullable|numeric|min:0',
             'reorder_level' => 'required|numeric|min:0',
             'is_duty_free_eligible' => 'boolean',
+            'is_stock_item' => 'boolean',
+            'has_expiry' => 'boolean',
+            'is_permit_required' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -159,9 +193,12 @@ class ProductManagement extends Component
         }
 
         $this->reset([
-            'product_id', 'barcode', 'product_name', 'cat_id', 'brd_id', 
-            'base_uom_id', 'tax_rate_id', 'hs_code', 'pack_size', 'unit_price', 'reorder_level', 
-            'is_duty_free_eligible', 'custom_category_name', 'isCustomCategory', 
+            'product_id', 'barcode', 'product_name', 'alt_name', 'cat_id', 'brd_id', 
+            'modal_group_id', 'modal_sub_group_id', 'modal_product_type_id', 'modal_agency_id',
+            'base_uom_id', 'default_uom_id', 'tax_rate_id', 'hs_code', 'pack_size', 
+            'origin_country_code', 'unit_price', 'reorder_level', 
+            'is_duty_free_eligible', 'is_stock_item', 'has_expiry', 'is_permit_required',
+            'custom_category_name', 'isCustomCategory', 
             'custom_brand_name', 'isCustomBrand', 'custom_uom_code', 'custom_uom_name', 
             'isCustomUom', 'custom_tax_name', 'custom_tax_rate', 'isCustomTax'
         ]);
@@ -172,6 +209,8 @@ class ProductManagement extends Component
         }
         
         $this->sku_code = $this->generateSkuCode();
+        $this->is_stock_item = true;
+        $this->has_expiry = false;
         $this->is_active = true;
         $this->isEdit = false;
         $this->showModal = true;
@@ -188,17 +227,27 @@ class ProductManagement extends Component
         $this->sku_code = $product->sku_code;
         $this->barcode = $product->barcode;
         $this->product_name = $product->product_name;
+        $this->alt_name = $product->alt_name;
         $this->cat_id = $product->category_id;
         $this->brd_id = $product->brand_id;
+        $this->modal_group_id = $product->group_id;
+        $this->modal_sub_group_id = $product->sub_group_id;
+        $this->modal_product_type_id = $product->product_type_id;
+        $this->modal_agency_id = $product->agency_id;
         $this->base_uom_id = $product->base_uom_id;
+        $this->default_uom_id = $product->default_uom_id;
         $this->tax_rate_id = $product->tax_rate_id;
         $this->hs_code = $product->hs_code;
         $this->pack_size = $product->pack_size;
+        $this->origin_country_code = $product->origin_country_code;
         $retailTier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL');
         $this->unit_price = $retailTier ? $retailTier->unit_price : '';
         $this->reorder_level = $product->reorder_level;
-        $this->is_duty_free_eligible = $product->is_duty_free_eligible;
-        $this->is_active = $product->is_active;
+        $this->is_duty_free_eligible = (bool) $product->is_duty_free_eligible;
+        $this->is_stock_item = (bool) ($product->is_stock_item ?? true);
+        $this->has_expiry = (bool) ($product->has_expiry ?? false);
+        $this->is_permit_required = (bool) ($product->is_permit_required ?? false);
+        $this->is_active = (bool) $product->is_active;
 
         $this->isCustomCategory = false;
         $this->isCustomBrand = false;
@@ -284,15 +333,25 @@ class ProductManagement extends Component
                 'sku_code' => $this->sku_code,
                 'barcode' => $this->barcode,
                 'product_name' => $this->product_name,
+                'alt_name' => $this->alt_name ?: null,
                 'category_id' => $finalCatId,
                 'brand_id' => $finalBrdId,
+                'group_id' => $this->modal_group_id ?: null,
+                'sub_group_id' => $this->modal_sub_group_id ?: null,
+                'product_type_id' => $this->modal_product_type_id ?: null,
+                'agency_id' => $this->modal_agency_id ?: null,
                 'base_uom_id' => $finalUomId,
+                'default_uom_id' => $this->default_uom_id ?: null,
                 'tax_rate_id' => $finalTaxId,
                 'hs_code' => $this->hs_code,
                 'pack_size' => $this->pack_size,
+                'origin_country_code' => $this->origin_country_code ?: null,
                 'reorder_level' => $this->reorder_level,
-                'is_duty_free_eligible' => $this->is_duty_free_eligible,
-                'is_active' => $this->is_active,
+                'is_duty_free_eligible' => (bool)$this->is_duty_free_eligible,
+                'is_stock_item' => (bool)$this->is_stock_item,
+                'has_expiry' => (bool)$this->has_expiry,
+                'is_permit_required' => (bool)$this->is_permit_required,
+                'is_active' => (bool)$this->is_active,
             ]
         );
 
@@ -314,7 +373,7 @@ class ProductManagement extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['search', 'category_id', 'brand_id']);
+        $this->reset(['search', 'category_id', 'brand_id', 'group_id', 'product_type_id', 'statusFilter']);
         $this->resetPage();
     }
 
@@ -422,12 +481,13 @@ class ProductManagement extends Component
 
     public function render()
     {
-        $query = Product::with(['category', 'brand', 'uom', 'taxRate', 'pricingTiers']);
+        $query = Product::with(['category', 'brand', 'group', 'subGroup', 'productType', 'agency', 'baseUom', 'defaultUom', 'taxRate', 'pricingTiers']);
 
         if ($this->search) {
             $query->where(function ($q) {
                 $q->where('product_name', 'like', '%' . $this->search . '%')
                   ->orWhere('sku_code', 'like', '%' . $this->search . '%')
+                  ->orWhere('alt_name', 'like', '%' . $this->search . '%')
                   ->orWhere('barcode', 'like', '%' . $this->search . '%');
             });
         }
@@ -440,7 +500,21 @@ class ProductManagement extends Component
             $query->where('brand_id', $this->brand_id);
         }
 
-        $products = $query->paginate(10);
+        if ($this->group_id) {
+            $query->where('group_id', $this->group_id);
+        }
+
+        if ($this->product_type_id) {
+            $query->where('product_type_id', $this->product_type_id);
+        }
+
+        if ($this->statusFilter === 'active') {
+            $query->where('is_active', true);
+        } elseif ($this->statusFilter === 'inactive') {
+            $query->where('is_active', false);
+        }
+
+        $products = $query->paginate(15);
         $productIds = $products->pluck('product_id')->toArray();
         $availabilityService = app(\App\Services\StockAvailabilityService::class);
         $sellableTotals = $availabilityService->sellableTotals($productIds);
@@ -452,6 +526,10 @@ class ProductManagement extends Component
             'bondedTotals' => $bondedTotals,
             'categories' => ProductCategory::all(),
             'brands' => Brand::all(),
+            'groups' => ProductGroup::where('is_active', true)->orderBy('group_name')->get(),
+            'subGroups' => ProductSubGroup::where('is_active', true)->orderBy('sub_group_name')->get(),
+            'productTypes' => ProductType::where('is_active', true)->orderBy('type_name')->get(),
+            'agencies' => Agency::where('is_active', true)->orderBy('agency_name')->get(),
             'uoms' => Uom::where('is_active', true)->orderBy('uom_name')->get(),
             'taxes' => TaxVatRate::where('is_active', true)
                 ->where(function ($q) {
@@ -463,4 +541,3 @@ class ProductManagement extends Component
         ])->layout('layouts.app');
     }
 }
-

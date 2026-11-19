@@ -2,6 +2,7 @@
 
 namespace App\Livewire\BranchOperations;
 
+use App\Livewire\Concerns\HasBulkImportExport;
 use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashierShift;
@@ -19,7 +20,12 @@ use Livewire\WithPagination;
 
 class BranchManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, WithPagination, HasBulkImportExport;
+
+    public function getMasterKey(): string
+    {
+        return 'branches';
+    }
 
     // Filters
     public string $search = '';

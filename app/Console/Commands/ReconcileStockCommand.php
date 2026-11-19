@@ -88,7 +88,7 @@ class ReconcileStockCommand extends Command
             if ($hasOnHandMismatch || $hasReservedMismatch) {
                 $mismatchDetail = [
                     'warehouse' => $ws->warehouse?->warehouse_code ?? "WH-{$warehouseId}",
-                    'product' => ($ws->product?->product_code ?? 'SKU') . ' - ' . ($ws->product?->product_name ?? 'N/A'),
+                    'product' => ($ws->product?->sku_code ?? 'SKU') . ' - ' . ($ws->product?->product_name ?? 'N/A'),
                     'batch' => $ws->batch?->batch_number ?? "B-{$batchId}",
                     'on_hand_actual_vs_ledger' => sprintf("%.2f / %.2f (diff: %+.2f)", $onHand, $ledgerSum, $onHandDiff),
                     'reserved_actual_vs_active' => sprintf("%.2f / %.2f (diff: %+.2f)", $reserved, $activeReservations, $reservedDiff),

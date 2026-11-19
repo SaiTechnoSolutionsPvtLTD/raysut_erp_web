@@ -15,8 +15,24 @@ class ProductCategory extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'category_code',
         'parent_category_id',
         'category_name',
+        'inv_gl_code',
+        'cons_gl_code',
+        'cost_gl_code',
+        'sales_gl_code',
+        'tax_code',
+        'service_charge_pos_rate',
+        'service_charge_ontrade_rate',
+        'stamp_charge_item_code',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+        'service_charge_pos_rate' => 'decimal:4',
+        'service_charge_ontrade_rate' => 'decimal:4',
     ];
 
     public function parent()

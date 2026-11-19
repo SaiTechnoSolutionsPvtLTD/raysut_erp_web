@@ -61,6 +61,22 @@ class AuditLog extends Model
         return $this->belongsTo(User::class, 'user_id', 'user_id');
     }
 
+    public static function log(string $module, string $action, ?string $referenceType = null, ?string $referenceId = null, ?string $description = null, ?array $newData = null): self
+    {
+        return self::create([
+            'user_id' => auth()->id(),
+            'module_name' => $module,
+            'action' => $action,
+            'record_table' => $referenceType,
+            'record_id' => $referenceId,
+            'details_json' => [
+                'description' => $description,
+                'data' => $newData,
+            ],
+            'ip_address' => request()?->ip() ?? '127.0.0.1',
+        ]);
+    }
+
     public function getFormattedSummaryAttribute(): string
     {
         $userName = $this->user?->full_name ?? 'System Seeder';

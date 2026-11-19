@@ -422,5 +422,10 @@ class DatabaseSeeder extends Seeder
             PurchaseAndInventorySeeder::class,
             DutyPaidConversionSeeder::class,
         ]);
+
+        // 12. Optional Legacy Master Data Seeder
+        if (env('SEED_LEGACY_MASTER', false)) {
+            $this->call(LegacyMasterDataSeeder::class);
+        }
     }
 }

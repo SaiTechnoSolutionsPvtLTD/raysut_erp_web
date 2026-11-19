@@ -16,6 +16,7 @@ use App\Livewire\BranchOperations\CounterManagement;
 use App\Livewire\BranchOperations\ShiftManagement;
 use App\Livewire\Dashboard;
 use App\Livewire\MasterData\CustomerManagement;
+use App\Livewire\MasterData\LookupMasterManagement;
 use App\Livewire\MasterData\PaymentTermManagement;
 use App\Livewire\MasterData\PriceMasterManagement;
 use App\Livewire\MasterData\ProductManagement;
@@ -85,6 +86,7 @@ Route::middleware(['auth', 'permission:Master Data,VIEW'])->prefix('master-data'
     Route::get('/payment-terms', PaymentTermManagement::class)->name('payment-terms');
     Route::get('/uom', UomManagement::class)->name('uom');
     Route::get('/tax-rates', TaxVatManagement::class)->name('tax-rates');
+    Route::get('/lookups/{type?}', LookupMasterManagement::class)->name('lookups');
 });
 
 // Module 3: Purchase & Import
