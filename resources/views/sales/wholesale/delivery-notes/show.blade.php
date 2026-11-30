@@ -17,6 +17,15 @@
                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {{ $dnBadges[$deliveryNote->status] ?? 'bg-slate-100 text-slate-700 border-slate-200' }}">
                         {{ $deliveryNote->status }}
                     </span>
+                    @if($deliveryNote->salesOrder?->order_channel === 'HARBOR')
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-cyan-100 text-cyan-800 border border-cyan-300">
+                            Ship supply
+                        </span>
+                    @elseif($deliveryNote->salesOrder?->order_channel === 'ECOMMERCE')
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-300">
+                            Online order
+                        </span>
+                    @endif
                 </div>
             </div>
 
@@ -89,6 +98,20 @@
                     <span class="font-semibold">Dispatched At:</span>
                     <span>{{ $deliveryNote->dispatched_at ? $deliveryNote->dispatched_at->format('d M Y H:i') : 'Draft' }}</span>
                 </div>
+
+                @php
+                    $vesselName = $deliveryNote->salesOrder?->requisition?->vessel?->vessel_name;
+                    $vesselImo = $deliveryNote->salesOrder?->requisition?->vessel?->imo_number;
+                @endphp
+                @if($vesselName)
+                    <div class="mt-2 pt-2 border-t border-slate-100 text-xs">
+                        <span class="text-slate-500 font-medium">Vessel:</span>
+                        <strong class="text-slate-900">{{ $vesselName }}</strong>
+                        @if($vesselImo)
+                            <span class="text-slate-500 font-mono text-[11px]">(IMO: {{ $vesselImo }})</span>
+                        @endif
+                    </div>
+                @endif
                 <div class="text-sm text-slate-700 pt-1">
                     <span class="font-semibold">Linked Invoice:</span>
                     @if($deliveryNote->invoice && Route::has('wholesale.invoices.show'))
@@ -124,7 +147,7 @@
                             <th class="py-3 px-5">Product Description</th>
                             <th class="py-3 px-5">Allocated Batch / Lot</th>
                             <th class="py-3 px-5">UOM</th>
-                            <th class="py-3 px-5 text-right">Dispatched Quantity</th>
+                            <th class="py-3 px-5 text-right">Dispatched (CTN | Base)</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -133,14 +156,13 @@
                                 <td class="py-3 px-5 text-slate-400">{{ $i + 1 }}</td>
                                 <td class="py-3 px-5">
                                     <span class="font-semibold text-slate-900">{{ $item->product?->product_name ?? 'N/A' }}</span>
-                                    <span class="block text-xs font-mono text-slate-400">{{ $item->product?->sku_code ?? '' }}</span>
                                 </td>
                                 <td class="py-3 px-5 font-mono text-slate-700">
                                     {{ $item->batch?->batch_no ?? $item->batch?->batch_number ?? ($item->batch_id ? "#{$item->batch_id}" : 'N/A') }}
                                 </td>
                                 <td class="py-3 px-5 text-slate-600">{{ $item->product?->uom?->uom_name ?? 'Units' }}</td>
-                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">
-                                    {{ number_format((float) ($item->quantity_dispatched ?? $item->quantity ?? 0), 2) }}
+                                <td class="py-3 px-5 text-right">
+                                    <x-qty-display :product="$item->product" :base-qty="$item->quantity_dispatched ?? $item->quantity" />
                                 </td>
                             </tr>
                         @empty
@@ -152,6 +174,39 @@
                 </table>
             </div>
         </div>
+
+        <!-- Other Charges (Directly After Products) -->
+        @php
+            $packingCharge = (float) ($deliveryNote->salesOrder?->packing_charge ?? 0);
+        @endphp
+        @if($packingCharge > 0)
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-sm font-bold uppercase text-slate-700">Other Charges</h3>
+                    <span class="text-xs text-slate-400">Order Ref: {{ $deliveryNote->salesOrder?->so_no }}</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-600">
+                        <thead class="bg-slate-50/50 text-xs font-bold uppercase text-slate-500 tracking-wider border-b border-slate-100">
+                            <tr>
+                                <th class="py-3 px-5">Description</th>
+                                <th class="py-3 px-5 text-right">Amount (OMR)</th>
+                                <th class="py-3 px-5 text-right">VAT Rate</th>
+                                <th class="py-3 px-5 text-right">Total (OMR)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr>
+                                <td class="py-3 px-5 font-semibold text-slate-900">Packing charge</td>
+                                <td class="py-3 px-5 text-right font-mono">{{ number_format($packingCharge, 3) }}</td>
+                                <td class="py-3 px-5 text-right font-mono text-slate-500">5.0%</td>
+                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format($packingCharge * 1.05, 3) }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
 
         <!-- Stock Movements (Immutable Ledger Traceability) -->
         @php
@@ -195,9 +250,9 @@
                                         </span>
                                     </td>
                                     <td class="py-3 px-5 text-right font-mono font-bold {{ (float)$mov->quantity < 0 ? 'text-amber-800' : 'text-emerald-700' }}">
-                                        {{ (float)$mov->quantity > 0 ? '+' : '' }}{{ number_format((float)$mov->quantity, 2) }}
+                                        {{ (float)$mov->quantity > 0 ? '+' : '' }}{{ number_format((int)round((float)$mov->quantity), 0) }}
                                     </td>
-                                    <td class="py-3 px-5 text-right font-mono text-slate-700 font-semibold">{{ number_format((float)$mov->balance_after, 2) }}</td>
+                                    <td class="py-3 px-5 text-right font-mono text-slate-700 font-semibold">{{ number_format((int)round((float)$mov->balance_after), 0) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

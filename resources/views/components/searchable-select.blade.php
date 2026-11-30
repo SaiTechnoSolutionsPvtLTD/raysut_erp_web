@@ -6,6 +6,10 @@
     'clearable' => true,
     'maxResults' => 50,
     'triggerClass' => '',
+    'remote' => false,
+    'searchMethod' => 'searchProducts',
+    'selectedLabel' => '',
+    'extraParams' => [],
 ])
 
 @php
@@ -60,16 +64,22 @@
          open: false,
          search: '',
          selectedId: @js((string)($currentValue ?? '')),
+         selectedLabel: @js((string)($selectedLabel ?? '')),
          options: @js($formattedOptions),
          placeholder: @js($placeholder),
          emptyText: @js($emptyText),
          disabled: @js((bool)$disabled),
          clearable: @js((bool)$clearable),
          maxResults: @js((int)$maxResults),
+         remote: @js((bool)$remote),
+         searchMethod: @js($searchMethod),
+         extraParams: @js($extraParams),
+         loading: false,
          highlightedIndex: 0,
          panelStyle: {},
          id: Math.random().toString(36).substr(2, 9),
          wireProp: @js($wireProp),
+         debounceTimer: null,
 
          init() {
              this.syncFromNative();
@@ -77,7 +87,32 @@
              if (this.wireProp && this.$wire) {
                  this.$wire.$watch(this.wireProp, (val) => {
                      this.selectedId = (val !== null && val !== undefined) ? String(val) : '';
+                     if (!this.selectedId) {
+                         this.selectedLabel = '';
+                     }
                  });
+             }
+
+             this.$watch('selectedLabel', (val) => {
+                 if (this.selectedId && val && !this.options.some(o => String(o.id) === String(this.selectedId))) {
+                     this.options.unshift({
+                         id: String(this.selectedId),
+                         label: String(val),
+                         sublabel: null,
+                         keywords: null
+                     });
+                 }
+             });
+
+             if (this.remote && this.selectedId && this.selectedLabel) {
+                 if (!this.options.some(o => String(o.id) === String(this.selectedId))) {
+                     this.options.push({
+                         id: String(this.selectedId),
+                         label: String(this.selectedLabel),
+                         sublabel: null,
+                         keywords: null
+                     });
+                 }
              }
 
              if (this.$refs.nativeSelect) {
@@ -105,10 +140,18 @@
 
          get selectedOption() {
              if (!this.selectedId && this.selectedId !== 0) return null;
-             return this.options.find(opt => String(opt.id) === String(this.selectedId)) || null;
+             const found = this.options.find(opt => String(opt.id) === String(this.selectedId));
+             if (found) return found;
+             if (this.selectedLabel) {
+                 return { id: String(this.selectedId), label: this.selectedLabel, sublabel: null, keywords: null };
+             }
+             return null;
          },
 
          get filteredOptions() {
+             if (this.remote) {
+                 return this.options;
+             }
              const q = (this.search || '').trim().toLowerCase();
              if (!q) return this.options;
              return this.options.filter(opt => {
@@ -125,6 +168,41 @@
 
          get hasMoreResults() {
              return this.filteredOptions.length > this.maxResults;
+         },
+
+         onSearchInput() {
+             this.highlightedIndex = 0;
+             if (!this.remote) return;
+
+             clearTimeout(this.debounceTimer);
+             const q = (this.search || '').trim();
+             if (q.length < 2) {
+                 this.loading = false;
+                 return;
+             }
+
+             this.loading = true;
+             this.debounceTimer = setTimeout(() => {
+                 if (this.$wire && typeof this.$wire[this.searchMethod] === 'function') {
+                     const params = [q, ...(this.extraParams || [])];
+                     this.$wire[this.searchMethod](...params)
+                         .then(results => {
+                             this.options = Array.isArray(results) ? results.map(opt => ({
+                                 id: String(opt.id ?? opt.product_id ?? ''),
+                                 label: String(opt.label ?? opt.product_name ?? ''),
+                                 sublabel: opt.sublabel !== undefined && opt.sublabel !== null ? String(opt.sublabel) : null,
+                                 keywords: opt.keywords !== undefined && opt.keywords !== null ? String(opt.keywords) : null,
+                             })) : [];
+                             this.loading = false;
+                             this.$nextTick(() => this.updatePosition());
+                         })
+                         .catch(() => {
+                             this.loading = false;
+                         });
+                 } else {
+                     this.loading = false;
+                 }
+             }, 250);
          },
 
          toggle() {
@@ -161,11 +239,11 @@
                  return;
              }
 
-             const panelMaxHeight = 270;
+             const panelMaxHeight = 280;
              const spaceBelow = window.innerHeight - rect.bottom;
              const spaceAbove = rect.top;
              const openUp = spaceBelow < panelMaxHeight && spaceAbove > spaceBelow;
-             const width = Math.max(rect.width, 240);
+             const width = Math.max(rect.width, 260);
 
              let left = rect.left;
              if (left + width > window.innerWidth - 8) {
@@ -198,10 +276,14 @@
          selectOption(opt) {
              if (this.disabled) return;
              this.selectedId = opt ? String(opt.id) : '';
+             this.selectedLabel = opt ? String(opt.label) : '';
              if (this.$refs.nativeSelect) {
                  this.$refs.nativeSelect.value = this.selectedId;
                  this.$refs.nativeSelect.dispatchEvent(new Event('input', { bubbles: true }));
                  this.$refs.nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+             }
+             if (this.wireProp && this.$wire) {
+                 this.$wire.set(this.wireProp, this.selectedId);
              }
              this.close();
              this.$nextTick(() => {
@@ -214,10 +296,18 @@
          clear() {
              if (this.disabled) return;
              this.selectedId = '';
+             this.selectedLabel = '';
+             this.search = '';
+             if (this.remote) {
+                 this.options = [];
+             }
              if (this.$refs.nativeSelect) {
                  this.$refs.nativeSelect.value = '';
                  this.$refs.nativeSelect.dispatchEvent(new Event('input', { bubbles: true }));
                  this.$refs.nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+             }
+             if (this.wireProp && this.$wire) {
+                 this.$wire.set(this.wireProp, '');
              }
              this.close();
          },
@@ -275,11 +365,15 @@
             aria-hidden="true"
             @disabled($disabled)>
         <option value="">{{ $placeholder }}</option>
-        @foreach($formattedOptions as $opt)
-            <option value="{{ $opt['id'] }}" @selected((string)($currentValue ?? '') === (string)$opt['id'])>
-                {{ $opt['label'] }}
-            </option>
-        @endforeach
+        @if($remote && !empty($selectedLabel) && !empty($currentValue))
+            <option value="{{ $currentValue }}" selected>{{ $selectedLabel }}</option>
+        @else
+            @foreach($formattedOptions as $opt)
+                <option value="{{ $opt['id'] }}" @selected((string)($currentValue ?? '') === (string)$opt['id'])>
+                    {{ $opt['label'] }}
+                </option>
+            @endforeach
+        @endif
     </select>
 
     <!-- Trigger Button -->
@@ -298,7 +392,6 @@
         <div class="flex items-center gap-1.5 min-w-0 truncate flex-1">
             <template x-if="selectedOption">
                 <div class="flex items-center gap-1.5 min-w-0 truncate">
-                    <span x-show="selectedOption.sublabel" class="font-mono text-slate-500 text-[11px] shrink-0" x-text="selectedOption.sublabel + ' -'"></span>
                     <span class="truncate text-slate-800 font-medium" x-text="selectedOption.label"></span>
                 </div>
             </template>
@@ -336,22 +429,29 @@
             <div class="p-2 border-b border-slate-100 bg-slate-50/70">
                 <div class="relative">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <template x-if="!loading">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        </template>
+                        <template x-if="loading">
+                            <svg class="w-3.5 h-3.5 animate-spin text-rmsc-red" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                        </template>
                     </div>
                     <input type="text"
                            x-ref="searchInput"
                            x-model="search"
-                           @input="highlightedIndex = 0"
+                           @input="onSearchInput()"
                            @keydown.down.prevent="onArrowDown()"
                            @keydown.up.prevent="onArrowUp()"
                            @keydown.enter.prevent="selectHighlighted()"
                            @keydown.escape.prevent="close()"
                            @keydown.tab="close()"
-                           placeholder="Search name, SKU, barcode..."
+                           @keydown.backspace="if (!search) clear()"
+                           @keydown.delete="if (!search) clear()"
+                           placeholder="{{ $remote ? 'Type min 2 chars to search name or SKU...' : 'Search name, SKU, barcode...' }}"
                            class="w-full h-8 pl-10 pr-7 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red/20 text-slate-800 placeholder-slate-400">
                     <button type="button"
                             x-show="search"
-                            @click="search = ''; highlightedIndex = 0; $refs.searchInput.focus()"
+                            @click="search = ''; onSearchInput(); $refs.searchInput.focus()"
                             class="absolute inset-y-0 right-0 pr-2 flex items-center text-slate-400 hover:text-slate-600">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
@@ -372,10 +472,9 @@
                          class="px-3 py-2 cursor-pointer transition flex items-center justify-between gap-2 hover:bg-red-50/70">
                         <div class="min-w-0 flex-1">
                             <div class="truncate font-medium text-slate-800 text-xs" x-text="opt.label"></div>
-                            <div class="flex items-center gap-2 text-[10.5px] text-slate-400 font-mono mt-0.5">
-                                <span x-show="opt.sublabel" x-text="'SKU: ' + opt.sublabel"></span>
-                                <span x-show="opt.keywords" x-text="'• ' + opt.keywords"></span>
-                            </div>
+                            <template x-if="opt.sublabel">
+                                <div class="text-[10.5px] text-slate-400 font-mono mt-0.5 truncate" x-text="opt.sublabel"></div>
+                            </template>
                         </div>
                         <template x-if="String(opt.id) === String(selectedId)">
                             <svg class="w-4 h-4 text-rmsc-red shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -383,8 +482,15 @@
                     </div>
                 </template>
 
+                <!-- Remote Hint when no search yet -->
+                <template x-if="remote && search.trim().length < 2 && options.length === 0">
+                    <div class="px-3 py-6 text-center text-slate-400 text-xs font-medium">
+                        Type at least 2 characters to search products...
+                    </div>
+                </template>
+
                 <!-- Empty State -->
-                <template x-if="filteredOptions.length === 0">
+                <template x-if="displayedOptions.length === 0 && (!remote || search.trim().length >= 2)">
                     <div class="px-3 py-6 text-center text-slate-400 text-xs font-medium" x-text="emptyText"></div>
                 </template>
             </div>
@@ -392,7 +498,7 @@
             <!-- Footer / Results limit hint -->
             <template x-if="hasMoreResults">
                 <div class="px-3 py-1.5 text-[10.5px] text-slate-500 bg-slate-50 border-t border-slate-100 text-center font-medium">
-                    Showing 50 of <span x-text="filteredOptions.length"></span> results. Type to narrow results.
+                    Showing <span x-text="maxResults"></span> results. Narrow your search for more.
                 </div>
             </template>
         </div>

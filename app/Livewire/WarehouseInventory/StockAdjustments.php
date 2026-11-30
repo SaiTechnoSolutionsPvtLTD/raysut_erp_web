@@ -87,7 +87,7 @@ class StockAdjustments extends Component
         $this->approved_by = (string) Auth::id();
 
         $this->items = [
-            ['batch_id' => '', 'system_quantity' => '0.00', 'counted_quantity' => '0.00', 'variance_quantity' => '0.00']
+            ['batch_id' => '', 'system_quantity' => 0, 'counted_quantity' => 0, 'variance_quantity' => 0]
         ];
 
         $this->showModal = true;
@@ -116,9 +116,9 @@ class StockAdjustments extends Component
             }
 
             if ($field === 'counted_quantity' || $field === 'batch_id') {
-                $sysQty = (float) ($this->items[$index]['system_quantity'] ?? 0);
-                $cntQty = (float) ($this->items[$index]['counted_quantity'] ?? 0);
-                $this->items[$index]['variance_quantity'] = number_format($cntQty - $sysQty, 2, '.', '');
+                $sysQty = (int) round((float) ($this->items[$index]['system_quantity'] ?? 0));
+                $cntQty = (int) round((float) ($this->items[$index]['counted_quantity'] ?? 0));
+                $this->items[$index]['variance_quantity'] = $cntQty - $sysQty;
             }
         }
     }
@@ -126,7 +126,7 @@ class StockAdjustments extends Component
     private function updateItemSystemQuantity(int $index, string $batchId): void
     {
         if (!$this->warehouse_id || !$batchId) {
-            $this->items[$index]['system_quantity'] = '0.00';
+            $this->items[$index]['system_quantity'] = 0;
             return;
         }
 
@@ -134,20 +134,20 @@ class StockAdjustments extends Component
             ->where('batch_id', $batchId)
             ->first();
 
-        $sysQty = $stock ? (float) $stock->quantity_on_hand : 0.00;
-        $this->items[$index]['system_quantity'] = number_format($sysQty, 2, '.', '');
+        $sysQty = $stock ? (int) round((float) $stock->quantity_on_hand) : 0;
+        $this->items[$index]['system_quantity'] = $sysQty;
         
-        $cntQty = (float) ($this->items[$index]['counted_quantity'] ?? 0);
-        $this->items[$index]['variance_quantity'] = number_format($cntQty - $sysQty, 2, '.', '');
+        $cntQty = (int) round((float) ($this->items[$index]['counted_quantity'] ?? 0));
+        $this->items[$index]['variance_quantity'] = $cntQty - $sysQty;
     }
 
     public function addItem(): void
     {
         $this->items[] = [
             'batch_id' => '',
-            'system_quantity' => '0.00',
-            'counted_quantity' => '0.00',
-            'variance_quantity' => '0.00'
+            'system_quantity' => 0,
+            'counted_quantity' => 0,
+            'variance_quantity' => 0
         ];
     }
 
@@ -174,11 +174,12 @@ class StockAdjustments extends Component
             'reason_code' => 'required|string|max:50',
             'items' => 'required|array|min:1',
             'items.*.batch_id' => 'required|exists:stock_batches,batch_id',
-            'items.*.counted_quantity' => 'required|numeric|min:0',
+            'items.*.counted_quantity' => 'required|integer|min:0',
         ], [
             'items.min' => 'Please add at least one line item to adjust.',
             'items.*.batch_id.required' => 'Please select a batch for all line items.',
             'items.*.counted_quantity.required' => 'Physical count quantity is required.',
+            'items.*.counted_quantity.integer' => 'Quantity must be a whole number.',
         ]);
 
         try {

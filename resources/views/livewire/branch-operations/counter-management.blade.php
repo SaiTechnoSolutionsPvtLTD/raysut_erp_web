@@ -30,6 +30,13 @@
                 @endforeach
             </select>
 
+            <!-- Channel Filter -->
+            <select wire:model.live="channel_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
+                <option value="">All Channels</option>
+                <option value="RETAIL">Retail</option>
+                <option value="GROCERY">Grocery</option>
+            </select>
+
             <!-- Status Filter -->
             <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Status</option>
@@ -38,7 +45,7 @@
             </select>
 
             <!-- Clear Filters Button -->
-            @if($search || $branch_filter || $status_filter !== '')
+            @if($search || $branch_filter || $channel_filter || $status_filter !== '')
                 <button wire:click="clearFilters" type="button" class="h-9 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 text-xs font-medium rounded-xl transition flex items-center space-x-1 cursor-pointer shrink-0" title="Clear filters">
                     <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     <span>Clear</span>
@@ -90,11 +97,23 @@
                         <tr wire:key="counter-{{ $cnt->counter_id }}" class="hover:bg-slate-50/60 transition">
                             <td class="px-6 py-4 font-mono font-bold text-slate-800 text-xs">{{ $cnt->counter_code }}</td>
                             <td class="px-6 py-4 font-semibold text-slate-900">
-                                <div>{{ $cnt->counter_name }}</div>
+                                <div class="flex items-center gap-2">
+                                    <span>{{ $cnt->counter_name }}</span>
+                                    @if($cnt->sales_channel === 'GROCERY')
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">GROCERY</span>
+                                    @else
+                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">RETAIL</span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-6 py-4">
                                 <span class="font-semibold text-slate-800 text-xs">{{ $cnt->branch?->branch_name ?? '-' }}</span>
                                 <span class="text-[11px] font-mono text-slate-400 block">{{ $cnt->branch?->branch_code }}</span>
+                                @if($cnt->warehouse)
+                                    <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Wh: {{ $cnt->warehouse->warehouse_name }}
+                                    </span>
+                                @endif
                             </td>
                             <td class="px-6 py-4 font-mono text-xs text-slate-600">
                                 {{ $cnt->terminal_id ?? '-' }}
@@ -224,15 +243,27 @@
                     </div>
 
                     <!-- Branch & Terminal ID -->
+                    @php
+                        $branchOptions = $branches->map(fn($b) => [
+                            'id' => (string)$b->branch_id,
+                            'label' => $b->branch_name,
+                            'sublabel' => $b->branch_code . ' (' . $b->branch_type . ')',
+                        ])->all();
+                        $cashierOptions = $cashiers->map(fn($c) => [
+                            'id' => (string)$c->user_id,
+                            'label' => $c->full_name,
+                            'sublabel' => $c->username,
+                        ])->all();
+                        $rwOptions = $retailWarehouses->map(fn($rw) => [
+                            'id' => (string)$rw->warehouse_id,
+                            'label' => $rw->warehouse_name,
+                            'sublabel' => $rw->warehouse_code . ' • ' . ($rw->branch?->branch_name ?? 'All Branches'),
+                        ])->all();
+                    @endphp
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Facility *</label>
-                            <select wire:model="branch_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
-                                <option value="">Select Branch</option>
-                                @foreach($branches as $b)
-                                    <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }} ({{ $b->branch_type }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model="branch_id" :options="$branchOptions" placeholder="Select Branch..." class="w-full h-9 rounded-xl" />
                             @error('branch_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
@@ -245,24 +276,28 @@
                     <!-- Channel & Assigned Cashier -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Sales Channel</label>
-                            <div class="h-10 px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-700 flex items-center justify-between">
-                                <span>Retail</span>
-                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">RETAIL</span>
-                            </div>
-                            <p class="text-[11px] text-slate-400 mt-1">POS counters are exclusively dedicated to Retail operations.</p>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Sales Channel *</label>
+                            <select wire:model="sales_channel" class="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-700">
+                                <option value="RETAIL">Retail</option>
+                                <option value="GROCERY">Grocery</option>
+                            </select>
+                            <p class="text-[11px] text-slate-400 mt-1">Retail counters for Retail/Mixed branches; Grocery counters for Grocery/Mixed branches.</p>
+                            @error('sales_channel') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Default Assigned Cashier</label>
-                            <select wire:model="assigned_user_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
-                                <option value="">Unassigned (Open to any cashier)</option>
-                                @foreach($cashiers as $c)
-                                    <option value="{{ $c->user_id }}">{{ $c->full_name }} ({{ $c->username }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model="assigned_user_id" :options="$cashierOptions" placeholder="Unassigned (Open to any cashier)" class="w-full h-9 rounded-xl" />
                             <p class="text-[11px] text-slate-400 mt-1">Cashiers assigned to this counter have priority for shift opening.</p>
                             @error('assigned_user_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
+                    </div>
+
+                    <!-- POS Sale Warehouse Select -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">POS Sale Warehouse</label>
+                        <x-searchable-select wire:model="warehouse_id" :options="$rwOptions" placeholder="Auto-resolve from Branch / System default" class="w-full h-9 rounded-xl" />
+                        <p class="text-[11px] text-slate-400 mt-1">Explicit warehouse location from which POS billing reads and deducts stock (FEFO).</p>
+                        @error('warehouse_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <!-- Status -->

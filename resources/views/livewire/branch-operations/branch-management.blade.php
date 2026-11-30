@@ -273,7 +273,7 @@
 
                     <!-- POS Counters (edit mode only) -->
                     @if($isEdit)
-                        @if(in_array($branch_type, ['RETAIL', 'MIXED']))
+                        @if(in_array($branch_type, ['RETAIL', 'MIXED', 'GROCERY']))
                             <div class="pt-4 border-t border-slate-100 space-y-3">
                                 <div class="flex items-center justify-between">
                                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">POS Counters</h4>
@@ -333,7 +333,7 @@
                         @else
                             <div class="pt-4 border-t border-slate-100">
                                 <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-500">
-                                    <span class="font-semibold text-slate-700">Note:</span> POS counters can only be configured for <strong class="text-slate-800">Retail</strong> or <strong class="text-slate-800">Mixed</strong> facilities.
+                                    <span class="font-semibold text-slate-700">Note:</span> POS counters can only be configured for <strong class="text-slate-800">Retail</strong>, <strong class="text-slate-800">Grocery</strong> or <strong class="text-slate-800">Mixed</strong> facilities.
                                 </div>
                             </div>
                         @endif

@@ -109,13 +109,15 @@ class DutyPaidConversionManagement extends Component
                 ->first();
 
             if ($stock) {
-                $this->quantity_converted = (float) $stock->quantity_available;
+                $this->quantity_converted = (int) round((float) $stock->quantity_available);
                 
-                // Calculate default duty estimation based on product cost (e.g., 100% duty)
+                // Calculate duty estimation based on product duty rate and batch cost
                 $product = $stock->product;
                 if ($product) {
-                    $supplierCost = $product->suppliers()->first()?->pivot?->last_purchase_cost ?? 6.25;
-                    $this->duty_amount_per_unit = round($supplierCost * 1.0, 3); // 100% duty rate
+                    $lcs = app(\App\Services\LandedCostService::class);
+                    $dutyRate = $lcs->resolveDutyRate($product);
+                    $cost = (float)($stock->batch?->cost_per_unit ?: ($product->suppliers()->first()?->pivot?->last_purchase_cost ?? 6.25));
+                    $this->duty_amount_per_unit = round($cost * ($dutyRate / 100), 3);
                 }
             }
         }
@@ -127,9 +129,11 @@ class DutyPaidConversionManagement extends Component
             'bonded_warehouse_id' => 'required|exists:warehouses,warehouse_id',
             'destination_warehouse_id' => 'required|exists:warehouses,warehouse_id|different:bonded_warehouse_id',
             'bonded_batch_id' => 'required|exists:stock_batches,batch_id',
-            'quantity_converted' => 'required|numeric|min:0.001',
+            'quantity_converted' => 'required|integer|min:1',
             'bayan_declaration_no' => 'required|string|max:50',
             'duty_amount_per_unit' => 'required|numeric|min:0',
+        ], [
+            'quantity_converted.integer' => 'Quantity must be a whole number.',
         ]);
 
         $stock = WarehouseStock::where('warehouse_id', $this->bonded_warehouse_id)
@@ -184,7 +188,13 @@ class DutyPaidConversionManagement extends Component
                 'approved_by' => auth()->id(),
             ]);
 
-            // 2. Create or find converted Duty-Paid batch
+            // 2. Create or find converted Duty-Paid batch with accurate landed/duty cost
+            $landedCostPerBase = null;
+            if ($assessment && $assessment->assessment_id) {
+                $landedCostPerBase = app(\App\Services\LandedCostService::class)->getLandedCostPerBase($assessment->assessment_id, (int)$bondedBatch->product_id);
+            }
+            $finalCostPerUnit = $landedCostPerBase ?? round((float)($bondedBatch->cost_per_unit ?? 0) + (float)$this->duty_amount_per_unit, 3);
+
             $dpBatchNumber = $bondedBatch->batch_number . '-DP';
             $convertedBatch = StockBatch::firstOrCreate(
                 [
@@ -196,8 +206,14 @@ class DutyPaidConversionManagement extends Component
                     'expiry_date' => $bondedBatch->expiry_date,
                     'source_grn_id' => $bondedBatch->source_grn_id,
                     'duty_status' => 'DUTY_PAID',
+                    'cost_per_unit' => $finalCostPerUnit,
                 ]
             );
+
+            if ($finalCostPerUnit > 0 && ($convertedBatch->cost_per_unit === null || (float)$convertedBatch->cost_per_unit == 0.0)) {
+                $convertedBatch->cost_per_unit = $finalCostPerUnit;
+                $convertedBatch->save();
+            }
 
             // 3. Create Conversion Item line
             DutyPaidConversionItem::create([

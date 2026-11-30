@@ -27,6 +27,7 @@ class ProductManagement extends Component
     public $group_id = '';
     public $product_type_id = '';
     public $statusFilter = '';
+    public $missingPackingChargeFilter = false;
 
     public $showModal = false;
     public $isEdit = false;
@@ -51,6 +52,8 @@ class ProductManagement extends Component
     public $unit_price = '';
     public $reorder_level = 0;
     public $is_duty_free_eligible = false;
+    public $customs_duty_rate_percent = '0.000';
+    public $packing_charge_per_carton = '0.000';
     public $is_stock_item = true;
     public $has_expiry = false;
     public $is_permit_required = false;
@@ -80,6 +83,26 @@ class ProductManagement extends Component
     public function getMasterKey(): string
     {
         return 'products';
+    }
+
+    /**
+     * Normalise a DB/decimal/blank value to a whole number (e.g. "12.000" => 12, '' => 0).
+     */
+    protected function toWholeNumber($value): int
+    {
+        if ($value === null || $value === '') {
+            return 0;
+        }
+
+        return (int) round((float) $value);
+    }
+
+    /**
+     * Select options use string ids, so keep bound ids as strings (null when empty).
+     */
+    protected function toIdString($value): ?string
+    {
+        return ($value === null || $value === '') ? null : (string) $value;
     }
 
     public function confirmDeleteItem(string $type, int $id, string $name): void
@@ -177,8 +200,10 @@ class ProductManagement extends Component
             'pack_size' => 'nullable|string|max:50',
             'origin_country_code' => 'nullable|string|max:10',
             'unit_price' => 'nullable|numeric|min:0',
-            'reorder_level' => 'required|numeric|min:0',
+            'reorder_level' => 'required|integer|min:0',
             'is_duty_free_eligible' => 'boolean',
+            'customs_duty_rate_percent' => 'nullable|numeric|min:0|max:1000',
+            'packing_charge_per_carton' => 'required|numeric|min:0',
             'is_stock_item' => 'boolean',
             'has_expiry' => 'boolean',
             'is_permit_required' => 'boolean',
@@ -192,11 +217,14 @@ class ProductManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to CREATE products.');
         }
 
+        $this->resetValidation();
+
         $this->reset([
             'product_id', 'barcode', 'product_name', 'alt_name', 'cat_id', 'brd_id', 
             'modal_group_id', 'modal_sub_group_id', 'modal_product_type_id', 'modal_agency_id',
             'base_uom_id', 'default_uom_id', 'tax_rate_id', 'hs_code', 'pack_size', 
             'origin_country_code', 'unit_price', 'reorder_level', 
+            'customs_duty_rate_percent', 'packing_charge_per_carton',
             'is_duty_free_eligible', 'is_stock_item', 'has_expiry', 'is_permit_required',
             'custom_category_name', 'isCustomCategory', 
             'custom_brand_name', 'isCustomBrand', 'custom_uom_code', 'custom_uom_name', 
@@ -222,28 +250,32 @@ class ProductManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to EDIT products.');
         }
 
+        $this->resetValidation();
+
         $product = Product::findOrFail($id);
         $this->product_id = $product->product_id;
         $this->sku_code = $product->sku_code;
         $this->barcode = $product->barcode;
         $this->product_name = $product->product_name;
         $this->alt_name = $product->alt_name;
-        $this->cat_id = $product->category_id;
-        $this->brd_id = $product->brand_id;
-        $this->modal_group_id = $product->group_id;
+        $this->cat_id = $this->toIdString($product->category_id);
+        $this->brd_id = $this->toIdString($product->brand_id);
+        $this->modal_group_id = $this->toIdString($product->group_id);
         $this->modal_sub_group_id = $product->sub_group_id;
         $this->modal_product_type_id = $product->product_type_id;
         $this->modal_agency_id = $product->agency_id;
-        $this->base_uom_id = $product->base_uom_id;
-        $this->default_uom_id = $product->default_uom_id;
-        $this->tax_rate_id = $product->tax_rate_id;
+        $this->base_uom_id = $this->toIdString($product->base_uom_id);
+        $this->default_uom_id = $this->toIdString($product->default_uom_id);
+        $this->tax_rate_id = $this->toIdString($product->tax_rate_id);
         $this->hs_code = $product->hs_code;
         $this->pack_size = $product->pack_size;
         $this->origin_country_code = $product->origin_country_code;
         $retailTier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL');
         $this->unit_price = $retailTier ? $retailTier->unit_price : '';
-        $this->reorder_level = $product->reorder_level;
+        $this->reorder_level = $this->toWholeNumber($product->reorder_level);
         $this->is_duty_free_eligible = (bool) $product->is_duty_free_eligible;
+        $this->customs_duty_rate_percent = number_format((float)($product->customs_duty_rate_percent ?? 0), 3, '.', '');
+        $this->packing_charge_per_carton = number_format((float)($product->packing_charge_per_carton ?? 0), 3, '.', '');
         $this->is_stock_item = (bool) ($product->is_stock_item ?? true);
         $this->has_expiry = (bool) ($product->has_expiry ?? false);
         $this->is_permit_required = (bool) ($product->is_permit_required ?? false);
@@ -264,6 +296,9 @@ class ProductManagement extends Component
         if (! auth()->user()?->hasPermission('Master Data', $requiredAction)) {
             abort(403, "Unauthorized action: You do not have permission to {$requiredAction} products.");
         }
+
+        // Normalise numeric inputs before validation (decimal DB values / blank input)
+        $this->reorder_level = $this->toWholeNumber($this->reorder_level);
 
         if (!$this->product_id && empty($this->sku_code)) {
             $this->sku_code = $this->generateSkuCode();
@@ -348,6 +383,8 @@ class ProductManagement extends Component
                 'origin_country_code' => $this->origin_country_code ?: null,
                 'reorder_level' => $this->reorder_level,
                 'is_duty_free_eligible' => (bool)$this->is_duty_free_eligible,
+                'customs_duty_rate_percent' => is_numeric($this->customs_duty_rate_percent) ? (float)$this->customs_duty_rate_percent : 0,
+                'packing_charge_per_carton' => is_numeric($this->packing_charge_per_carton) ? (float)$this->packing_charge_per_carton : 0,
                 'is_stock_item' => (bool)$this->is_stock_item,
                 'has_expiry' => (bool)$this->has_expiry,
                 'is_permit_required' => (bool)$this->is_permit_required,
@@ -373,7 +410,7 @@ class ProductManagement extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['search', 'category_id', 'brand_id', 'group_id', 'product_type_id', 'statusFilter']);
+        $this->reset(['search', 'category_id', 'brand_id', 'group_id', 'product_type_id', 'statusFilter', 'missingPackingChargeFilter']);
         $this->resetPage();
     }
 
@@ -514,16 +551,33 @@ class ProductManagement extends Component
             $query->where('is_active', false);
         }
 
+        if ($this->missingPackingChargeFilter) {
+            $query->where('packing_charge_per_carton', '<=', 0);
+        }
+
         $products = $query->paginate(15);
         $productIds = $products->pluck('product_id')->toArray();
         $availabilityService = app(\App\Services\StockAvailabilityService::class);
         $sellableTotals = $availabilityService->sellableTotals($productIds);
         $bondedTotals = $availabilityService->bondedTotals($productIds);
 
+        $defaultPosWarehouse = app(\App\Services\PosCheckoutService::class)->resolveSaleWarehouse();
+        $posTotals = $defaultPosWarehouse 
+            ? $availabilityService->sellableTotals($productIds, null, $defaultPosWarehouse->warehouse_id)
+            : [];
+
+        $locationBreakdowns = [];
+        foreach ($productIds as $pid) {
+            $locationBreakdowns[$pid] = $availabilityService->locationsForProduct($pid);
+        }
+
         return view('livewire.master-data.product-management', [
             'products' => $products,
             'sellableTotals' => $sellableTotals,
             'bondedTotals' => $bondedTotals,
+            'posTotals' => $posTotals,
+            'defaultPosWarehouse' => $defaultPosWarehouse,
+            'locationBreakdowns' => $locationBreakdowns,
             'categories' => ProductCategory::all(),
             'brands' => Brand::all(),
             'groups' => ProductGroup::where('is_active', true)->orderBy('group_name')->get(),

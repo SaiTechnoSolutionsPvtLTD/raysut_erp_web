@@ -21,6 +21,7 @@ class UomAndTaxSeeder extends Seeder
             ['uom_code' => 'KEG', 'uom_name' => 'Keg', 'uom_type' => 'COUNT', 'description' => 'Draught beer keg'],
             ['uom_code' => 'KG',  'uom_name' => 'Kilogram', 'uom_type' => 'WEIGHT', 'description' => 'Standard metric weight'],
             ['uom_code' => 'LTR', 'uom_name' => 'Litre', 'uom_type' => 'VOLUME', 'description' => 'Standard metric liquid volume'],
+            ['uom_code' => 'NOS', 'uom_name' => 'Numbers', 'uom_type' => 'COUNT', 'description' => 'Single unit / piece count'],
         ];
 
         foreach ($uoms as $u) {
@@ -105,5 +106,32 @@ class UomAndTaxSeeder extends Seeder
                 'description' => 'Royal Oman Police Bayan Customs Tariff Duty (100%)',
             ]
         );
+
+        // 3. Sample Carton Conversions
+        $ctn = Uom::where('uom_code', 'CTN')->first();
+        $can = Uom::where('uom_code', 'CAN')->first();
+        $btl = Uom::where('uom_code', 'BTL')->first();
+        $nos = Uom::where('uom_code', 'NOS')->first();
+
+        if ($ctn && $can) {
+            UomConversion::updateOrCreate(
+                ['product_id' => null, 'from_uom_id' => $ctn->uom_id, 'to_uom_id' => $can->uom_id],
+                ['conversion_factor' => 24.0, 'is_active' => true]
+            );
+        }
+
+        if ($ctn && $btl) {
+            UomConversion::updateOrCreate(
+                ['product_id' => null, 'from_uom_id' => $ctn->uom_id, 'to_uom_id' => $btl->uom_id],
+                ['conversion_factor' => 24.0, 'is_active' => true]
+            );
+        }
+
+        if ($ctn && $nos) {
+            UomConversion::updateOrCreate(
+                ['product_id' => null, 'from_uom_id' => $ctn->uom_id, 'to_uom_id' => $nos->uom_id],
+                ['conversion_factor' => 24.0, 'is_active' => true]
+            );
+        }
     }
 }

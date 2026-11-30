@@ -134,7 +134,7 @@ class WarehouseManagement extends Component
                     }
                 }),
             ],
-            'sales_channel'    => ['required', Rule::in(['RETAIL', 'WHOLESALE'])],
+            'sales_channel'    => ['required', Rule::in(['RETAIL', 'WHOLESALE', 'GROCERY', 'ALL'])],
             'customs_bond_ref' => 'nullable|string|max:50',
             'is_active'        => 'boolean',
         ]);

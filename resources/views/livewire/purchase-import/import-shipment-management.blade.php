@@ -209,6 +209,15 @@
                                             <div class="font-mono font-bold text-indigo-700">{{ $s->purchaseOrder?->po_number }}</div>
                                             <div class="text-[11px] text-slate-700 font-semibold truncate max-w-xs">{{ $s->purchaseOrder?->supplier?->supplier_name }}</div>
                                             <div class="text-[10px] text-slate-400 font-medium">{{ $s->purchaseOrder?->supplier?->country }} &bull; {{ $s->purchaseOrder?->warehouse?->warehouse_code }}</div>
+                                            @if($s->purchaseOrder && $s->purchaseOrder->items->count())
+                                                <div class="mt-1 flex flex-wrap gap-1">
+                                                    @foreach($s->purchaseOrder->items as $poItem)
+                                                        <span class="inline-flex items-center text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-mono">
+                                                            <x-qty-display :product="$poItem->product" :base-qty="$poItem->quantity_ordered" :compact="true" />
+                                                        </span>
+                                                    @endforeach
+                                                </div>
+                                            @endif
                                         </td>
 
                                         <!-- Bayan Declaration No -->
@@ -371,16 +380,16 @@
                                         </p>
                                         @error('shipment_ref') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                     </div>
+                                    @php
+                                        $poShipmentOptions = $purchaseOrders->map(fn($p) => [
+                                            'id' => (string)$p->po_id,
+                                            'label' => $p->po_number,
+                                            'sublabel' => ($p->supplier?->supplier_name ?? 'Supplier') . ' (' . $p->currency_code . ')',
+                                        ])->all();
+                                    @endphp
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Associated Purchase Order *</label>
-                                        <select wire:model.live="po_id" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-semibold text-slate-800 pl-3 pr-9 truncate">
-                                            <option value="">-- Select Purchase Order --</option>
-                                            @foreach($purchaseOrders as $p)
-                                                <option value="{{ $p->po_id }}">
-                                                    {{ $p->po_number }} - {{ $p->supplier?->supplier_name }} ({{ $p->currency_code }})
-                                                </option>
-                                            @endforeach
-                                        </select>
+                                        <x-searchable-select wire:model.live="po_id" :options="$poShipmentOptions" placeholder="Select Purchase Order..." class="w-full h-9 rounded-xl" />
                                         @error('po_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                     </div>
                                 </div>
@@ -390,6 +399,48 @@
                                     <div class="p-3 bg-indigo-50/80 border border-indigo-200 rounded-xl text-xs text-indigo-900 flex items-center space-x-2">
                                         <svg class="w-4 h-4 text-indigo-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         <span class="font-medium">{{ $selected_po_info }}</span>
+                                    </div>
+                                @endif
+
+                                @if($selectedPo && $selectedPo->items->count())
+                                    <div class="border border-slate-200 rounded-xl overflow-hidden mt-3">
+                                        <div class="bg-slate-100/70 px-3 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                            Order Manifest Items ({{ $selectedPo->items->count() }})
+                                        </div>
+                                        <table class="w-full text-left border-collapse text-xs">
+                                            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold text-[10px] uppercase">
+                                                <tr>
+                                                    <th class="py-2 px-3">Product / SKU</th>
+                                                    <th class="py-2 px-3 text-right">Ordered</th>
+                                                    <th class="py-2 px-3 text-right">Received</th>
+                                                    <th class="py-2 px-3 text-right">Balance</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
+                                                @foreach($selectedPo->items as $poItem)
+                                                    @php
+                                                        $ord = (int) round((float) $poItem->quantity_ordered);
+                                                        $rec = (int) round((float) $poItem->quantity_received);
+                                                        $bal = max(0, $ord - $rec);
+                                                    @endphp
+                                                    <tr>
+                                                        <td class="py-1.5 px-3">
+                                                            <div class="font-bold text-slate-800">{{ $poItem->product?->product_name }}</div>
+                                                            <div class="text-[10px] font-mono text-slate-400">{{ $poItem->product?->sku_code }}</div>
+                                                        </td>
+                                                        <td class="py-1.5 px-3 text-right font-mono">
+                                                            <x-qty-display :product="$poItem->product" :base-qty="$ord" />
+                                                        </td>
+                                                        <td class="py-1.5 px-3 text-right font-mono">
+                                                            <x-qty-display :product="$poItem->product" :base-qty="$rec" />
+                                                        </td>
+                                                        <td class="py-1.5 px-3 text-right font-mono">
+                                                            <x-qty-display :product="$poItem->product" :base-qty="$bal" />
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
                                     </div>
                                 @endif
                             </div>
@@ -575,23 +626,36 @@
                                     <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
                                         <tr>
                                             <th class="py-2.5 px-4">SKU &amp; Product Name</th>
-                                            <th class="py-2.5 px-4 text-right">Qty Ordered</th>
-                                            <th class="py-2.5 px-4 text-right">Qty Received</th>
+                                            <th class="py-2.5 px-4 text-right">Ordered</th>
+                                            <th class="py-2.5 px-4 text-right">Received</th>
+                                            <th class="py-2.5 px-4 text-right">Balance</th>
                                             <th class="py-2.5 px-4 text-right">Unit Cost</th>
                                             <th class="py-2.5 px-4 text-right">Total ({{ $selectedShipmentDetails->purchaseOrder->currency_code }})</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
                                         @foreach($selectedShipmentDetails->purchaseOrder->items as $item)
-                                            @php $lineTotal = $item->quantity_ordered * $item->unit_cost; @endphp
+                                            @php
+                                                $qtyOrdered = (int) round((float) $item->quantity_ordered);
+                                                $qtyReceived = (int) round((float) $item->quantity_received);
+                                                $qtyBalance = max(0, $qtyOrdered - $qtyReceived);
+                                                $lineTotal = round($qtyOrdered * (float) $item->unit_cost, 3);
+                                            @endphp
                                             <tr class="hover:bg-slate-50/80 transition">
                                                 <td class="py-2.5 px-4">
                                                     <div class="font-bold text-slate-900">{{ $item->product?->product_name }}</div>
-                                                    <div class="font-mono text-[10px] text-slate-400">{{ $item->product?->sku_code }} &bull; {{ $item->product?->pack_size ?? $item->product?->uom?->uom_name }}</div>
+                                                    <div class="font-mono text-[10px] text-slate-400">{{ $item->product?->pack_size ?? $item->product?->uom?->uom_name }}</div>
                                                 </td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-medium">{{ number_format($item->quantity_ordered, 2) }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-600">{{ number_format($item->quantity_received, 2) }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono">{{ number_format($item->unit_cost, 3) }}</td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$qtyOrdered" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$qtyReceived" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$qtyBalance" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right font-mono">{{ number_format((float) $item->unit_cost, 3) }}</td>
                                                 <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ number_format($lineTotal, 3) }}</td>
                                             </tr>
                                         @endforeach

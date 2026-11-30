@@ -69,19 +69,43 @@ class StockLedgerService
     /**
      * Reserve stock for an order or transfer (locks stock rows for update).
      */
-    public function reserveStock(int $warehouseId, int $productId, int $batchId, float $quantity, bool $onlyDutyPaid = false): WarehouseStock
+    public function reserveStock(int $warehouseId, int $productId, int $batchId, float $quantity, bool|string $onlyDutyPaid = false): WarehouseStock
     {
         if ($quantity <= 0) {
             throw new InvalidArgumentException('Reservation quantity must be greater than zero.');
         }
 
-        if ($onlyDutyPaid) {
+        $isSaleReservation = false;
+        $saleChannel = null;
+        if ($onlyDutyPaid === 'HARBOR') {
+            $isSaleReservation = true;
+            $saleChannel = 'HARBOR';
+        } elseif ($onlyDutyPaid === true || in_array(strtoupper((string) $onlyDutyPaid), ['WHOLESALE', 'RETAIL', 'GROCERY'], true)) {
+            $isSaleReservation = true;
+            $saleChannel = 'WHOLESALE';
+        }
+
+        if ($isSaleReservation) {
+            // Bonded stock leaves duty suspension only for ship supply (HARBOR sales).
             $batch = StockBatch::find($batchId);
             $warehouse = Warehouse::find($warehouseId);
-            if (($batch && $batch->duty_status !== 'DUTY_PAID') || ($warehouse && $warehouse->warehouse_type === 'DUTY_FREE_BONDED')) {
-                $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
-                $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
-                throw new InvalidArgumentException("Wholesale orders may only reserve duty-paid stock. Cannot reserve duty-suspended batch ({$batchStatus}) or bonded warehouse ({$whType}).");
+            if ($saleChannel === 'HARBOR') {
+                if (($batch && $batch->duty_status !== 'DUTY_FREE_BONDED') || ($warehouse && $warehouse->warehouse_type !== 'DUTY_FREE_BONDED')) {
+                    $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
+                    $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
+                    throw new InvalidArgumentException("Harbor sales orders may only reserve duty-free bonded stock. Cannot reserve batch ({$batchStatus}) or warehouse ({$whType}).");
+                }
+            } else {
+                if (($batch && $batch->duty_status !== 'DUTY_PAID') || ($warehouse && $warehouse->warehouse_type === 'DUTY_FREE_BONDED')) {
+                    $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
+                    $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
+                    throw new InvalidArgumentException("Wholesale orders may only reserve duty-paid stock. Cannot reserve duty-suspended batch ({$batchStatus}) or bonded warehouse ({$whType}).");
+                }
+            }
+            if ($batch && $batch->expiry_date && \Carbon\Carbon::parse($batch->expiry_date)->startOfDay()->lt(now()->startOfDay())) {
+                $prod = \App\Models\Product::find($productId);
+                $prodName = $prod?->product_name ?? "Product #{$productId}";
+                throw new InvalidArgumentException("Only expired stock is available for {$prodName}");
             }
         }
 
@@ -107,14 +131,15 @@ class StockLedgerService
 
     /**
      * Release previously reserved stock back to available stock (locks stock rows for update).
+     * Bonded stock leaves duty suspension only for ship supply (HARBOR sales).
      */
-    public function releaseReservation(int $warehouseId, int $productId, int $batchId, float $quantity): WarehouseStock
+    public function releaseReservation(int $warehouseId, int $productId, int $batchId, float $quantity, ?string $saleType = null): WarehouseStock
     {
         if ($quantity <= 0) {
             throw new InvalidArgumentException('Release quantity must be greater than zero.');
         }
 
-        return DB::transaction(function () use ($warehouseId, $productId, $batchId, $quantity) {
+        return DB::transaction(function () use ($warehouseId, $productId, $batchId, $quantity, $saleType) {
             $stock = WarehouseStock::where('warehouse_id', $warehouseId)
                 ->where('product_id', $productId)
                 ->where('batch_id', $batchId)
@@ -156,15 +181,31 @@ class StockLedgerService
             throw new InvalidArgumentException('Deduction quantity must be greater than zero.');
         }
 
-        // Rule 4: Retail and wholesale sales may only deduct duty-paid stock
-        if ($saleType !== null) {
+        // Rule 4: Retail, wholesale and harbor sales may only deduct appropriate stock and must skip expired batches
+        $isSale = $saleType !== null && in_array(strtoupper((string) $saleType), ['RETAIL', 'WHOLESALE', 'HARBOR', 'GROCERY'], true);
+        if ($isSale) {
             $batch = StockBatch::find($batchId);
             $warehouse = Warehouse::find($warehouseId);
 
-            if (($batch && $batch->duty_status !== 'DUTY_PAID') || ($warehouse && $warehouse->warehouse_type === 'DUTY_FREE_BONDED')) {
-                $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
-                $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
-                throw new InvalidArgumentException("{$saleType} sales may only deduct duty-paid stock. Cannot deduct stock from duty-suspended batch ({$batchStatus}) or bonded warehouse ({$whType}).");
+            if ($saleType === 'HARBOR') {
+                // Bonded stock leaves duty suspension only for ship supply (HARBOR sales).
+                if (($batch && $batch->duty_status !== 'DUTY_FREE_BONDED') || ($warehouse && $warehouse->warehouse_type !== 'DUTY_FREE_BONDED')) {
+                    $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
+                    $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
+                    throw new InvalidArgumentException("HARBOR sales may only deduct duty-free bonded stock. Cannot deduct stock from batch ({$batchStatus}) or warehouse ({$whType}).");
+                }
+            } else {
+                if (($batch && $batch->duty_status !== 'DUTY_PAID') || ($warehouse && $warehouse->warehouse_type === 'DUTY_FREE_BONDED')) {
+                    $batchStatus = $batch ? $batch->duty_status : 'UNKNOWN';
+                    $whType = $warehouse ? $warehouse->warehouse_type : 'UNKNOWN';
+                    throw new InvalidArgumentException("{$saleType} sales may only deduct duty-paid stock. Cannot deduct stock from duty-suspended batch ({$batchStatus}) or bonded warehouse ({$whType}).");
+                }
+            }
+
+            if ($batch && $batch->expiry_date && \Carbon\Carbon::parse($batch->expiry_date)->startOfDay()->lt(now()->startOfDay())) {
+                $prod = \App\Models\Product::find($productId);
+                $prodName = $prod?->product_name ?? "Product #{$productId}";
+                throw new InvalidArgumentException("Only expired stock is available for {$prodName}");
             }
         }
 
@@ -193,8 +234,8 @@ class StockLedgerService
             // Record immutable stock ledger entry
             $wh = Warehouse::find($warehouseId);
             $branchId = $meta['branch_id'] ?? $wh?->branch_id ?? 1;
-            $movementType = $meta['movement_type'] ?? ($saleType === 'WHOLESALE' ? 'SALES_WHOLESALE' : 'SALES_RETAIL');
-            $refType = $meta['reference_type'] ?? ($saleType === 'WHOLESALE' ? 'sales_invoice' : 'retail_sale');
+            $movementType = $meta['movement_type'] ?? ($saleType === 'WHOLESALE' ? 'SALES_WHOLESALE' : ($saleType === 'HARBOR' ? 'SALES_HARBOR' : 'SALES_RETAIL'));
+            $refType = $meta['reference_type'] ?? ($saleType === 'RETAIL' ? 'retail_sale' : 'sales_invoice');
             $refId = $meta['reference_id'] ?? 0;
 
             StockLedger::create([

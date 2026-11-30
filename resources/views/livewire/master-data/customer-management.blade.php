@@ -260,14 +260,16 @@
                             <input type="number" step="0.001" min="0" wire:model.blur="credit_limit" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-mono font-bold text-slate-900" placeholder="5000.000">
                             @error('credit_limit') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
+                        @php
+                            $ptOptions = $paymentTerms->map(fn($term) => [
+                                'id' => (string)$term->payment_term_id,
+                                'label' => $term->term_name,
+                                'sublabel' => $term->days . ' ' . Str::plural('day', $term->days),
+                            ])->all();
+                        @endphp
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Term *</label>
-                            <select wire:model.live="payment_term_id" class="min-w-0 w-full h-10 rounded-xl border border-slate-200 bg-white pl-3 pr-9 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-semibold text-slate-800 truncate">
-                                <option value="">Select Payment Term</option>
-                                @foreach($paymentTerms as $term)
-                                    <option value="{{ $term->payment_term_id }}">{{ $term->term_name }} ({{ $term->days }} {{ Str::plural('day', $term->days) }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model.live="payment_term_id" :options="$ptOptions" placeholder="Select Payment Term..." class="w-full h-10 rounded-xl" />
                             <input type="hidden" wire:model="payment_terms_days">
                             @error('payment_term_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                             @error('payment_terms_days') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror

@@ -22,9 +22,11 @@ class RetailSale extends Model
         'counter_id',
         'cashier_shift_id',
         'user_id',
+        'customer_id',
         'oman_permit_id',
         'customer_civil_id',
         'subtotal',
+        'discount_total',
         'vat_total',
         'grand_total',
         'payment_method',
@@ -33,18 +35,31 @@ class RetailSale extends Model
         'card_reference',
         'change_given',
         'status',
+        'sale_channel',
+        'buyer_name',
+        'buyer_vat_no',
     ];
 
     protected $casts = [
         'subtotal' => 'decimal:3',
+        'discount_total' => 'decimal:3',
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'cash_amount' => 'decimal:3',
         'card_amount' => 'decimal:3',
         'change_given' => 'decimal:3',
+        'sale_channel' => 'string',
+        'buyer_name' => 'string',
+        'buyer_vat_no' => 'string',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
+
+    public function promotionUsages(): HasMany
+    {
+        return $this->hasMany(PromotionUsage::class, 'source_id', 'id')
+            ->where('source_type', 'RETAIL_SALE');
+    }
 
     public function items(): HasMany
     {
@@ -69,6 +84,11 @@ class RetailSale extends Model
     public function cashier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'user_id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id', 'customer_id');
     }
 
     public function permit(): BelongsTo

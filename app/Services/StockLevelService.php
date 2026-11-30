@@ -47,8 +47,8 @@ class StockLevelService
             $shortfall = 0.0;
         }
 
-        $formattedTotal = rtrim(rtrim(number_format($totalSellable, 2), '0'), '.');
-        $formattedMin = rtrim(rtrim(number_format($reorderLevel, 2), '0'), '.');
+        $formattedTotal = number_format((int) round($totalSellable), 0);
+        $formattedMin = number_format((int) round($reorderLevel), 0);
         $message = "Stock added. {$product->product_name} is now {$formattedTotal} (min {$formattedMin}): {$status}";
 
         return [

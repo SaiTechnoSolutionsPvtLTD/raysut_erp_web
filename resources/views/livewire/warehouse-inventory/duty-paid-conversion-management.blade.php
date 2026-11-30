@@ -134,6 +134,11 @@
                                         <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-slate-600 whitespace-nowrap">+{{ $extraItems }} more</span>
                                     @endif
                                 </div>
+                                @if($firstItem && $firstItem->batch?->product)
+                                    <div class="mt-1">
+                                        <x-qty-display :product="$firstItem->batch->product" :base-qty="$conv->items->sum('quantity_converted')" :compact="true" />
+                                    </div>
+                                @endif
                             </td>
 
                             {{-- Destination --}}
@@ -228,18 +233,24 @@
                     <form wire:submit.prevent="executeConversion">
                         <div class="px-6 py-5 space-y-5">
                             <!-- Section: Source -->
+                            @php
+                                $bondedWhOptions = $bondedWarehouses->map(fn($wh) => [
+                                    'id' => (string)$wh->warehouse_id,
+                                    'label' => $wh->warehouse_name,
+                                    'sublabel' => $wh->warehouse_code,
+                                ])->all();
+                                $mainWhOptions = $mainWarehouses->map(fn($wh) => [
+                                    'id' => (string)$wh->warehouse_id,
+                                    'label' => $wh->warehouse_name,
+                                    'sublabel' => $wh->warehouse_code,
+                                ])->all();
+                            @endphp
                             <div class="space-y-3">
                                 <p class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Source (Bonded)</p>
 
                                 <div>
                                     <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Bonded Warehouse</label>
-                                    <select wire:model.live="bonded_warehouse_id"
-                                            class="min-w-0 w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer @error('bonded_warehouse_id') border-rose-300 @else border-slate-200 @enderror truncate">
-                                        <option value="">Select duty-free warehouse...</option>
-                                        @foreach ($bondedWarehouses as $wh)
-                                            <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_code }} — {{ $wh->warehouse_name }}</option>
-                                        @endforeach
-                                    </select>
+                                    <x-searchable-select wire:model.live="bonded_warehouse_id" :options="$bondedWhOptions" placeholder="Select duty-free warehouse..." class="w-full h-9 rounded-xl" />
                                     @error('bonded_warehouse_id') <p class="mt-1 text-[11px] font-semibold text-rose-600">{{ $message }}</p> @enderror
                                 </div>
 
@@ -268,11 +279,11 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Quantity to Convert</label>
-                                        <input type="number" step="0.001" min="0" @if($selectedAvail !== null) max="{{ $selectedAvail }}" @endif wire:model.live.debounce.300ms="quantity_converted"
+                                        <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number @if($selectedAvail !== null) max="{{ (int)round($selectedAvail) }}" @endif wire:model.live.debounce.300ms="quantity_converted"
                                                class="w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 px-3 text-xs font-mono text-slate-800 transition @error('quantity_converted') border-rose-300 @else border-slate-200 @enderror">
                                         @if($selectedAvail !== null)
                                             <p class="mt-1 text-[11px] {{ $overQty ? 'font-semibold text-rose-600' : 'text-slate-400' }}">
-                                                {{ $overQty ? 'Exceeds available stock:' : 'Available:' }} {{ rtrim(rtrim(number_format($selectedAvail, 3, '.', ''), '0'), '.') }}
+                                                {{ $overQty ? 'Exceeds available stock:' : 'Available:' }} {{ number_format((int)round($selectedAvail), 0) }}
                                             </p>
                                         @endif
                                         @error('quantity_converted') <p class="mt-1 text-[11px] font-semibold text-rose-600">{{ $message }}</p> @enderror
@@ -297,13 +308,7 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Main Warehouse</label>
-                                        <select wire:model="destination_warehouse_id"
-                                                class="min-w-0 w-full h-9 rounded-xl border bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer @error('destination_warehouse_id') border-rose-300 @else border-slate-200 @enderror truncate">
-                                            <option value="">Select main warehouse...</option>
-                                            @foreach ($mainWarehouses as $wh)
-                                                <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_code }} — {{ $wh->warehouse_name }}</option>
-                                            @endforeach
-                                        </select>
+                                        <x-searchable-select wire:model="destination_warehouse_id" :options="$mainWhOptions" placeholder="Select main warehouse..." class="w-full h-9 rounded-xl" />
                                         @error('destination_warehouse_id') <p class="mt-1 text-[11px] font-semibold text-rose-600">{{ $message }}</p> @enderror
                                     </div>
 

@@ -102,6 +102,19 @@ class CreditService
      */
     public function check(Customer $customer, float $newAmount): array
     {
+        if ($customer->customer_segment === 'ECOMMERCE') {
+            return [
+                'allowed' => true,
+                'reason' => null,
+                'credit_limit' => 0.0,
+                'outstanding' => 0.0,
+                'available' => 0.0,
+                'overdue' => false,
+                'on_hold' => false,
+                'new_amount' => $newAmount,
+            ];
+        }
+
         $creditLimit = $customer->getEffectiveCreditLimit();
         $outstanding = $this->getOutstandingBalance($customer);
         $available = max(0.0, $creditLimit - $outstanding);

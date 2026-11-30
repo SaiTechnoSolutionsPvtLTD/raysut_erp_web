@@ -69,6 +69,28 @@ class QuotationService
                 $qty = (float) $item['quantity'];
                 $unitPrice = (float) $item['unit_price'];
 
+                $enteredUomId = !empty($item['entered_uom_id']) ? (int) $item['entered_uom_id'] : null;
+                $enteredQty = isset($item['entered_quantity']) ? (float) $item['entered_quantity'] : null;
+                $factor = 1.0;
+
+                if ($enteredUomId && $enteredQty !== null) {
+                    if ($enteredUomId === (int) $product->base_uom_id) {
+                        $factor = 1.0;
+                    } else {
+                        $cartonConv = app(\App\Services\UomConversionService::class)->getCartonConversion($product);
+                        if ($cartonConv && (int)$cartonConv['uom_id'] === $enteredUomId) {
+                            $factor = (float)$cartonConv['factor'];
+                        } elseif (!empty($item['conversion_factor'])) {
+                            $factor = (float)$item['conversion_factor'];
+                        }
+                    }
+                    $qty = (int) round($enteredQty * $factor);
+                } else {
+                    $enteredUomId = $product->base_uom_id;
+                    $enteredQty = $qty;
+                    $factor = !empty($item['conversion_factor']) ? (float)$item['conversion_factor'] : 1.0;
+                }
+
                 if ($qty <= 0) {
                     throw new Exception("Quantity for product {$product->product_name} must be greater than zero.");
                 }
@@ -87,6 +109,9 @@ class QuotationService
                     'product_id' => $product->product_id,
                     'uom_id' => $item['uom_id'] ?? $product->base_uom_id,
                     'quantity' => $qty,
+                    'entered_uom_id' => $enteredUomId,
+                    'entered_quantity' => $enteredQty,
+                    'conversion_factor' => $factor,
                     'unit_price' => $unitPrice,
                     'vat_rate' => $vatRate,
                     'vat_amount' => $vatAmount,
@@ -97,11 +122,19 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
-            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $isPackingManual = !empty($data['is_packing_manual']);
+            if ($isPackingManual) {
+                $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            } else {
+                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
+                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
+            }
+
             $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
             $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
             $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
 
+            $quotation->is_packing_manual = $isPackingManual;
             $quotation->packing_charge = $packingCharge;
             $quotation->packing_vat_rate = $packingVatRate;
             $quotation->packing_vat_amount = $packingVatAmount;
@@ -160,6 +193,28 @@ class QuotationService
                 $qty = (float) $item['quantity'];
                 $unitPrice = (float) $item['unit_price'];
 
+                $enteredUomId = !empty($item['entered_uom_id']) ? (int) $item['entered_uom_id'] : null;
+                $enteredQty = isset($item['entered_quantity']) ? (float) $item['entered_quantity'] : null;
+                $factor = 1.0;
+
+                if ($enteredUomId && $enteredQty !== null) {
+                    if ($enteredUomId === (int) $product->base_uom_id) {
+                        $factor = 1.0;
+                    } else {
+                        $cartonConv = app(\App\Services\UomConversionService::class)->getCartonConversion($product);
+                        if ($cartonConv && (int)$cartonConv['uom_id'] === $enteredUomId) {
+                            $factor = (float)$cartonConv['factor'];
+                        } elseif (!empty($item['conversion_factor'])) {
+                            $factor = (float)$item['conversion_factor'];
+                        }
+                    }
+                    $qty = (int) round($enteredQty * $factor);
+                } else {
+                    $enteredUomId = $product->base_uom_id;
+                    $enteredQty = $qty;
+                    $factor = !empty($item['conversion_factor']) ? (float)$item['conversion_factor'] : 1.0;
+                }
+
                 $vatRate = isset($item['vat_rate'])
                     ? (float) $item['vat_rate']
                     : (float) ($product->taxRate?->rate_percent ?? 5.0);
@@ -173,6 +228,9 @@ class QuotationService
                     'product_id' => $product->product_id,
                     'uom_id' => $item['uom_id'] ?? $product->base_uom_id,
                     'quantity' => $qty,
+                    'entered_uom_id' => $enteredUomId,
+                    'entered_quantity' => $enteredQty,
+                    'conversion_factor' => $factor,
                     'unit_price' => $unitPrice,
                     'vat_rate' => $vatRate,
                     'vat_amount' => $vatAmount,
@@ -183,11 +241,19 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
-            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $isPackingManual = !empty($data['is_packing_manual']);
+            if ($isPackingManual) {
+                $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            } else {
+                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
+                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
+            }
+
             $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
             $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
             $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
 
+            $quotation->is_packing_manual = $isPackingManual;
             $quotation->packing_charge = $packingCharge;
             $quotation->packing_vat_rate = $packingVatRate;
             $quotation->packing_vat_amount = $packingVatAmount;
@@ -302,12 +368,14 @@ class QuotationService
 
             $order = SalesOrder::create([
                 'so_no' => $soNo,
+                'order_channel' => 'WHOLESALE',
                 'quotation_id' => $quotation->quotation_id,
                 'customer_id' => $quotation->customer_id,
                 'branch_id' => $quotation->branch_id,
                 'warehouse_id' => $warehouse->warehouse_id,
                 'status' => 'DRAFT',
                 'subtotal' => $quotation->subtotal,
+                'is_packing_manual' => $quotation->is_packing_manual ?? false,
                 'packing_charge' => $quotation->packing_charge ?? 0,
                 'packing_vat_rate' => $quotation->packing_vat_rate ?? 0,
                 'packing_vat_amount' => $quotation->packing_vat_amount ?? 0,
@@ -325,6 +393,9 @@ class QuotationService
                     'product_id' => $item->product_id,
                     'uom_id' => $item->uom_id,
                     'quantity' => $item->quantity,
+                    'entered_uom_id' => $item->entered_uom_id ?? $item->uom_id,
+                    'entered_quantity' => $item->entered_quantity ?? $item->quantity,
+                    'conversion_factor' => $item->conversion_factor ?? 1.0,
                     'unit_price' => $item->unit_price,
                     'vat_rate' => $item->vat_rate,
                     'vat_amount' => $item->vat_amount,

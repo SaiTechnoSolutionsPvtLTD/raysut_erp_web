@@ -450,13 +450,20 @@ class ShiftManagement extends Component
         }
 
         $branches = ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))
-            ? Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED'])->orderBy('branch_name')->get()
-            : $user->branches()->whereIn('branch_type', ['RETAIL', 'MIXED'])->get();
+            ? Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED', 'GROCERY'])->orderBy('branch_name')->get()
+            : $user->branches()->whereIn('branch_type', ['RETAIL', 'MIXED', 'GROCERY'])->get();
 
-        $counterQuery = Counter::retail()
-            ->with(['branch', 'assignedCashier'])
+        $counterQuery = Counter::with(['branch', 'assignedCashier'])
             ->where('is_active', true)
-            ->whereHas('branch', fn($q) => $q->whereIn('branch_type', ['RETAIL', 'MIXED']));
+            ->where(function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('sales_channel', 'RETAIL')
+                        ->whereHas('branch', fn($b) => $b->whereIn('branch_type', ['RETAIL', 'MIXED']));
+                })->orWhere(function ($sub) {
+                    $sub->where('sales_channel', 'GROCERY')
+                        ->whereHas('branch', fn($b) => $b->whereIn('branch_type', ['GROCERY', 'MIXED']));
+                });
+            });
 
         if (! $user->hasRole('Super Admin') && ! $user->hasRole('HQ Admin')) {
             $accessibleBranchIds = $user->branches->pluck('branch_id')->push($user->default_branch_id)->filter();

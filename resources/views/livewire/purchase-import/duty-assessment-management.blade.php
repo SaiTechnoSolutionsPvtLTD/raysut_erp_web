@@ -175,9 +175,15 @@
 
                                         <!-- Duty Rate -->
                                         <td class="py-2.5 px-3 text-center">
-                                            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 font-mono">
-                                                {{ number_format($a->duty_rate_percent, 1) }}%
-                                            </span>
+                                            @if($a->items && $a->items->isNotEmpty())
+                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 font-mono">
+                                                    {{ number_format($a->duty_rate_percent, 1) }}% avg ({{ $a->items->count() }} lines)
+                                                </span>
+                                            @else
+                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-700 font-mono" title="Legacy single rate assessment">
+                                                    Legacy (single rate: {{ number_format($a->duty_rate_percent, 1) }}%)
+                                                </span>
+                                            @endif
                                         </td>
 
                                         <!-- Duty Amount -->
@@ -260,8 +266,8 @@
              class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
             <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showViewModal) { openModal = false; $wire.set('showModal', false); }" 
-                 class="bg-white rounded-xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
-                 style="max-width: 672px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
+                 class="bg-white rounded-xl max-w-5xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
+                 style="max-width: 1024px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
                 
                 <!-- Modal Header -->
                 <div class="px-6 py-4 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between rounded-t-xl shrink-0">
@@ -332,32 +338,133 @@
                             </div>
                         </div>
 
-                        <!-- Section 2: CIF Valuation & Duty Calculation -->
+                        <!-- Section 2: Product Line Assessments & Customs Duty -->
                         <div>
-                            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-3">CIF Valuation &amp; ROP Duty Rate</span>
-                            <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">CIF Value (OMR) *</label>
-                                        <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="cif_value" class="w-full h-9 text-right font-mono font-bold text-slate-900 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs" placeholder="0.000">
-                                        <p class="text-[10px] text-slate-400 mt-1">Cost, Insurance &amp; Freight Value</p>
-                                        @error('cif_value') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
-                                    </div>
+                            @if($is_legacy)
+                                <span class="text-[11px] font-bold text-amber-700 uppercase tracking-wider block mb-3">Legacy Duty Assessment (Single Rate Mode)</span>
+                                <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">CIF Value (OMR) *</label>
+                                            <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="cif_value" class="w-full h-9 text-right font-mono font-bold text-slate-900 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs" placeholder="0.000">
+                                            @error('cif_value') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                                        </div>
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Duty Rate (%) *</label>
-                                        <input type="number" step="0.1" min="0" max="1000" wire:model.live.debounce.300ms="duty_rate_percent" class="w-full h-9 text-center font-mono font-bold text-amber-800 bg-amber-50/60 rounded-xl border border-amber-200 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs" placeholder="100.0">
-                                        <p class="text-[10px] text-slate-400 mt-1">100.0% Excise / 5.0% Standard</p>
-                                        @error('duty_rate_percent') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
-                                    </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Duty Rate (%) *</label>
+                                            <input type="number" step="0.1" min="0" max="1000" wire:model.live.debounce.300ms="duty_rate_percent" class="w-full h-9 text-center font-mono font-bold text-amber-800 bg-amber-50/60 rounded-xl border border-amber-200 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs" placeholder="100.0">
+                                            @error('duty_rate_percent') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                                        </div>
 
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Calculated Duty (OMR)</label>
-                                        <input type="text" wire:model="duty_amount" readonly class="w-full h-9 text-right font-mono font-extrabold text-slate-900 bg-slate-100 rounded-xl border border-slate-200 text-xs cursor-not-allowed shadow-2xs">
-                                        <p class="text-[10px] text-slate-400 mt-1">CIF × Duty Rate %</p>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Calculated Duty (OMR)</label>
+                                            <input type="text" wire:model="duty_amount" readonly class="w-full h-9 text-right font-mono font-extrabold text-slate-900 bg-slate-100 rounded-xl border border-slate-200 text-xs cursor-not-allowed shadow-2xs">
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            @else
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                    <div>
+                                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Per-Product Customs Duty &amp; Landed Cost</span>
+                                        <span class="text-[10px] text-slate-500">Variable customs duty rate per product / HS code. Editable per line.</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                                        <span class="text-[10px] text-slate-600 font-bold px-2 uppercase">Apply all:</span>
+                                        <button type="button" wire:click="applyRateToAllLines(0)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-50 text-[10px] font-bold text-slate-700 shadow-2xs cursor-pointer">0%</button>
+                                        <button type="button" wire:click="applyRateToAllLines(5)" class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-50 text-[10px] font-bold text-slate-700 shadow-2xs cursor-pointer">5%</button>
+                                        <button type="button" wire:click="applyRateToAllLines(100)" class="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-[10px] font-bold text-white shadow-2xs cursor-pointer">100%</button>
+                                    </div>
+                                </div>
+
+                                @if(count($assessment_lines) > 0)
+                                    <div class="border border-slate-200 rounded-xl overflow-x-auto">
+                                        <table class="w-full text-left border-collapse text-xs min-w-[850px]">
+                                            <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                                                <tr>
+                                                    <th class="py-2.5 px-3 min-w-[180px]">Product / SKU</th>
+                                                    <th class="py-2.5 px-2 text-center w-20">HS Code</th>
+                                                    <th class="py-2.5 px-3 text-right">Qty (CTN + Base)</th>
+                                                    <th class="py-2.5 px-3 text-right">Line CIF</th>
+                                                    <th class="py-2.5 px-2 text-center w-24">Duty %</th>
+                                                    <th class="py-2.5 px-3 text-right">Duty (OMR)</th>
+                                                    <th class="py-2.5 px-3 text-right">Allocated</th>
+                                                    <th class="py-2.5 px-3 text-right font-bold text-slate-900">Landed Cost</th>
+                                                    <th class="py-2.5 px-3 text-right text-indigo-700">Landed/CTN</th>
+                                                    <th class="py-2.5 px-3 text-right text-emerald-700">Landed/Base</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
+                                                @foreach($assessment_lines as $idx => $line)
+                                                    <tr class="hover:bg-slate-50/80 transition">
+                                                        <td class="py-2 px-3">
+                                                            <div class="font-bold text-slate-900 truncate max-w-[200px]" title="{{ $line['product_name'] }}">{{ $line['product_name'] }}</div>
+                                                            <div class="text-[10px] text-slate-400 font-mono">{{ $line['sku_code'] }}</div>
+                                                            @if($line['is_duty_free'])
+                                                                <span class="inline-block px-1.5 py-0.2 bg-blue-50 text-blue-700 text-[9px] font-bold rounded mt-0.5">Duty-Free</span>
+                                                            @endif
+                                                        </td>
+                                                        <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-500">
+                                                            {{ $line['hs_code'] ?: '—' }}
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono">
+                                                            @if(($line['cartons'] ?? 0) > 0)
+                                                                <span class="font-bold text-slate-800">{{ $line['cartons'] }} CTN</span>
+                                                                @if(($line['loose_base'] ?? 0) > 0)
+                                                                    <span class="text-slate-500 text-[10px]">+ {{ $line['loose_base'] }}</span>
+                                                                @endif
+                                                                <div class="text-[10px] text-slate-400">({{ number_format($line['quantity_base'], 0) }})</div>
+                                                            @else
+                                                                <span class="font-bold text-slate-800">{{ number_format($line['quantity_base'], 0) }}</span>
+                                                            @endif
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono">
+                                                            {{ number_format($line['line_cif_value'], 3) }}
+                                                        </td>
+                                                        <td class="py-2 px-2 text-center">
+                                                            <div class="inline-flex items-center">
+                                                                <input type="number" step="0.1" min="0" max="1000" wire:model.live.debounce.300ms="assessment_lines.{{ $idx }}.duty_rate_percent"
+                                                                    class="w-16 h-7 text-center font-mono font-bold text-xs rounded-lg border border-slate-200 bg-white focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red/20 py-0.5">
+                                                                <span class="text-[10px] text-slate-400 ml-0.5">%</span>
+                                                            </div>
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono font-bold text-amber-800">
+                                                            {{ number_format($line['duty_amount'], 3) }}
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono text-slate-600">
+                                                            {{ number_format($line['allocated_charges'], 3) }}
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono font-bold text-rmsc-red">
+                                                            {{ number_format($line['line_landed_cost'], 3) }}
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono font-semibold text-indigo-700">
+                                                            {{ number_format($line['landed_cost_per_carton'], 3) }}
+                                                        </td>
+                                                        <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">
+                                                            {{ number_format($line['landed_cost_per_base'], 3) }}
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                            <tfoot class="bg-slate-100/80 font-bold border-t border-slate-200 text-slate-900 text-xs">
+                                                <tr>
+                                                    <td colspan="3" class="py-2 px-3 uppercase text-[10px] text-slate-600">Totals ({{ count($assessment_lines) }} Lines)</td>
+                                                    <td class="py-2 px-3 text-right font-mono text-slate-900">OMR {{ $total_cif }}</td>
+                                                    <td class="py-2 px-2 text-center font-mono text-[10px] text-amber-800">{{ $effective_rate }}% avg</td>
+                                                    <td class="py-2 px-3 text-right font-mono text-amber-800">OMR {{ $total_duty }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono text-slate-700">OMR {{ $other_charges }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono text-rmsc-red">OMR {{ $total_landed_cost }}</td>
+                                                    <td colspan="2"></td>
+                                                </tr>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+                                @else
+                                    <div class="p-4 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500">
+                                        Please select an Import Shipment above to load PO line items.
+                                    </div>
+                                @endif
+                                @error('assessment_lines') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                            @endif
                         </div>
 
                         <!-- Section 3: Landed Cost Breakdown Components -->
@@ -368,8 +475,8 @@
                                     <button type="button" wire:click="addCostComponent('Bayan Port Handling & Demurrage')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold rounded-lg transition cursor-pointer">
                                         + Port Fee
                                     </button>
-                                    <button type="button" wire:click="addCostComponent('Customs Clearance & Brokerage Fee')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold rounded-lg transition cursor-pointer">
-                                        + Clearance
+                                    <button type="button" wire:click="addCostComponent('Freight & Marine Transport')" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold rounded-lg transition cursor-pointer">
+                                        + Freight
                                     </button>
                                     <button type="button" wire:click="addCostComponent()" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-lg transition cursor-pointer">
                                         + Add Row
@@ -379,20 +486,34 @@
 
                             @if(count($cost_components) > 0)
                                 <div class="border border-slate-200 rounded-xl overflow-x-auto">
-                                    <table class="w-full text-left border-collapse text-xs min-w-[500px]">
+                                    <table class="w-full text-left border-collapse text-xs min-w-[650px]">
                                         <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
                                             <tr>
-                                                <th class="py-2.5 px-4 min-w-[240px]">Charge Type / Description *</th>
+                                                <th class="py-2.5 px-4 min-w-[200px]">Charge Description *</th>
+                                                <th class="py-2.5 px-3 min-w-[170px]">Allocation Method</th>
                                                 <th class="py-2.5 px-4 text-right w-36">Amount (OMR) *</th>
                                                 <th class="py-2.5 px-2 text-center w-12"></th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
                                             @foreach($cost_components as $index => $comp)
-                                                <tr class="hover:bg-slate-50/80 transition">
+                                                <tr class="hover:bg-slate-50/80 transition {{ ($comp['is_auto_packing'] ?? false) ? 'bg-amber-50/30' : '' }}">
                                                     <td class="py-2 px-4">
-                                                        <input type="text" wire:model="cost_components.{{ $index }}.charge_type" list="charge-types-list" class="w-full font-medium text-xs rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 py-1.5" placeholder="e.g. Bayan Port Handling & Demurrage">
+                                                        <div class="flex items-center gap-1.5">
+                                                            <input type="text" wire:model="cost_components.{{ $index }}.charge_type" autocomplete="off" class="w-full font-medium text-xs rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 py-1.5" placeholder="e.g. Clearance Fee, Inspection Charge, Demurrage">
+                                                            @if($comp['is_auto_packing'] ?? false)
+                                                                <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold whitespace-nowrap">Auto Packing</span>
+                                                            @endif
+                                                        </div>
                                                         @error("cost_components.{$index}.charge_type") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                                    </td>
+
+                                                    <td class="py-2 px-3">
+                                                        <select wire:model.live="cost_components.{{ $index }}.allocation_method" class="w-full text-xs rounded-xl border border-slate-200 bg-white focus:border-rmsc-red py-1.5 font-medium text-slate-700">
+                                                            @foreach($allocationMethods as $mKey => $mLabel)
+                                                                <option value="{{ $mKey }}">{{ $mLabel }}</option>
+                                                            @endforeach
+                                                        </select>
                                                     </td>
 
                                                     <td class="py-2 px-4 text-right">
@@ -410,12 +531,6 @@
                                         </tbody>
                                     </table>
                                 </div>
-
-                                <datalist id="charge-types-list">
-                                    @foreach($standardChargeTypes as $preset)
-                                        <option value="{{ $preset }}">
-                                    @endforeach
-                                </datalist>
                             @else
                                 <div class="p-4 bg-slate-50/60 border border-dashed border-slate-200 rounded-xl text-center text-xs text-slate-500 font-medium">
                                     No additional landed cost components added yet. Click "+ Add Row" above.
@@ -430,8 +545,8 @@
                                 <span class="text-[11px] text-slate-500 font-medium block mt-0.5">CIF Valuation + ROP Duty Amount + Other Port Charges</span>
                             </div>
                             <div class="text-right">
-                                <span class="font-heading font-extrabold text-xl text-rmsc-red block">OMR {{ number_format((float)$total_landed_cost, 3) }}</span>
-                                <span class="text-[10px] text-slate-400 font-mono block mt-0.5">Duty: OMR {{ number_format((float)$duty_amount, 3) }} • Other: OMR {{ number_format((float)$other_charges, 3) }}</span>
+                                <span class="font-heading font-extrabold text-xl text-rmsc-red block">OMR {{ $total_landed_cost }}</span>
+                                <span class="text-[10px] text-slate-400 font-mono block mt-0.5">CIF: OMR {{ $total_cif }} • Duty: OMR {{ $total_duty }} • Other: OMR {{ $other_charges }}</span>
                             </div>
                         </div>
                     </div>
@@ -462,8 +577,8 @@
              class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
             <div @click.away="openView = false; $wire.closeViewModal()" 
-                 class="bg-white rounded-xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
-                 style="max-width: 672px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
+                 class="bg-white rounded-xl max-w-5xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
+                 style="max-width: 1024px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
                 
                 @if($selectedAssessmentDetails)
                     <!-- Details Header -->
@@ -538,6 +653,72 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Per-Product Landed Cost Table (when available) -->
+                        @if($selectedAssessmentDetails->items && $selectedAssessmentDetails->items->isNotEmpty())
+                            <div>
+                                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-3">Product Line CIF &amp; Landed Cost Breakdown</span>
+                                <div class="border border-slate-200 rounded-xl overflow-x-auto">
+                                    <table class="w-full text-left border-collapse text-xs min-w-[850px]">
+                                        <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                                            <tr>
+                                                <th class="py-2.5 px-3">Product / SKU</th>
+                                                <th class="py-2.5 px-2 text-center">HS Code</th>
+                                                <th class="py-2.5 px-3 text-right">Qty (CTN + Base)</th>
+                                                <th class="py-2.5 px-3 text-right">CIF (OMR)</th>
+                                                <th class="py-2.5 px-2 text-center">Duty %</th>
+                                                <th class="py-2.5 px-3 text-right">Duty (OMR)</th>
+                                                <th class="py-2.5 px-3 text-right">Allocated</th>
+                                                <th class="py-2.5 px-3 text-right font-bold text-slate-900">Landed Cost</th>
+                                                <th class="py-2.5 px-3 text-right text-indigo-700">Landed/CTN</th>
+                                                <th class="py-2.5 px-3 text-right text-emerald-700">Landed/Base</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
+                                            @foreach($selectedAssessmentDetails->items as $item)
+                                                <tr class="hover:bg-slate-50/80 transition">
+                                                    <td class="py-2 px-3">
+                                                        <div class="font-bold text-slate-900">{{ $item->product?->product_name }}</div>
+                                                    </td>
+                                                    <td class="py-2 px-2 text-center font-mono text-[11px] text-slate-500">
+                                                        {{ $item->product?->hs_code ?: '—' }}
+                                                    </td>
+                                                    <td class="py-2 px-3 text-right font-mono">
+                                                        @if($item->cartons > 0)
+                                                            <span class="font-bold text-slate-800">{{ $item->cartons }} CTN</span>
+                                                            @if($item->loose_base > 0)
+                                                                <span class="text-slate-500 text-[10px]">+ {{ $item->loose_base }}</span>
+                                                            @endif
+                                                            <div class="text-[10px] text-slate-400">({{ number_format($item->quantity_base, 0) }})</div>
+                                                        @else
+                                                            <span class="font-bold text-slate-800">{{ number_format($item->quantity_base, 0) }}</span>
+                                                        @endif
+                                                    </td>
+                                                    <td class="py-2 px-3 text-right font-mono">{{ number_format($item->line_cif_value, 3) }}</td>
+                                                    <td class="py-2 px-2 text-center font-mono font-bold text-amber-800">{{ number_format($item->duty_rate_percent, 1) }}%</td>
+                                                    <td class="py-2 px-3 text-right font-mono font-bold text-amber-800">{{ number_format($item->duty_amount, 3) }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono text-slate-600">{{ number_format($item->allocated_charges, 3) }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono font-bold text-rmsc-red">{{ number_format($item->line_landed_cost, 3) }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono font-semibold text-indigo-700">{{ number_format($item->landed_cost_per_carton, 3) }}</td>
+                                                    <td class="py-2 px-3 text-right font-mono font-semibold text-emerald-700">{{ number_format($item->landed_cost_per_base, 3) }}</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                        <tfoot class="bg-slate-100/80 font-bold border-t border-slate-200 text-slate-900 text-xs">
+                                            <tr>
+                                                <td colspan="3" class="py-2 px-3 uppercase text-[10px] text-slate-600">Total CIF &amp; Landed</td>
+                                                <td class="py-2 px-3 text-right font-mono">OMR {{ number_format($selectedAssessmentDetails->cif_value, 3) }}</td>
+                                                <td class="py-2 px-2 text-center font-mono text-[10px] text-amber-800">{{ number_format($selectedAssessmentDetails->duty_rate_percent, 1) }}%</td>
+                                                <td class="py-2 px-3 text-right font-mono text-amber-800">OMR {{ number_format($selectedAssessmentDetails->duty_amount, 3) }}</td>
+                                                <td class="py-2 px-3 text-right font-mono text-slate-700">OMR {{ number_format($selectedAssessmentDetails->other_charges, 3) }}</td>
+                                                <td class="py-2 px-3 text-right font-mono text-rmsc-red">OMR {{ number_format($selectedAssessmentDetails->total_landed_cost, 3) }}</td>
+                                                <td colspan="2"></td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </div>
+                        @endif
 
                         <!-- Landed Cost Component Breakdown Table -->
                         <div>

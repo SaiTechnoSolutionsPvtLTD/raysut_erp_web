@@ -10,9 +10,25 @@
         <!-- Favicon -->
         <link rel="icon" type="image/png" href="{{ asset('images/rmsc-logo-mark-square.png') }}">
 
+        @auth
+            <link rel="prefetch" href="{{ route('pos.terminal') }}">
+        @endauth
+
         <!-- Scripts & Styles -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        {{-- FIX: Livewire styles are now loaded on every page, including the POS terminal. --}}
         @livewireStyles
+        <style>
+            [x-cloak] { display: none !important; }
+            input[type=number]::-webkit-inner-spin-button, 
+            input[type=number]::-webkit-outer-spin-button { 
+                -webkit-appearance: none; 
+                margin: 0; 
+            }
+            input[type=number] { 
+                -moz-appearance: textfield; 
+            }
+        </style>
     </head>
     <body class="h-full font-sans antialiased bg-slate-50 text-slate-800 overflow-hidden" x-data="{ mobileSidebarOpen: false }">
         <div class="h-full flex flex-col lg:flex-row overflow-hidden">
@@ -43,8 +59,32 @@
         </div>
 
         <!-- Global Creative Toast Notifications -->
+        {{-- FIX: Livewire scripts bundle and start Alpine. They were skipped on pos.terminal,
+             so Alpine never loaded there and every x-data / @click on the POS screen was dead. --}}
         <x-toast-notification />
-
         @livewireScripts
+        <script>
+            document.addEventListener('keydown', function (e) {
+                const el = e.target;
+                if (el && el.tagName === 'INPUT' && (el.dataset.wholeNumber !== undefined || el.getAttribute('inputmode') === 'numeric' || (el.getAttribute('step') === '1' && el.getAttribute('pattern') === '[0-9]*'))) {
+                    if (['.', ',', 'e', 'E', '-', '+'].includes(e.key)) {
+                        e.preventDefault();
+                    }
+                }
+            });
+            document.addEventListener('input', function (e) {
+                const el = e.target;
+                if (el && el.tagName === 'INPUT' && (el.dataset.wholeNumber !== undefined || (el.getAttribute('step') === '1' && el.getAttribute('pattern') === '[0-9]*'))) {
+                    const raw = String(el.value || '');
+                    if (raw.includes('.') || raw.includes(',') || /[^0-9]/.test(raw)) {
+                        const cleaned = raw.split(/[.,]/)[0].replace(/[^0-9]/g, '');
+                        if (el.value !== cleaned) {
+                            el.value = cleaned;
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                    }
+                }
+            });
+        </script>
     </body>
 </html>

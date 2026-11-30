@@ -78,6 +78,7 @@ class InvoiceService
 
             $invoice = SalesInvoice::create([
                 'invoice_no' => $invoiceNo,
+                'order_channel' => $order->order_channel ?? 'WHOLESALE',
                 'sales_order_id' => $order->order_id,
                 'delivery_note_id' => $dn->delivery_note_id,
                 'customer_id' => $customer->customer_id,
@@ -89,6 +90,7 @@ class InvoiceService
                 'packing_charge' => $unbilledPacking,
                 'packing_vat_rate' => $orderPackingVatRate,
                 'packing_vat_amount' => $packingVatAmount,
+                'is_packing_manual' => (bool) ($order->is_packing_manual ?? false),
                 'subtotal' => 0,
                 'vat_total' => 0,
                 'grand_total' => 0,
@@ -106,8 +108,12 @@ class InvoiceService
                 $product = Product::with('taxRate', 'uom')->findOrFail($dnItem->product_id);
                 $batch = StockBatch::findOrFail($dnItem->batch_id);
 
-                if ($batch->duty_status !== 'DUTY_PAID') {
-                    throw new Exception("Duty-suspended batch #{$batch->batch_no} cannot be invoiced.");
+                $isHarbor = ($order->order_channel === 'HARBOR');
+                $dutyStatusRequired = $isHarbor ? 'DUTY_FREE_BONDED' : 'DUTY_PAID';
+
+                if ($batch->duty_status !== $dutyStatusRequired) {
+                    $label = $isHarbor ? 'duty-free bonded' : 'duty-paid';
+                    throw new Exception("Duty-suspended batch #{$batch->batch_no} cannot be invoiced for {$order->order_channel} orders.");
                 }
 
                 $qty = (float) $dnItem->quantity_dispatched;
@@ -126,6 +132,9 @@ class InvoiceService
                     'batch_id' => $batch->batch_id,
                     'uom_id' => $orderItem->uom_id,
                     'quantity' => $qty,
+                    'entered_uom_id' => $dnItem->entered_uom_id ?? $orderItem->entered_uom_id ?? $orderItem->uom_id,
+                    'entered_quantity' => $dnItem->entered_quantity ?? (($orderItem->conversion_factor > 0) ? (int) round($qty / $orderItem->conversion_factor) : (int) round($qty)),
+                    'conversion_factor' => $dnItem->conversion_factor ?? $orderItem->conversion_factor ?? 1.0,
                     'unit_price' => $unitPrice,
                     'vat_rate' => $vatRate,
                     'vat_amount' => $vatAmount,
@@ -200,61 +209,67 @@ class InvoiceService
         }
 
         // Re-run credit check on customer before posting
-        $creditCheck = $this->creditService->check($invoice->customer, 0);
-        if (! $creditCheck['allowed']) {
-            $order = $invoice->salesOrder;
-            $hasOrderOverride = $order && $order->credit_check_status === 'OVERRIDDEN';
-            $hasExplicitOverride = ! empty($meta['credit_override_reason']) && (
-                $user->hasRole('Super Admin') ||
-                $user->hasRole('HQ Admin') ||
-                $user->hasPermission('Retail & Wholesale Sales', 'APPROVE')
-            );
+        $isEcommerce = ($invoice->order_channel === 'ECOMMERCE' || $invoice->salesOrder?->order_channel === 'ECOMMERCE');
+        if (! $isEcommerce) {
+            $creditCheck = $this->creditService->check($invoice->customer, 0);
+            if (! $creditCheck['allowed']) {
+                $order = $invoice->salesOrder;
+                $hasOrderOverride = $order && $order->credit_check_status === 'OVERRIDDEN';
+                $hasExplicitOverride = ! empty($meta['credit_override_reason']) && (
+                    $user->hasRole('Super Admin') ||
+                    $user->hasRole('HQ Admin') ||
+                    $user->hasPermission('Retail & Wholesale Sales', 'APPROVE')
+                );
 
-            if ($hasOrderOverride) {
-                AuditLog::create([
-                    'user_id' => $user->user_id,
-                    'module_name' => 'Retail & Wholesale Sales',
-                    'action' => 'CREDIT_OVERRIDE_INVOICE',
-                    'record_table' => 'sales_invoices',
-                    'record_id' => $invoice->invoice_id,
-                    'details_json' => [
-                        'invoice_no' => $invoice->invoice_no,
-                        'reason' => 'Bypassed due to approved sales order override: ' . ($order->credit_override_reason ?? 'Approved on SO'),
-                        'credit_warning' => $creditCheck['reason'],
-                    ],
-                    'ip_address' => request()->ip(),
-                ]);
-            } elseif ($hasExplicitOverride) {
-                AuditLog::create([
-                    'user_id' => $user->user_id,
-                    'module_name' => 'Retail & Wholesale Sales',
-                    'action' => 'CREDIT_OVERRIDE_INVOICE',
-                    'record_table' => 'sales_invoices',
-                    'record_id' => $invoice->invoice_id,
-                    'details_json' => [
-                        'invoice_no' => $invoice->invoice_no,
-                        'reason' => $meta['credit_override_reason'],
-                        'credit_warning' => $creditCheck['reason'],
-                    ],
-                    'ip_address' => request()->ip(),
-                ]);
-            } else {
-                throw new Exception("Invoice posting blocked by credit check: {$creditCheck['reason']}. An authorized supervisor override is required.");
+                if ($hasOrderOverride) {
+                    AuditLog::create([
+                        'user_id' => $user->user_id,
+                        'module_name' => 'Retail & Wholesale Sales',
+                        'action' => 'CREDIT_OVERRIDE_INVOICE',
+                        'record_table' => 'sales_invoices',
+                        'record_id' => $invoice->invoice_id,
+                        'details_json' => [
+                            'invoice_no' => $invoice->invoice_no,
+                            'reason' => 'Bypassed due to approved sales order override: ' . ($order->credit_override_reason ?? 'Approved on SO'),
+                            'credit_warning' => $creditCheck['reason'],
+                        ],
+                        'ip_address' => request()->ip(),
+                    ]);
+                } elseif ($hasExplicitOverride) {
+                    AuditLog::create([
+                        'user_id' => $user->user_id,
+                        'module_name' => 'Retail & Wholesale Sales',
+                        'action' => 'CREDIT_OVERRIDE_INVOICE',
+                        'record_table' => 'sales_invoices',
+                        'record_id' => $invoice->invoice_id,
+                        'details_json' => [
+                            'invoice_no' => $invoice->invoice_no,
+                            'reason' => $meta['credit_override_reason'],
+                            'credit_warning' => $creditCheck['reason'],
+                        ],
+                        'ip_address' => request()->ip(),
+                    ]);
+                } else {
+                    throw new Exception("Invoice posting blocked by credit check: {$creditCheck['reason']}. An authorized supervisor override is required.");
+                }
             }
         }
 
         $warehouseId = $invoice->warehouse_id ?? $invoice->salesOrder?->warehouse_id;
+        $isHarbor = ($invoice->order_channel === 'HARBOR' || $invoice->salesOrder?->order_channel === 'HARBOR');
+        $saleType = $isHarbor ? 'HARBOR' : 'WHOLESALE';
 
         foreach ($invoice->items as $item) {
-            // Deduct stock from reserved duty-paid inventory and record in stock_ledger
+            // Deduct stock from reserved inventory and record in stock_ledger
             $this->stockLedgerService->deductSaleStock(
                 $warehouseId,
                 $item->product_id,
                 $item->batch_id,
                 (float) $item->quantity,
-                'WHOLESALE',
+                $saleType,
                 true, // fromReserved = true (clears reserved & decrements on-hand)
                 [
+                    'movement_type' => $isHarbor ? 'SALES_HARBOR' : 'SALES_WHOLESALE',
                     'reference_type' => 'sales_invoice',
                     'reference_id' => $invoice->invoice_id,
                     'reference_no' => $invoice->invoice_no,
@@ -282,6 +297,11 @@ class InvoiceService
             if ($totalInvoiced >= ($totalOrdered - 0.0001)) {
                 $order->status = 'INVOICED';
                 $order->save();
+
+                if ($order->requisition_id) {
+                    \App\Models\HarborRequisition::where('requisition_id', $order->requisition_id)
+                        ->update(['status' => 'INVOICED']);
+                }
             }
         }
 

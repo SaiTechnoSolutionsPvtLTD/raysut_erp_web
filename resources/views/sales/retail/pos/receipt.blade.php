@@ -95,15 +95,23 @@
     </style>
 </head>
 <body>
+    @php
+        $isGrocerySale = ($sale->sale_channel === 'GROCERY' || $sale->counter?->sales_channel === 'GROCERY');
+        $terminalUrl = $isGrocerySale ? route('grocery.terminal') : route('pos.terminal');
+        $invoiceUrl = $isGrocerySale ? route('grocery.sales.invoice', $sale->id) : route('pos.sales.invoice', $sale->id);
+        $terminalLabel = $isGrocerySale ? 'Grocery Terminal' : 'POS Terminal';
+    @endphp
     <div class="no-print" style="margin-bottom: 15px; text-align: center;">
         <button onclick="window.print()" style="padding: 7px 14px; background: #000; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">🖨️ Print 80mm Receipt</button>
-        <a href="{{ route('pos.terminal') }}" style="display: inline-block; margin-left: 8px; padding: 7px 12px; background: #e2e8f0; color: #1e293b; text-decoration: none; border-radius: 4px; font-weight: bold;">&larr; POS Terminal</a>
+        <a href="{{ $invoiceUrl }}" target="_blank" style="display: inline-block; margin-left: 8px; padding: 7px 14px; background: #0f172a; color: #fff; text-decoration: none; border-radius: 4px; font-weight: bold;">📄 Print Tax Invoice (A4)</a>
+        <a href="{{ $terminalUrl }}" onclick="return returnToTerminal(event, '{{ $terminalUrl }}');" style="display: inline-block; margin-left: 8px; padding: 7px 12px; background: #e2e8f0; color: #1e293b; text-decoration: none; border-radius: 4px; font-weight: bold; cursor: pointer;">&larr; {{ $terminalLabel }}</a>
     </div>
 
     <div class="header">
         <h1>Raysut Marketing & Supply Co.</h1>
         <div class="meta">{{ $sale->branch->branch_name ?? 'RMSC Retail' }}</div>
         <div class="meta">Terminal: {{ $sale->counter->counter_code ?? 'POS-01' }} | Cashier: {{ $sale->cashier->full_name ?? 'Staff' }}</div>
+        <div class="meta">Customer: <span class="bold">{{ $sale->customer?->customer_name ?? ($sale->customer_civil_id ? 'Civil ID: ' . ($sale->masked_civil_id ?? $sale->customer_civil_id) : 'Walk-in Customer') }}</span></div>
         <div class="meta">Receipt: <span class="bold">{{ $sale->receipt_no }}</span></div>
         <div class="meta">Date: {{ $sale->created_at->format('Y-m-d H:i:s') }}</div>
     </div>
@@ -121,11 +129,27 @@
         <tbody>
             @foreach($sale->items as $item)
                 <tr>
-                    <td colspan="4" class="bold" style="padding-top: 4px;">{{ $item->product->product_name }}</td>
+                    <td colspan="4" class="bold" style="padding-top: 4px;">
+                        {{ $item->product->product_name }}
+                        @if($item->is_free)
+                            <span style="font-size: 10px; font-weight: normal; color: #047857;">[FREE]</span>
+                        @endif
+                    </td>
                 </tr>
                 <tr>
-                    <td style="font-size: 10px; color: #555;">VAT {{ number_format($item->vat_rate, 0) }}% ({{ $item->uom->uom_code ?? 'PCS' }})</td>
-                    <td class="text-right">{{ number_format($item->quantity, 0) }}</td>
+                    <td style="font-size: 10px; color: #555;">
+                        VAT {{ number_format($item->vat_rate, 0) }}% ({{ $item->uom->uom_code ?? 'PCS' }})
+                        @if($item->discount_amount > 0)
+                            &bull; Disc: -{{ number_format($item->discount_amount, 3) }}
+                        @endif
+                    </td>
+                    <td class="text-right">
+                        @if($item->entered_quantity && $item->entered_uom_id && $item->conversion_factor > 1)
+                            {{ number_format($item->entered_quantity, 0) }} {{ $item->enteredUom->uom_code ?? 'CTN' }} ({{ number_format($item->quantity, 0) }} {{ $item->product?->baseUom?->uom_code ?? ($item->uom->uom_code ?? 'CAN') }})
+                        @else
+                            {{ number_format($item->quantity, 0) }}
+                        @endif
+                    </td>
                     <td class="text-right">{{ number_format($item->unit_price, 3) }}</td>
                     <td class="text-right bold">{{ number_format($item->line_total, 3) }}</td>
                 </tr>
@@ -138,6 +162,12 @@
         <span>Subtotal (Excl. VAT):</span>
         <span class="bold">OMR {{ number_format($sale->subtotal, 3) }}</span>
     </div>
+    @if($sale->discount_total > 0)
+    <div class="row">
+        <span>Promotion Savings:</span>
+        <span class="bold">-OMR {{ number_format($sale->discount_total, 3) }}</span>
+    </div>
+    @endif
     <div class="row">
         <span>Oman VAT Total:</span>
         <span class="bold">OMR {{ number_format($sale->vat_total, 3) }}</span>
@@ -218,5 +248,35 @@
         <div>Goods once sold can only be returned per store policy.</div>
         <div>RMSC Tax Invoice / Official Thermal Receipt</div>
     </div>
+    <script>
+        function returnToTerminal(event, terminalUrl) {
+            if (event && event.preventDefault) {
+                event.preventDefault();
+            }
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.focus();
+                    try {
+                        if (window.opener.location && window.opener.location.href) {
+                            const href = window.opener.location.href;
+                            if (!href.includes('/grocery/terminal') && !href.includes('/pos/terminal')) {
+                                window.opener.location.href = terminalUrl;
+                            }
+                        }
+                    } catch (navErr) {}
+                    window.close();
+                    setTimeout(function() {
+                        if (!window.closed) {
+                            window.location.href = terminalUrl;
+                        }
+                    }, 300);
+                    return false;
+                }
+            } catch (e) {}
+
+            window.location.href = terminalUrl;
+            return false;
+        }
+    </script>
 </body>
 </html>

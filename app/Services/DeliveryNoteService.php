@@ -81,12 +81,19 @@ class DeliveryNoteService
 
                 // Match with reservations
                 $neededToAllocate = $dispatchQty;
+                $isHarbor = ($order->order_channel === 'HARBOR');
+                $dutyStatusRequired = $isHarbor ? 'DUTY_FREE_BONDED' : 'DUTY_PAID';
 
                 if (! empty($entry['batch_id'])) {
                     $specificBatchId = (int) $entry['batch_id'];
                     $batch = StockBatch::findOrFail($specificBatchId);
-                    if ($batch->duty_status !== 'DUTY_PAID') {
-                        throw new Exception("Duty-suspended batch #{$batch->batch_no} cannot be dispatched for wholesale.");
+                    if ($batch->duty_status !== $dutyStatusRequired) {
+                        $label = $isHarbor ? 'duty-free bonded' : 'duty-paid';
+                        throw new Exception("Duty-suspended batch #{$batch->batch_no} cannot be dispatched for {$order->order_channel} order.");
+                    }
+                    if ($batch->expiry_date && \Carbon\Carbon::parse($batch->expiry_date)->startOfDay()->lt(now()->startOfDay())) {
+                        $prodName = $orderItem->product?->product_name ?? "Product #{$orderItem->product_id}";
+                        throw new Exception("Only expired stock is available for {$prodName}");
                     }
 
                     $reservation = SalesOrderReservation::where('order_item_id', $orderItem->item_id)
@@ -109,6 +116,9 @@ class DeliveryNoteService
                         'product_id' => $orderItem->product_id,
                         'batch_id' => $specificBatchId,
                         'quantity_dispatched' => $dispatchQty,
+                        'entered_uom_id' => $orderItem->entered_uom_id ?? $orderItem->uom_id,
+                        'entered_quantity' => ($orderItem->conversion_factor > 0) ? (int) round($dispatchQty / $orderItem->conversion_factor) : (int) round($dispatchQty),
+                        'conversion_factor' => $orderItem->conversion_factor ?? 1.0,
                     ]);
                 } else {
                     // Auto-allocate from reserved batches for this order item
@@ -131,8 +141,12 @@ class DeliveryNoteService
                         }
 
                         $batch = StockBatch::find($res->batch_id);
-                        if (! $batch || $batch->duty_status !== 'DUTY_PAID') {
-                            throw new Exception("Duty-suspended batch #{$res->batch_id} cannot be dispatched for wholesale order.");
+                        if (! $batch || $batch->duty_status !== $dutyStatusRequired) {
+                            throw new Exception("Duty-suspended batch #{$res->batch_id} cannot be dispatched for {$order->order_channel} order.");
+                        }
+
+                        if ($batch->expiry_date && \Carbon\Carbon::parse($batch->expiry_date)->startOfDay()->lt(now()->startOfDay())) {
+                            continue;
                         }
 
                         $availRes = (float) $res->quantity_reserved - (float) $res->quantity_dispatched;
@@ -144,9 +158,17 @@ class DeliveryNoteService
                             'product_id' => $orderItem->product_id,
                             'batch_id' => $res->batch_id,
                             'quantity_dispatched' => $take,
+                            'entered_uom_id' => $orderItem->entered_uom_id ?? $orderItem->uom_id,
+                            'entered_quantity' => ($orderItem->conversion_factor > 0) ? (int) round($take / $orderItem->conversion_factor) : (int) round($take),
+                            'conversion_factor' => $orderItem->conversion_factor ?? 1.0,
                         ]);
 
                         $neededToAllocate -= $take;
+                    }
+
+                    if ($neededToAllocate > 0) {
+                        $prodName = $orderItem->product?->product_name ?? "Product #{$orderItem->product_id}";
+                        throw new Exception("Only expired stock is available for {$prodName}");
                     }
                 }
             }

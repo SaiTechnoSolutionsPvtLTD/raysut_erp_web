@@ -22,6 +22,9 @@ class WholesaleQuotationItem extends Model
         'vat_rate',
         'vat_amount',
         'line_total',
+        'entered_uom_id',
+        'entered_quantity',
+        'conversion_factor',
     ];
 
     protected $casts = [
@@ -30,6 +33,8 @@ class WholesaleQuotationItem extends Model
         'vat_rate' => 'decimal:2',
         'vat_amount' => 'decimal:3',
         'line_total' => 'decimal:3',
+        'entered_quantity' => 'decimal:2',
+        'conversion_factor' => 'decimal:6',
     ];
 
     public function quotation(): BelongsTo
@@ -45,5 +50,10 @@ class WholesaleQuotationItem extends Model
     public function uom(): BelongsTo
     {
         return $this->belongsTo(Uom::class, 'uom_id', 'uom_id');
+    }
+
+    public function enteredUom(): BelongsTo
+    {
+        return $this->belongsTo(Uom::class, 'entered_uom_id', 'uom_id');
     }
 }

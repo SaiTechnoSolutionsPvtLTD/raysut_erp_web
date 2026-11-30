@@ -243,8 +243,8 @@ class BranchManagement extends Component
         $branch = $this->findBranch($this->branchId);
         $this->authorize('update', $branch);
 
-        if (! in_array($branch->branch_type, ['RETAIL', 'MIXED'])) {
-            $this->addError('new_counter_code', 'Counters can only be added to RETAIL or MIXED branches.');
+        if (! in_array($branch->branch_type, ['RETAIL', 'MIXED', 'GROCERY'])) {
+            $this->addError('new_counter_code', 'Counters can only be added to RETAIL, GROCERY or MIXED branches.');
             return;
         }
 
@@ -259,13 +259,15 @@ class BranchManagement extends Component
             return;
         }
 
+        $counterChannel = $branch->branch_type === 'GROCERY' ? 'GROCERY' : 'RETAIL';
+
         $counter = new Counter();
         $counter->forceFill([
             'branch_id'     => $branch->branch_id,
             'counter_code'  => $data['new_counter_code'],
             'counter_name'  => $data['new_counter_name'],
             'terminal_id'   => $data['new_counter_terminal_id'] ?: null,
-            'sales_channel' => 'RETAIL',
+            'sales_channel' => $counterChannel,
             'is_active'     => true,
         ])->save();
 

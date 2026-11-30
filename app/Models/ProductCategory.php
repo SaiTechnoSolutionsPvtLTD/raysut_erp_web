@@ -27,13 +27,43 @@ class ProductCategory extends Model
         'service_charge_ontrade_rate',
         'stamp_charge_item_code',
         'is_active',
+        'grocery_allowed',
+        'ecommerce_allowed',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'grocery_allowed' => 'boolean',
+        'ecommerce_allowed' => 'boolean',
         'service_charge_pos_rate' => 'decimal:4',
         'service_charge_ontrade_rate' => 'decimal:4',
     ];
+
+    public function isGroceryAllowed(): bool
+    {
+        if ($this->grocery_allowed) {
+            return true;
+        }
+
+        if ($this->parent_category_id) {
+            return (bool) ($this->parent?->isGroceryAllowed() ?? false);
+        }
+
+        return false;
+    }
+
+    public function isEcommerceAllowed(): bool
+    {
+        if ($this->ecommerce_allowed) {
+            return true;
+        }
+
+        if ($this->parent_category_id) {
+            return (bool) ($this->parent?->isEcommerceAllowed() ?? false);
+        }
+
+        return false;
+    }
 
     public function parent()
     {
@@ -49,4 +79,8 @@ class ProductCategory extends Model
     {
         return $this->hasMany(Product::class, 'category_id', 'category_id');
     }
+}
+
+if (! class_exists('App\Models\Category', false)) {
+    class_alias(ProductCategory::class, 'App\Models\Category');
 }

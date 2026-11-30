@@ -19,10 +19,15 @@ class DeliveryNoteItem extends Model
         'product_id',
         'batch_id',
         'quantity_dispatched',
+        'entered_uom_id',
+        'entered_quantity',
+        'conversion_factor',
     ];
 
     protected $casts = [
         'quantity_dispatched' => 'decimal:2',
+        'entered_quantity' => 'decimal:2',
+        'conversion_factor' => 'decimal:6',
     ];
 
     public function deliveryNote(): BelongsTo
@@ -43,5 +48,10 @@ class DeliveryNoteItem extends Model
     public function batch(): BelongsTo
     {
         return $this->belongsTo(StockBatch::class, 'batch_id', 'batch_id');
+    }
+
+    public function enteredUom(): BelongsTo
+    {
+        return $this->belongsTo(Uom::class, 'entered_uom_id', 'uom_id');
     }
 }

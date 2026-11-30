@@ -33,12 +33,22 @@ class Warehouse extends Model
 
     public function scopeRetail(Builder $query): Builder
     {
-        return $query->where('sales_channel', 'RETAIL');
+        return $query->whereIn('sales_channel', ['RETAIL', 'ALL']);
+    }
+
+    public function scopeGrocery(Builder $query): Builder
+    {
+        return $query->whereIn('sales_channel', ['GROCERY', 'ALL']);
     }
 
     public function scopeWholesale(Builder $query): Builder
     {
-        return $query->where('sales_channel', 'WHOLESALE');
+        return $query->whereIn('sales_channel', ['WHOLESALE', 'ALL']);
+    }
+
+    public function isChannelAllowed(string $channel): bool
+    {
+        return $this->sales_channel === 'ALL' || $this->sales_channel === $channel;
     }
 
     public function company(): BelongsTo

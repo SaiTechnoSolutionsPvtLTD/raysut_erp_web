@@ -263,9 +263,9 @@
                                                                 {{ $stk['duty'] }}
                                                             </span>
                                                         </td>
-                                                        <td class="px-4 py-2 text-right font-mono">{{ number_format($stk['on_hand'], 2) }}</td>
-                                                        <td class="px-4 py-2 text-right font-mono text-amber-600 font-semibold">{{ number_format($stk['reserved'], 2) }}</td>
-                                                        <td class="px-4 py-2 text-right font-mono text-emerald-600 font-semibold">{{ number_format($stk['available'], 2) }}</td>
+                                                        <td class="px-4 py-2 text-right font-mono">{{ number_format((int)round($stk['on_hand']), 0) }}</td>
+                                                        <td class="px-4 py-2 text-right font-mono text-amber-600 font-semibold">{{ number_format((int)round($stk['reserved']), 0) }}</td>
+                                                        <td class="px-4 py-2 text-right font-mono text-emerald-600 font-semibold">{{ number_format((int)round($stk['available']), 0) }}</td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>

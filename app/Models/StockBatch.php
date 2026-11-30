@@ -21,16 +21,28 @@ class StockBatch extends Model
         'expiry_date',
         'source_grn_id',
         'duty_status',
+        'cost_per_unit',
+        'expiry_action',
+        'expiry_action_note',
+        'expiry_action_by',
+        'expiry_action_at',
     ];
 
     protected $casts = [
         'manufacture_date' => 'date',
         'expiry_date' => 'date',
+        'cost_per_unit' => 'decimal:3',
+        'expiry_action_at' => 'datetime',
     ];
 
     public function getBatchNoAttribute(): ?string
     {
         return $this->batch_number;
+    }
+
+    public function actionBy()
+    {
+        return $this->belongsTo(User::class, 'expiry_action_by', 'user_id');
     }
 
     public function product()

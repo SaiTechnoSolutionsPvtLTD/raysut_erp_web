@@ -16,8 +16,13 @@ class SalesInvoice extends Model
     protected $table = 'sales_invoices';
     protected $primaryKey = 'invoice_id';
 
+    protected $attributes = [
+        'order_channel' => 'WHOLESALE',
+    ];
+
     protected $fillable = [
         'invoice_no',
+        'order_channel',
         'sales_order_id',
         'delivery_note_id',
         'customer_id',
@@ -30,6 +35,7 @@ class SalesInvoice extends Model
         'packing_charge',
         'packing_vat_rate',
         'packing_vat_amount',
+        'is_packing_manual',
         'vat_total',
         'grand_total',
         'amount_paid',
@@ -42,6 +48,7 @@ class SalesInvoice extends Model
     ];
 
     protected $casts = [
+        'order_channel' => 'string',
         'invoice_date' => 'date',
         'due_date' => 'date',
         'payment_terms_days' => 'integer',
@@ -49,6 +56,7 @@ class SalesInvoice extends Model
         'packing_charge' => 'decimal:3',
         'packing_vat_rate' => 'decimal:2',
         'packing_vat_amount' => 'decimal:3',
+        'is_packing_manual' => 'boolean',
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'amount_paid' => 'decimal:3',

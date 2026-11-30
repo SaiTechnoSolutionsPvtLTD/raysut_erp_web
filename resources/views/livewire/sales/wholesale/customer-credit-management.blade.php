@@ -319,12 +319,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Payment Term *</label>
-                            <select wire:model.live="paymentTermId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
-                                <option value="">Select Payment Term</option>
-                                @foreach($paymentTerms as $term)
-                                    <option value="{{ $term->payment_term_id }}">{{ $term->term_name }} ({{ $term->days }} {{ Str::plural('day', $term->days) }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model.live="paymentTermId" :options="collect($paymentTerms)->map(fn($term) => ['id' => $term->payment_term_id, 'label' => $term->term_name . ' (' . $term->days . ' days)'])" placeholder="Select Payment Term..." class="w-full h-9 text-xs" />
                             <input type="hidden" wire:model="paymentTermsDays">
                             @error('paymentTermId') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                             @error('paymentTermsDays') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror

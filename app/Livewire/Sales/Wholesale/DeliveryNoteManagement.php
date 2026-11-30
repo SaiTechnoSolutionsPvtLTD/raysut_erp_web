@@ -169,7 +169,9 @@ class DeliveryNoteManagement extends Component
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.order_item_id' => ['required', 'exists:sales_order_items,item_id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.001'],
+            'items.*.quantity' => ['required', 'integer', 'min:0'],
+        ], [
+            'items.*.quantity.integer' => 'Quantity must be a whole number.',
         ]);
 
         // Filter items with quantity > 0

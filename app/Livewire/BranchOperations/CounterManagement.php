@@ -6,8 +6,8 @@ use App\Models\AuditLog;
 use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\Counter;
-use App\Models\RetailSale;
 use App\Models\User;
+use App\Models\Warehouse;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,6 +22,7 @@ class CounterManagement extends Component
     // Filters
     public string $search = '';
     public string $branch_filter = '';
+    public string $channel_filter = '';
     public string $status_filter = '';
 
     // Modal state
@@ -32,6 +33,8 @@ class CounterManagement extends Component
     public string $counter_code = '';
     public string $counter_name = '';
     public ?int $branch_id = null;
+    public ?int $warehouse_id = null;
+    public string $sales_channel = 'RETAIL';
     public string $terminal_id = '';
     public ?int $assigned_user_id = null;
     public bool $is_active = true;
@@ -50,9 +53,11 @@ class CounterManagement extends Component
             'branch_id' => [
                 'required',
                 Rule::exists('branches', 'branch_id')->where(function ($query) {
-                    $query->whereIn('branch_type', ['RETAIL', 'MIXED']);
+                    $query->whereIn('branch_type', ['RETAIL', 'MIXED', 'GROCERY']);
                 }),
             ],
+            'sales_channel' => ['required', Rule::in(['RETAIL', 'GROCERY'])],
+            'warehouse_id' => ['nullable', 'exists:warehouses,warehouse_id'],
             'terminal_id' => ['nullable', 'string', 'max:100'],
             'assigned_user_id' => ['nullable', 'exists:users,user_id'],
             'is_active' => ['boolean'],
@@ -69,6 +74,11 @@ class CounterManagement extends Component
         $this->resetPage();
     }
 
+    public function updatingChannelFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatingStatusFilter(): void
     {
         $this->resetPage();
@@ -76,7 +86,7 @@ class CounterManagement extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['search', 'branch_filter', 'status_filter']);
+        $this->reset(['search', 'branch_filter', 'channel_filter', 'status_filter']);
         $this->resetPage();
     }
 
@@ -86,28 +96,39 @@ class CounterManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to CREATE counters.');
         }
 
-        $this->reset(['counter_id', 'counter_code', 'counter_name', 'terminal_id', 'assigned_user_id']);
+        $this->reset(['counter_id', 'counter_code', 'counter_name', 'terminal_id', 'assigned_user_id', 'warehouse_id']);
         $this->isEdit = false;
         $this->is_active = true;
+        $this->sales_channel = 'RETAIL';
 
-        // Default to active branch or first available retail/mixed branch
+        // Default to active branch or first available retail/mixed/grocery branch
         $user = auth()->user();
         if ($activeBranchId = session('active_branch_id')) {
             $b = Branch::find($activeBranchId);
-            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED'])) {
+            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED', 'GROCERY'])) {
                 $this->branch_id = (int) $activeBranchId;
+                if ($b->branch_type === 'GROCERY') {
+                    $this->sales_channel = 'GROCERY';
+                }
             }
         }
 
         if (! $this->branch_id && $user->default_branch_id) {
             $b = Branch::find($user->default_branch_id);
-            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED'])) {
+            if ($b && in_array($b->branch_type, ['RETAIL', 'MIXED', 'GROCERY'])) {
                 $this->branch_id = (int) $user->default_branch_id;
+                if ($b->branch_type === 'GROCERY') {
+                    $this->sales_channel = 'GROCERY';
+                }
             }
         }
 
         if (! $this->branch_id) {
-            $this->branch_id = (int) (Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED'])->value('branch_id') ?? 1);
+            $firstBranch = Branch::where('is_active', true)->whereIn('branch_type', ['RETAIL', 'MIXED', 'GROCERY'])->first();
+            $this->branch_id = (int) ($firstBranch?->branch_id ?? 1);
+            if ($firstBranch && $firstBranch->branch_type === 'GROCERY') {
+                $this->sales_channel = 'GROCERY';
+            }
         }
 
         $nextNum = (Counter::max('counter_id') ?? 0) + 1;
@@ -128,6 +149,8 @@ class CounterManagement extends Component
         $this->counter_code = $counter->counter_code;
         $this->counter_name = $counter->counter_name;
         $this->branch_id = $counter->branch_id;
+        $this->warehouse_id = $counter->warehouse_id;
+        $this->sales_channel = $counter->sales_channel ?? 'RETAIL';
         $this->terminal_id = (string) $counter->terminal_id;
         $this->assigned_user_id = $counter->assigned_user_id;
         $this->is_active = (bool) $counter->is_active;
@@ -144,13 +167,24 @@ class CounterManagement extends Component
         }
 
         $data = $this->validate();
+        $data['warehouse_id'] = ! empty($data['warehouse_id']) ? (int) $data['warehouse_id'] : null;
         $data['terminal_id'] = ! empty($data['terminal_id']) ? trim($data['terminal_id']) : null;
         $data['assigned_user_id'] = ! empty($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
-        $data['sales_channel'] = 'RETAIL';
+        $data['sales_channel'] = $this->sales_channel;
 
         $branch = Branch::find($data['branch_id']);
-        if (! $branch || ! in_array($branch->branch_type, ['RETAIL', 'MIXED'])) {
-            $this->addError('branch_id', 'Counters can only be created for RETAIL or MIXED branches.');
+        if (! $branch || ! in_array($branch->branch_type, ['RETAIL', 'MIXED', 'GROCERY'])) {
+            $this->addError('branch_id', 'Counters can only be created for RETAIL, GROCERY or MIXED branches.');
+            return;
+        }
+
+        if ($this->sales_channel === 'RETAIL' && ! in_array($branch->branch_type, ['RETAIL', 'MIXED'])) {
+            $this->addError('sales_channel', 'Retail counters can only be created for Retail or Mixed branches.');
+            return;
+        }
+
+        if ($this->sales_channel === 'GROCERY' && ! in_array($branch->branch_type, ['GROCERY', 'MIXED'])) {
+            $this->addError('sales_channel', 'Grocery counters can only be created for Grocery or Mixed branches.');
             return;
         }
 
@@ -164,28 +198,38 @@ class CounterManagement extends Component
             }
         }
 
-        if ($this->isEdit) {
+        if ($this->isEdit && $this->counter_id) {
             $counter = Counter::findOrFail($this->counter_id);
             $counter->update($data);
-            $msg = "POS Counter '{$counter->counter_name}' updated successfully.";
+            $message = "Counter '{$counter->counter_name}' updated successfully.";
+
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'module_name' => 'Branch & Shift Operations',
+                'action' => 'EDIT',
+                'record_table' => 'counters',
+                'record_id' => $counter->counter_id,
+                'details_json' => $data,
+                'ip_address' => request()->ip(),
+            ]);
         } else {
             $counter = Counter::create($data);
-            $msg = "POS Counter '{$counter->counter_name}' created successfully.";
+            $message = "Counter '{$counter->counter_name}' created successfully.";
+
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'module_name' => 'Branch & Shift Operations',
+                'action' => 'CREATE',
+                'record_table' => 'counters',
+                'record_id' => $counter->counter_id,
+                'details_json' => $data,
+                'ip_address' => request()->ip(),
+            ]);
         }
 
-        AuditLog::create([
-            'user_id' => auth()->id(),
-            'module_name' => 'Branch & Shift Operations',
-            'action' => $this->isEdit ? 'UPDATE' : 'CREATE',
-            'record_table' => 'counters',
-            'record_id' => $counter->counter_id,
-            'details_json' => ['code' => $counter->counter_code, 'name' => $counter->counter_name],
-            'ip_address' => request()->ip(),
-        ]);
-
-        session()->flash('message', $msg);
-        $this->dispatch('notify', type: 'success', title: 'Counter Saved', message: $msg);
         $this->showModal = false;
+        session()->flash('message', $message);
+        $this->dispatch('notify', type: 'success', title: 'Counter Saved', message: $message);
     }
 
     public function toggleStatus(int $id): void
@@ -213,18 +257,19 @@ class CounterManagement extends Component
         AuditLog::create([
             'user_id' => auth()->id(),
             'module_name' => 'Branch & Shift Operations',
-            'action' => 'UPDATE',
+            'action' => 'EDIT',
             'record_table' => 'counters',
             'record_id' => $counter->counter_id,
             'details_json' => ['is_active' => $counter->is_active],
             'ip_address' => request()->ip(),
         ]);
 
-        $statusLabel = $counter->is_active ? 'Active' : 'Inactive';
-        session()->flash('message', "Counter {$counter->counter_code} status updated to {$statusLabel}.");
+        $statusStr = $counter->is_active ? 'Active' : 'Inactive';
+        session()->flash('message', "Counter '{$counter->counter_name}' status updated to {$statusStr}.");
+        $this->dispatch('notify', type: 'success', title: 'Status Changed', message: "Counter '{$counter->counter_name}' status updated to {$statusStr}.");
     }
 
-    public function confirmDeleteCounter(int $id, string $name): void
+    public function confirmDeleteCounter(int $id, ?string $name = null): void
     {
         if (! auth()->user()?->hasPermission('Branch & Shift Operations', 'DELETE')) {
             abort(403, 'Unauthorized action: You do not have permission to DELETE counters.');
@@ -232,7 +277,7 @@ class CounterManagement extends Component
 
         $this->itemToDeleteType = 'POS Counter';
         $this->itemToDeleteId = $id;
-        $this->itemToDeleteName = $name;
+        $this->itemToDeleteName = $name ?? (Counter::find($id)?->counter_name ?? '');
         $this->showItemDeleteModal = true;
     }
 
@@ -276,7 +321,7 @@ class CounterManagement extends Component
             if ($hasShifts) $linked[] = 'cashier shifts';
             if ($hasSales) $linked[] = 'sales transactions';
 
-            $err = "Cannot delete POS Counter '{$counter->counter_code}' because it has recorded " . implode(', ', $linked) . '. Please deactivate the counter instead.';
+            $err = "Cannot delete POS Counter '{$counter->counter_code}' because it has recorded " . implode(', ', $linked) . '. the counter can only be deactivated, not deleted.';
             session()->flash('error', $err);
             $this->dispatch('notify', type: 'error', title: 'Cannot Delete Counter', message: $err);
             return;
@@ -303,7 +348,7 @@ class CounterManagement extends Component
     public function render()
     {
         $user = auth()->user();
-        $query = Counter::retail()->with(['branch', 'assignedCashier', 'currentShift.user'])->withCount('shifts');
+        $query = Counter::with(['branch', 'warehouse', 'assignedCashier', 'currentShift.user'])->withCount('shifts');
 
         // Branch Isolation Scope
         if ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin')) {
@@ -313,6 +358,12 @@ class CounterManagement extends Component
         } else {
             $accessibleBranchIds = $user->branches->pluck('branch_id')->push($user->default_branch_id)->filter();
             $query->whereIn('branch_id', $accessibleBranchIds);
+        }
+
+        if ($this->channel_filter !== '') {
+            $query->where('sales_channel', $this->channel_filter);
+        } else {
+            $query->whereIn('sales_channel', ['RETAIL', 'GROCERY']);
         }
 
         if ($this->search) {
@@ -332,15 +383,21 @@ class CounterManagement extends Component
         }
 
         $branches = Branch::where('is_active', true)
-            ->whereIn('branch_type', ['RETAIL', 'MIXED'])
+            ->whereIn('branch_type', ['RETAIL', 'MIXED', 'GROCERY'])
             ->orderBy('branch_name')
             ->get();
         $cashiers = User::where('is_active', true)->orderBy('full_name')->get();
+
+        $retailWarehouses = Warehouse::where('is_active', true)
+            ->whereIn('sales_channel', ['RETAIL', 'GROCERY'])
+            ->orderBy('warehouse_name')
+            ->get();
 
         return view('livewire.branch-operations.counter-management', [
             'counters' => $query->orderBy('branch_id')->orderBy('counter_code')->paginate(10),
             'branches' => $branches,
             'cashiers' => $cashiers,
+            'retailWarehouses' => $retailWarehouses,
         ])->layout('layouts.app');
     }
 }

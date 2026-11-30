@@ -27,6 +27,12 @@
                         Print 80mm Receipt
                     </a>
                 @endif
+                @if(Route::has('pos.sales.invoice'))
+                    <a href="{{ route('pos.sales.invoice', $sale->id) }}" target="_blank" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        Print Tax Invoice (A4)
+                    </a>
+                @endif
                 @if(Route::has('pos.terminal'))
                     <a href="{{ route('pos.terminal') }}" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rmsc-navy hover:bg-slate-900 text-white text-sm font-semibold rounded-xl transition">
                         POS Terminal &rarr;
@@ -58,7 +64,13 @@
             <!-- Customer & Permit -->
             <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-1.5">
                 <span class="text-xs font-semibold uppercase text-slate-400">Customer Identity</span>
-                @if($sale->customer_civil_id)
+                @if($sale->customer)
+                    <p class="text-sm font-bold text-slate-900">{{ $sale->customer->customer_name }}</p>
+                    <p class="text-xs text-slate-500 font-mono">{{ $sale->customer->customer_code }}</p>
+                    @if($sale->customer_civil_id)
+                        <p class="text-xs font-mono text-slate-600">Civil ID: {{ $sale->masked_civil_id }}</p>
+                    @endif
+                @elseif($sale->customer_civil_id)
                     <p class="text-sm font-bold font-mono text-slate-900">{{ $sale->masked_civil_id }}</p>
                     @if($sale->permitVerification)
                         <p class="text-xs text-emerald-700 font-semibold">Permit #{{ $sale->permitVerification->permit_no }}</p>
@@ -79,6 +91,12 @@
                     <span>Method:</span>
                     <span class="font-bold text-slate-800">{{ $sale->payment_method }}</span>
                 </div>
+                @if((float)$sale->discount_total > 0)
+                    <div class="flex justify-between text-xs text-emerald-600 font-semibold">
+                        <span>Promo Savings:</span>
+                        <span class="font-mono">-OMR {{ number_format((float)$sale->discount_total, 3) }}</span>
+                    </div>
+                @endif
                 <div class="flex justify-between text-xs text-slate-600">
                     <span>VAT (5%):</span>
                     <span class="font-mono font-semibold">OMR {{ number_format((float)$sale->vat_total, 3) }}</span>
@@ -103,7 +121,7 @@
                             <th class="py-3 px-5">Product Description</th>
                             <th class="py-3 px-5">Batch #</th>
                             <th class="py-3 px-5">UOM</th>
-                            <th class="py-3 px-5 text-right">Quantity</th>
+                            <th class="py-3 px-5 text-right">Quantity (CTN | Base)</th>
                             <th class="py-3 px-5 text-right">Unit Price</th>
                             <th class="py-3 px-5 text-right">VAT</th>
                             <th class="py-3 px-5 text-right">Line Total</th>
@@ -114,18 +132,25 @@
                             <tr>
                                 <td class="py-3 px-5 text-slate-400">{{ $i + 1 }}</td>
                                 <td class="py-3 px-5">
-                                    <span class="font-semibold text-slate-900">{{ $item->product?->product_name ?? 'N/A' }}</span>
-                                    <span class="block text-xs font-mono text-slate-400">{{ $item->product?->sku_code }}</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-slate-900">{{ $item->product?->product_name ?? 'N/A' }}</span>
+                                        @if($item->is_free)
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-3xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">FREE</span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-3 px-5 font-mono text-slate-700">
                                     {{ $item->batch?->batch_number ?? ($item->batch_id ? "#{$item->batch_id}" : 'N/A') }}
                                 </td>
                                 <td class="py-3 px-5 text-slate-600">{{ $item->uom?->uom_name ?? $item->product?->uom?->uom_name ?? 'Units' }}</td>
-                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">
-                                    {{ number_format((float)$item->quantity, 2) }}
+                                <td class="py-3 px-5 text-right">
+                                    <x-qty-display :product="$item->product" :base-qty="$item->quantity" />
                                 </td>
                                 <td class="py-3 px-5 text-right font-mono text-slate-700">
                                     {{ number_format((float)$item->unit_price, 3) }}
+                                    @if((float)$item->discount_amount > 0)
+                                        <span class="block text-3xs text-emerald-600 font-bold">-{{ number_format((float)$item->discount_amount, 3) }}</span>
+                                    @endif
                                 </td>
                                 <td class="py-3 px-5 text-right font-mono text-amber-700">
                                     {{ number_format((float)$item->vat_amount, 3) }}
@@ -184,9 +209,9 @@
                                         </span>
                                     </td>
                                     <td class="py-3 px-5 text-right font-mono font-bold {{ (float)$mov->quantity < 0 ? 'text-amber-800' : 'text-emerald-700' }}">
-                                        {{ (float)$mov->quantity > 0 ? '+' : '' }}{{ number_format((float)$mov->quantity, 2) }}
+                                        {{ (float)$mov->quantity > 0 ? '+' : '' }}{{ number_format((int)round((float)$mov->quantity), 0) }}
                                     </td>
-                                    <td class="py-3 px-5 text-right font-mono text-slate-700 font-semibold">{{ number_format((float)$mov->balance_after, 2) }}</td>
+                                    <td class="py-3 px-5 text-right font-mono text-slate-700 font-semibold">{{ number_format((int)round((float)$mov->balance_after), 0) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

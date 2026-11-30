@@ -177,7 +177,7 @@
             <td>
                 <div class="lnc-co-name">{{ $co['name'] }}</div>
                 <div class="lnc-co-line">{{ $co['address'] }}</div>
-                <div class="lnc-co-line">VAT No: {{ $co['vat_no'] }}</div>
+               
                 @if($co['phone'])<div class="lnc-co-line">Phone: {{ $co['phone'] }}</div>@endif
                 @if($co['email'])<div class="lnc-co-line">Email: {{ $co['email'] }}</div>@endif
             </td>
@@ -189,7 +189,7 @@
         </tr>
     </table>
 
-    <div class="lnc-title">Delivery Note <span style="font-weight:400;">&middot; مذكرة تسليم</span></div>
+    <div class="lnc-title">DELIVERY NOTE <span style="font-weight:400;">&middot; مذكرة تسليم</span></div>
 
     {{-- ===== Meta grid ===== --}}
     <table class="lnc-meta">
@@ -265,13 +265,12 @@
                     <td class="num">{{ $i + 1 }}</td>
                     <td>
                         {{ $item->product?->product_name ?? 'N/A' }}
-                        <div class="sub">SKU: {{ $item->product?->sku_code ?? '-' }}</div>
                     </td>
                     <td class="c" style="word-break: break-all;">{{ $hsn }}</td>
                     <td style="word-break: break-all;">{{ $batchNo ?? 'UNBATCHED' }}</td>
                     <td class="c">{{ str_replace('_', ' ', $dutyStatus) }}</td>
                     <td class="c">{{ $uom }}</td>
-                    <td class="r num">{{ number_format($qty, 2) }}</td>
+                    <td class="r num">{{ number_format((int)round($qty), 0) }}</td>
                 </tr>
             @empty
                 <tr><td colspan="7" class="c" style="padding: 16px;">No line items on this delivery note.</td></tr>
@@ -281,10 +280,33 @@
         <tfoot>
             <tr>
                 <td colspan="6" class="r">Total</td>
-                <td class="r num">{{ number_format($totalDispatched, 2) }}</td>
+                <td class="r num">{{ number_format((int)round($totalDispatched), 0) }}</td>
             </tr>
         </tfoot>
     </table>
+
+    {{-- ===== Other Charges (directly after items) ===== --}}
+    @php
+        $packingCharge = (float) ($deliveryNote->salesOrder?->packing_charge ?? 0);
+    @endphp
+    @if($packingCharge > 0)
+    <table class="lnc-items" style="border-top: 0; margin-top: -1px;">
+        <thead>
+            <tr>
+                <th colspan="5" style="text-align: left; background: #E5E5E5; padding: 4px 6px;">Other Charges</th>
+                <th style="width: 100px;">Details</th>
+                <th style="width: 76px;">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td colspan="5" class="b">Packing charge</td>
+                <td class="c">Included in sales order</td>
+                <td class="c b">VERIFIED</td>
+            </tr>
+        </tbody>
+    </table>
+    @endif
 
     {{-- ===== Dispatch summary ===== --}}
     <table class="lnc-sum">
@@ -296,7 +318,7 @@
             <td class="right">
                 <table class="lnc-tot">
                     <tr><td class="k">Line Items</td><td class="v num">{{ $lineCount }}</td></tr>
-                    <tr class="grand"><td class="k">Total Dispatched</td><td class="v num">{{ number_format($totalDispatched, 2) }}</td></tr>
+                    <tr class="grand"><td class="k">Total Dispatched</td><td class="v num">{{ number_format((int)round($totalDispatched), 0) }}</td></tr>
                 </table>
             </td>
         </tr>

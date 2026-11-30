@@ -20,12 +20,17 @@ class StockAdjustmentItem extends Model
         'system_quantity',
         'counted_quantity',
         'variance_quantity',
+        'entered_uom_id',
+        'entered_quantity',
+        'conversion_factor',
     ];
 
     protected $casts = [
         'system_quantity' => 'decimal:2',
         'counted_quantity' => 'decimal:2',
         'variance_quantity' => 'decimal:2',
+        'entered_quantity' => 'decimal:2',
+        'conversion_factor' => 'decimal:6',
     ];
 
     public function adjustment()
@@ -36,5 +41,10 @@ class StockAdjustmentItem extends Model
     public function batch()
     {
         return $this->belongsTo(StockBatch::class, 'batch_id', 'batch_id');
+    }
+
+    public function enteredUom()
+    {
+        return $this->belongsTo(Uom::class, 'entered_uom_id', 'uom_id');
     }
 }

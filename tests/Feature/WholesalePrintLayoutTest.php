@@ -154,8 +154,8 @@ class WholesalePrintLayoutTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('WHOLESALE QUOTATION');
-        $response->assertSee('Billed To:');
-        $response->assertSee('Total In Words');
+        $response->assertSee('Buyer (Bill to)');
+        $response->assertSee('Amount Chargeable (in words)');
         $response->assertSee($quotation->quote_no);
         $response->assertSee('LNC Plasto Industries Client LLC');
     }
@@ -199,8 +199,8 @@ class WholesalePrintLayoutTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('DELIVERY NOTE');
-        $response->assertSee('Ship To (Consignee):');
-        $response->assertSee('Buyer (Billed To):');
+        $response->assertSee('Consignee (Ship to)');
+        $response->assertSee('Buyer (Bill to)');
         $response->assertSee($deliveryNote->dn_no);
         $response->assertDontSee('Rate');
         $response->assertDontSee('Amount (excl. VAT)');
@@ -247,9 +247,114 @@ class WholesalePrintLayoutTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('TAX INVOICE');
-        $response->assertSee('Billed To');
-        $response->assertSee('Total In Words');
-        $response->assertSee('Authorized Signatory');
+        $response->assertSee('Buyer (Bill to)');
+        $response->assertSee('Amount Chargeable (in words)');
+        $response->assertSee('Authorised Signatory');
         $response->assertSee($invoice->invoice_no);
+    }
+
+    #[Test]
+    public function sales_order_print_renders_with_sample_markers(): void
+    {
+        $soService = app(SalesOrderService::class);
+        $order = $soService->create([
+            'customer_id' => $this->customer->customer_id,
+            'branch_id' => $this->branch->branch_id,
+            'warehouse_id' => $this->warehouse->warehouse_id,
+            'payment_terms_days' => 45,
+            'notes' => 'Sales order print sample test notes',
+        ], [
+            [
+                'product_id' => $this->product->product_id,
+                'quantity' => 10,
+                'unit_price' => 15.500,
+                'vat_rate' => 5.0,
+            ]
+        ], $this->user);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('wholesale.orders.print', $order));
+
+        $response->assertStatus(200);
+        $response->assertSee('SALES ORDER');
+        $response->assertSee('Buyer (Customer)');
+        $response->assertSee('Amount Chargeable (in words)');
+        $response->assertSee($order->order_no);
+        $response->assertSee('LNC Plasto Industries Client LLC');
+    }
+
+    #[Test]
+    public function harbor_invoice_print_renders_with_sample_markers(): void
+    {
+        $soService = app(SalesOrderService::class);
+        $invService = app(InvoiceService::class);
+        $dnService = app(DeliveryNoteService::class);
+
+        $bondedWarehouse = Warehouse::firstOrCreate([
+            'warehouse_code' => 'WH-HARBOR-PRINT-BOND',
+        ], [
+            'company_id' => $this->branch->company_id,
+            'branch_id' => $this->branch->branch_id,
+            'warehouse_name' => 'Harbor Print Bonded Store',
+            'warehouse_type' => 'DUTY_FREE_BONDED',
+            'is_active' => true,
+        ]);
+
+        $bondedBatch = StockBatch::firstOrCreate(['batch_number' => 'BATCH-HARBOR-BOND-01'], [
+            'product_id' => $this->product->product_id,
+            'duty_status' => 'DUTY_FREE_BONDED',
+            'cost_per_unit' => 8.000,
+            'expiry_date' => now()->addYear(),
+        ]);
+
+        WarehouseStock::firstOrCreate([
+            'warehouse_id' => $bondedWarehouse->warehouse_id,
+            'batch_id' => $bondedBatch->batch_id,
+        ], [
+            'product_id' => $this->product->product_id,
+            'quantity_on_hand' => 500.0,
+            'quantity_reserved' => 0.0,
+            'quantity_available' => 500.0,
+        ]);
+
+        $order = $soService->create([
+            'customer_id' => $this->customer->customer_id,
+            'branch_id' => $this->branch->branch_id,
+            'warehouse_id' => $bondedWarehouse->warehouse_id,
+            'payment_terms_days' => 30,
+            'order_channel' => 'HARBOR',
+        ], [
+            [
+                'product_id' => $this->product->product_id,
+                'quantity' => 5,
+                'unit_price' => 20.000,
+                'vat_rate' => 0.0,
+            ]
+        ], $this->user);
+
+        $order = $soService->confirm($order, $this->user);
+
+        $deliveryNote = $dnService->createAndDispatch($order, [
+            [
+                'order_item_id' => $order->items->first()->item_id,
+                'quantity' => 5,
+                'batch_id' => $bondedBatch->batch_id,
+            ]
+        ], [
+            'vehicle_no' => 'OM-7788-H',
+            'driver_name' => 'Salim Al-Busaidi',
+        ], $this->user);
+
+        $harborInvoice = $invService->postFromDeliveryNote($deliveryNote, $this->user);
+
+        $response = $this->actingAs($this->user)
+            ->get(route('wholesale.invoices.print', $harborInvoice));
+
+        $response->assertStatus(200);
+        $response->assertSee('TAX INVOICE');
+        $response->assertSee('Buyer (Bill to)');
+        $response->assertSee('Amount Chargeable (in words)');
+        $response->assertSee('Authorised Signatory');
+        $response->assertSee($harborInvoice->invoice_no);
     }
 }

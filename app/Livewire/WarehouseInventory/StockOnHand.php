@@ -77,7 +77,7 @@ class StockOnHand extends Component
         $this->resetValidation();
         $this->action_stock_id = $stockId;
         $this->action_type = $type;
-        $this->action_quantity = '1.00';
+        $this->action_quantity = '1';
         $this->action_reason = '';
         $this->showActionModal = true;
     }
@@ -85,11 +85,12 @@ class StockOnHand extends Component
     public function executeStockAction(): void
     {
         $this->validate([
-            'action_quantity' => 'required|numeric|min:0.01',
+            'action_quantity' => 'required|integer|min:1',
             'action_type' => 'required|in:reserve,release',
         ], [
             'action_quantity.required' => 'Please enter a valid quantity.',
-            'action_quantity.min' => 'Quantity must be greater than zero.',
+            'action_quantity.integer' => 'Quantity must be a whole number.',
+            'action_quantity.min' => 'Quantity must be at least 1.',
         ]);
 
         $stock = WarehouseStock::find($this->action_stock_id);
@@ -176,6 +177,8 @@ class StockOnHand extends Component
 
         $warehouses = Warehouse::orderBy('warehouse_name')->get();
 
+        $defaultPosWarehouse = app(\App\Services\PosCheckoutService::class)->resolveSaleWarehouse();
+
         $productIds = $stocks->pluck('product_id')->unique()->filter()->toArray();
         $sellableTotals = app(\App\Services\StockAvailabilityService::class)->sellableTotals($productIds);
 
@@ -195,6 +198,7 @@ class StockOnHand extends Component
                 'duty_free_bonded' => $dutyFreeCount,
             ],
             'warehouses' => $warehouses,
+            'defaultPosWarehouse' => $defaultPosWarehouse,
             'selectedStockDetails' => $selectedStockDetails,
             'actionStock' => $actionStock,
         ])->layout('layouts.app');

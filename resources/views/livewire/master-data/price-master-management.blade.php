@@ -91,13 +91,24 @@
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50/80 uppercase text-[11px] font-semibold text-slate-500 border-b border-slate-200/80">
                     <tr>
-                        <th class="px-6 py-3.5">{{ $active_tab === 'customer' ? 'Customer' : 'Supplier' }}</th>
-                        <th class="px-6 py-3.5">Product</th>
-                        <th class="px-6 py-3.5 text-center">Min Qty</th>
-                        <th class="px-6 py-3.5 text-right">Unit Price</th>
-                        <th class="px-6 py-3.5">Effective Range</th>
-                        <th class="px-6 py-3.5 text-center">Status</th>
-                        <th class="px-6 py-3.5 text-right">Actions</th>
+                        @if($active_tab === 'customer')
+                            <th class="px-5 py-3.5">Customer</th>
+                            <th class="px-5 py-3.5">Product</th>
+                            <th class="px-5 py-3.5 text-right">Unit Price</th>
+                            <th class="px-5 py-3.5 text-right">Custom Price</th>
+                            <th class="px-5 py-3.5 text-right">Difference</th>
+                            <th class="px-5 py-3.5">Effective Dates</th>
+                            <th class="px-5 py-3.5 text-center">Status</th>
+                            <th class="px-5 py-3.5 text-right">Actions</th>
+                        @else
+                            <th class="px-6 py-3.5">Supplier</th>
+                            <th class="px-6 py-3.5">Product</th>
+                            <th class="px-6 py-3.5 text-center">Min Qty</th>
+                            <th class="px-6 py-3.5 text-right">Unit Price</th>
+                            <th class="px-6 py-3.5">Effective Range</th>
+                            <th class="px-6 py-3.5 text-center">Status</th>
+                            <th class="px-6 py-3.5 text-right">Actions</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -109,10 +120,14 @@
                             $prodName = $row->product?->product_name ?? '-';
                             $skuCode = $row->product?->sku_code ?? '';
                             $currency = $active_tab === 'customer' ? 'OMR' : ($row->currency_code ?? 'OMR');
+                            $stdPrice = (float)($row->product?->pricingTiers?->firstWhere('price_tier', 'RETAIL')?->unit_price ?? $row->product?->pricingTiers?->firstWhere('price_tier', 'WHOLESALE')?->unit_price ?? $row->product?->pricingTiers?->first()?->unit_price ?? 0.0);
+                            $custPrice = (float)$row->unit_price;
+                            $diff = $custPrice - $stdPrice;
+                            $diffPct = $stdPrice > 0 ? round(($diff / $stdPrice) * 100, 1) : 0;
                         @endphp
                         <tr wire:key="price-row-{{ $rowId }}" class="hover:bg-slate-50/60 transition">
                             <!-- Party -->
-                            <td class="px-6 py-4">
+                            <td class="px-5 py-4">
                                 <div class="font-semibold text-slate-900 text-xs">{{ $partyName }}</div>
                                 @if($partyCode)
                                     <div class="text-[11px] font-mono text-slate-400">{{ $partyCode }}</div>
@@ -120,26 +135,49 @@
                             </td>
 
                             <!-- Product -->
-                            <td class="px-6 py-4">
+                            <td class="px-5 py-4">
                                 <div class="font-medium text-slate-800 text-xs">{{ $prodName }}</div>
                                 @if($skuCode)
                                     <div class="text-[11px] font-mono text-slate-400">SKU: {{ $skuCode }}</div>
                                 @endif
                             </td>
 
-                            <!-- Min Qty -->
-                            <td class="px-6 py-4 text-center font-mono text-xs text-slate-700">
-                                {{ number_format($row->min_quantity, 2) }}
-                            </td>
+                            @if($active_tab === 'customer')
+                                <!-- Unit Price (Standard) -->
+                                <td class="px-5 py-4 text-right font-mono text-xs text-slate-500">
+                                    {{ number_format($stdPrice, 3) }} OMR
+                                </td>
 
-                            <!-- Unit Price -->
-                            <td class="px-6 py-4 text-right">
-                                <span class="font-mono text-xs font-bold text-slate-900">{{ number_format($row->unit_price, 3) }}</span>
-                                <span class="text-[10px] font-mono text-slate-500 ml-1">{{ $currency }}</span>
-                            </td>
+                                <!-- Custom Price -->
+                                <td class="px-5 py-4 text-right font-mono text-xs font-bold text-slate-900">
+                                    {{ number_format($custPrice, 3) }} OMR
+                                </td>
+
+                                <!-- Difference -->
+                                <td class="px-5 py-4 text-right font-mono text-xs">
+                                    @if(abs($diff) < 0.0005)
+                                        <span class="text-slate-400">Same as standard</span>
+                                    @elseif($diff > 0)
+                                        <span class="text-emerald-700 font-semibold">+{{ number_format($diff, 3) }} (+{{ $diffPct }}%)</span>
+                                    @else
+                                        <span class="text-rose-600 font-semibold">{{ number_format($diff, 3) }} ({{ $diffPct }}%)</span>
+                                    @endif
+                                </td>
+                            @else
+                                <!-- Min Qty -->
+                                <td class="px-6 py-4 text-center font-mono text-xs text-slate-700">
+                                    {{ number_format($row->min_quantity, 0) }}
+                                </td>
+
+                                <!-- Unit Price -->
+                                <td class="px-6 py-4 text-right">
+                                    <span class="font-mono text-xs font-bold text-slate-900">{{ number_format($row->unit_price, 3) }}</span>
+                                    <span class="text-[10px] font-mono text-slate-500 ml-1">{{ $currency }}</span>
+                                </td>
+                            @endif
 
                             <!-- Effective Range -->
-                            <td class="px-6 py-4 text-xs font-mono text-slate-600">
+                            <td class="px-5 py-4 text-xs font-mono text-slate-600">
                                 <div>{{ $row->effective_from ? $row->effective_from->format('d M Y') : '-' }}</div>
                                 <div class="text-[11px] text-slate-400">
                                     to {{ $row->effective_to ? $row->effective_to->format('d M Y') : 'Open (No End)' }}
@@ -147,7 +185,7 @@
                             </td>
 
                             <!-- Status -->
-                            <td class="px-6 py-4 text-center">
+                            <td class="px-5 py-4 text-center">
                                 @if($row->is_active)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Active
@@ -284,26 +322,81 @@
                     </div>
 
                     <!-- Price & Currency / Min Qty Row -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <!-- Unit Price -->
-                        <div>
-                            <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Unit Price *</label>
-                            <div class="relative">
-                                <input type="number" step="0.001" min="0" wire:model="unit_price" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 pr-12 focus:border-rmsc-red focus:ring-rmsc-red">
-                                <span class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 font-mono text-xs pointer-events-none">
-                                    {{ $active_tab === 'customer' ? 'OMR' : $currency_code }}
-                                </span>
+                    @if($active_tab === 'customer')
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Standard Unit Price (Read-only) -->
+                            <div>
+                                <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Unit Price (Standard) <span class="text-slate-400 font-normal text-[10px] lowercase">(read-only)</span></label>
+                                <div class="relative">
+                                    <input type="text" readonly disabled value="{{ $standard_unit_price !== null ? number_format($standard_unit_price, 3) . ' OMR' : 'Select a product' }}" class="w-full h-9 rounded-xl border border-slate-200 bg-slate-100 text-xs font-mono text-slate-500 pr-4 cursor-not-allowed">
+                                </div>
+                                <span class="text-[10px] text-slate-400">Standard catalogue base price</span>
                             </div>
-                            @error('unit_price') <span class="text-rmsc-red block mt-1">{{ $message }}</span> @enderror
+
+                            <!-- Custom Price (Editable) -->
+                            <div>
+                                <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Custom Price *</label>
+                                <div class="relative">
+                                    <input type="number" step="0.001" min="0" wire:model.live="unit_price" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono font-bold text-slate-900 pr-12 focus:border-rmsc-red focus:ring-rmsc-red">
+                                    <span class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 font-mono text-xs pointer-events-none">OMR</span>
+                                </div>
+                                @error('unit_price') <span class="text-rmsc-red block mt-1 text-xs">{{ $message }}</span> @enderror
+
+                                @php
+                                    $customVal = is_numeric($unit_price) ? (float)$unit_price : null;
+                                    $diffText = '';
+                                    $diffClass = 'text-slate-500';
+                                    if ($standard_unit_price !== null && $customVal !== null) {
+                                        $diff = $customVal - $standard_unit_price;
+                                        if (abs($diff) < 0.0005) {
+                                            $diffText = 'Same as standard';
+                                            $diffClass = 'text-slate-500 font-medium';
+                                        } elseif ($diff > 0) {
+                                            $pct = $standard_unit_price > 0 ? round(($diff / $standard_unit_price) * 100, 1) : 0;
+                                            $diffText = '+' . number_format($diff, 3) . ' OMR (+' . $pct . '%)';
+                                            $diffClass = 'text-emerald-700 font-semibold';
+                                        } else {
+                                            $pct = $standard_unit_price > 0 ? round((abs($diff) / $standard_unit_price) * 100, 1) : 0;
+                                            $diffText = number_format($diff, 3) . ' OMR (-' . $pct . '%)';
+                                            $diffClass = 'text-rose-600 font-semibold';
+                                        }
+                                    }
+                                @endphp
+                                @if($diffText)
+                                    <div class="mt-1 text-xs font-mono {{ $diffClass }}">
+                                        Difference: {{ $diffText }}
+                                    </div>
+                                @endif
+                            </div>
                         </div>
 
-                        <!-- Min Quantity -->
+                        <!-- Min Quantity for Customer -->
                         <div>
                             <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Minimum Qty *</label>
-                            <input type="number" step="0.01" min="0.01" wire:model="min_quantity" placeholder="1.00" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                            <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model="min_quantity" placeholder="1" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
                             @error('min_quantity') <span class="text-rmsc-red block mt-1">{{ $message }}</span> @enderror
                         </div>
-                    </div>
+                    @else
+                        <!-- Original Supplier Unit Price & Min Qty -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Unit Price *</label>
+                                <div class="relative">
+                                    <input type="number" step="0.001" min="0" wire:model="unit_price" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 pr-12 focus:border-rmsc-red focus:ring-rmsc-red">
+                                    <span class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 font-mono text-xs pointer-events-none">
+                                        {{ $currency_code }}
+                                    </span>
+                                </div>
+                                @error('unit_price') <span class="text-rmsc-red block mt-1">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label class="block font-semibold text-slate-700 uppercase tracking-wider mb-1">Minimum Qty *</label>
+                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model="min_quantity" placeholder="1" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:border-rmsc-red focus:ring-rmsc-red">
+                                @error('min_quantity') <span class="text-rmsc-red block mt-1">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+                    @endif
 
                     @if($active_tab === 'supplier')
                         <!-- Currency for Supplier -->

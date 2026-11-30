@@ -59,6 +59,26 @@
 
         @php
             $user = auth()->user();
+            $nearExpiryBadgeCount = 0;
+            $newOnlineOrdersBadgeCount = 0;
+            $isEcommerceEnabled = (bool) config('ecommerce.enabled', false);
+            try {
+                if ($user && $user->hasPermission('Promotions & Expiry Management', 'VIEW')) {
+                    $nearExpiryBadgeCount = app(\App\Services\ExpiryService::class)->badgeCount();
+                }
+            } catch (\Throwable $e) {
+                // Defensive fallback
+            }
+            try {
+                if ($isEcommerceEnabled && $user && $user->hasPermission('Harbor, Grocery & E-Commerce', 'VIEW')) {
+                    $newOnlineOrdersBadgeCount = \Illuminate\Support\Facades\Cache::remember('rmsc_new_online_orders_count', 30, function () {
+                        return \App\Models\OnlineOrder::where('status', 'NEW')->count();
+                    });
+                }
+            } catch (\Throwable $e) {
+                // Defensive fallback
+            }
+
             $groups = [
                 [
                     'title' => 'Overview',
@@ -83,6 +103,13 @@
                     ],
                 ],
                 [
+                    'title' => 'Grocery Sales',
+                    'items' => [
+                        ['route' => 'grocery.terminal', 'match' => ['grocery.terminal*', 'grocery.receipt*'], 'label' => 'Grocery POS Billing', 'module' => ['Harbor, Grocery & E-Commerce', 'Retail & Wholesale Sales'], 'icon' => 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z'],
+                        ['route' => 'grocery.sales.index', 'match' => ['grocery.sales*'], 'label' => 'Grocery Sales & Invoices', 'module' => ['Harbor, Grocery & E-Commerce', 'Retail & Wholesale Sales'], 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+                    ],
+                ],
+                [
                     'title' => 'Wholesale Sales',
                     'items' => [
                         ['route' => 'wholesale.quotations.index', 'match' => ['wholesale.quotations.*'], 'label' => 'Wholesale Quotations', 'module' => 'Retail & Wholesale Sales', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
@@ -92,6 +119,21 @@
                         ['route' => 'wholesale.credit.index', 'match' => ['wholesale.credit.*'], 'label' => 'Customer Credit', 'module' => 'Retail & Wholesale Sales', 'icon' => 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z'],
                     ],
                 ],
+                [
+                    'title' => 'Promotions & Expiry',
+                    'items' => [
+                        ['route' => 'promotions.index', 'match' => ['promotions.*'], 'label' => 'Promotions', 'module' => 'Promotions & Expiry Management', 'icon' => 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z'],
+                        ['route' => 'expiry.index', 'match' => ['expiry.*'], 'label' => 'Near-Expiry Alerts', 'module' => 'Promotions & Expiry Management', 'badge' => $nearExpiryBadgeCount, 'icon' => 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'],
+                    ],
+                ],
+                ...( $isEcommerceEnabled ? [[
+                    'title' => 'Online Orders',
+                    'items' => [
+                        ['route' => 'ecommerce.orders.index', 'match' => ['ecommerce.orders.*'], 'label' => 'Online Orders', 'module' => 'Harbor, Grocery & E-Commerce', 'badge' => $newOnlineOrdersBadgeCount, 'icon' => 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z'],
+                        ['route' => 'ecommerce.api-keys.index', 'match' => ['ecommerce.api-keys.*'], 'label' => 'API Keys & Webhooks', 'module' => 'Harbor, Grocery & E-Commerce', 'icon' => 'M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z'],
+                    ],
+                ]] : [] ),
+                
                 [
                     'title' => 'Catalog & Partners',
                     'items' => [
@@ -103,6 +145,7 @@
                         ['route' => 'master-data.uom', 'label' => 'Units of Measure (UOM)', 'module' => 'Master Data', 'icon' => 'M3 6l3 18h12l3-18H3z'],
                         ['route' => 'master-data.tax-rates', 'label' => 'Tax & VAT Setup', 'module' => 'Master Data', 'icon' => 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l5-3 5 3z'],
                         ['route' => 'master-data.lookups', 'label' => 'Lookup Masters', 'module' => 'Master Data', 'icon' => 'M4 6h16M4 10h16M4 14h16M4 18h16'],
+                        ['route' => 'master-data.category-channels', 'label' => 'Category Channels', 'module' => 'Master Data', 'icon' => 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10'],
                     ],
                 ],
                 [
@@ -167,14 +210,26 @@
                         @foreach ($visibleItems as $item)
                             @php $active = request()->routeIs(...($item['match'] ?? [$item['route']])); @endphp
                             <a href="{{ route($item['route']) }}"
+                                @if($item['route'] === 'pos.terminal')
+                                    onmouseenter="if(!window.__posPrefetched){const l=document.createElement('link');l.rel='prefetch';l.href='{{ route('pos.terminal') }}';document.head.appendChild(l);window.__posPrefetched=true;}"
+                                @elseif($item['route'] === 'grocery.terminal')
+                                    onmouseenter="if(!window.__groceryPrefetched){const l=document.createElement('link');l.rel='prefetch';l.href='{{ route('grocery.terminal') }}';document.head.appendChild(l);window.__groceryPrefetched=true;}"
+                                @endif
                                 data-active="{{ $active ? 'true' : 'false' }}"
-                                class="relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors
+                                class="relative flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors
                                        {{ $active ? 'bg-rmsc-red text-white font-semibold' : 'text-slate-300 font-medium hover:bg-slate-700/40 hover:text-white' }}">
-                                <svg class="w-[18px] h-[18px] shrink-0 {{ $active ? 'text-white' : 'text-slate-400' }}"
-                                     fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="{{ $item['icon'] }}"/>
-                                </svg>
-                                <span>{{ $item['label'] }}</span>
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-[18px] h-[18px] shrink-0 {{ $active ? 'text-white' : 'text-slate-400' }}"
+                                         fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="{{ $item['icon'] }}"/>
+                                    </svg>
+                                    <span>{{ $item['label'] }}</span>
+                                </div>
+                                @if(!empty($item['badge']) && $item['badge'] > 0)
+                                    <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-600 text-white leading-none">
+                                        {{ $item['badge'] }}
+                                    </span>
+                                @endif
                             </a>
                         @endforeach
                     </div>

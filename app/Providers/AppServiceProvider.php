@@ -30,6 +30,7 @@ use App\Policies\SalesOrderPolicy;
 use App\Policies\TaxVatRatePolicy;
 use App\Policies\UomPolicy;
 use App\Policies\WholesaleQuotationPolicy;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -59,6 +60,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Prevent destructive commands (migrate:fresh, db:wipe, etc.) in production or when PROTECT_DB is set
+        DB::prohibitDestructiveCommands($this->app->isProduction() || env('PROTECT_DB', false));
+
         Gate::policy(CashierShift::class, CashierShiftPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
         Gate::policy(Counter::class, CounterPolicy::class);
@@ -79,5 +83,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(FacilityType::class, FacilityTypePolicy::class);
         Gate::policy(Uom::class, UomPolicy::class);
         Gate::policy(TaxVatRate::class, TaxVatRatePolicy::class);
+
+        // Promotions Policy
+        Gate::policy(\App\Models\Promotion::class, \App\Policies\PromotionPolicy::class);
     }
 }

@@ -19,11 +19,16 @@ class DutyPaidConversionItem extends Model
         'batch_id',
         'quantity_converted',
         'duty_paid_unit_cost',
+        'entered_uom_id',
+        'entered_quantity',
+        'conversion_factor',
     ];
 
     protected $casts = [
         'quantity_converted' => 'decimal:2',
         'duty_paid_unit_cost' => 'decimal:3',
+        'entered_quantity' => 'decimal:2',
+        'conversion_factor' => 'decimal:6',
     ];
 
     public function conversion()
@@ -34,5 +39,10 @@ class DutyPaidConversionItem extends Model
     public function batch()
     {
         return $this->belongsTo(StockBatch::class, 'batch_id', 'batch_id');
+    }
+
+    public function enteredUom()
+    {
+        return $this->belongsTo(Uom::class, 'entered_uom_id', 'uom_id');
     }
 }

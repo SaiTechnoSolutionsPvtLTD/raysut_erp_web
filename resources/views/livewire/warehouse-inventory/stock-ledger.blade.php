@@ -80,7 +80,7 @@
         <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 shadow-xs flex items-center justify-between min-w-0">
             <div class="min-w-0">
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total On-Hand</span>
-                <p class="text-base font-bold text-slate-900 font-mono mt-0.5 truncate">{{ number_format($summary['on_hand'], 2) }}</p>
+                <p class="text-base font-bold text-slate-900 font-mono mt-0.5 truncate">{{ number_format((int)round((float)$summary['on_hand']), 0) }}</p>
             </div>
             <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
@@ -89,7 +89,7 @@
         <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 shadow-xs flex items-center justify-between min-w-0">
             <div class="min-w-0">
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Reserved (Orders)</span>
-                <p class="text-base font-bold text-amber-700 font-mono mt-0.5 truncate">{{ number_format($summary['reserved'], 2) }}</p>
+                <p class="text-base font-bold text-amber-700 font-mono mt-0.5 truncate">{{ number_format((int)round((float)$summary['reserved']), 0) }}</p>
             </div>
             <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -98,7 +98,7 @@
         <div class="bg-white rounded-xl border border-slate-200/80 p-3.5 shadow-xs flex items-center justify-between min-w-0">
             <div class="min-w-0">
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Available to Sell</span>
-                <p class="text-base font-bold text-emerald-700 font-mono mt-0.5 truncate">{{ number_format($summary['available'], 2) }}</p>
+                <p class="text-base font-bold text-emerald-700 font-mono mt-0.5 truncate">{{ number_format((int)round((float)$summary['available']), 0) }}</p>
             </div>
             <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -116,7 +116,7 @@
                         <th class="py-3 px-3">Location</th>
                         <th class="py-3 px-3">Product / Batch</th>
                         <th class="py-3 px-3">Movement</th>
-                        <th class="py-3 px-3 text-right">Qty</th>
+                        <th class="py-3 px-3 text-right">Qty (CTN | Base)</th>
                         <th class="py-3 px-3 text-right">Balance</th>
                         <th class="py-3 px-4">Reference</th>
                     </tr>
@@ -171,13 +171,13 @@
                             </td>
 
                             {{-- Qty --}}
-                            <td class="py-3 px-3 text-right font-mono font-bold whitespace-nowrap {{ (float)$entry->quantity < 0 ? 'text-amber-800' : 'text-emerald-700' }}">
-                                {{ (float)$entry->quantity > 0 ? '+' : '' }}{{ number_format((float)$entry->quantity, 2) }}
+                            <td class="py-3 px-3 text-right whitespace-nowrap {{ (float)$entry->quantity < 0 ? 'text-amber-800' : 'text-emerald-700' }}">
+                                <span class="font-mono font-bold mr-0.5">{{ (float)$entry->quantity > 0 ? '+' : '-' }}</span><x-qty-display :product="$entry->product" :base-qty="abs((float)$entry->quantity)" :compact="true" />
                             </td>
 
                             {{-- Balance --}}
-                            <td class="py-3 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
-                                {{ number_format((float)$entry->balance_after, 2) }}
+                            <td class="py-3 px-3 text-right whitespace-nowrap">
+                                <x-qty-display :product="$entry->product" :base-qty="(float)$entry->balance_after" :compact="true" />
                             </td>
 
                             {{-- Reference --}}

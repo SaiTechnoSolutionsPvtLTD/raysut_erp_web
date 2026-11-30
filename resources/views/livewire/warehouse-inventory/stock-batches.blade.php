@@ -238,9 +238,8 @@
                                         </td>
 
                                         <!-- Physical On-Hand -->
-                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                                            {{ number_format((float)$totalOnHand, 2) }}
-                                            <span class="text-[10px] text-slate-400 font-normal ml-0.5">{{ $b->product?->uom?->uom_code ?? '' }}</span>
+                                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                            <x-qty-display :product="$b->product" :base-qty="$totalOnHand" :compact="true" />
                                         </td>
 
                                         <!-- Actions -->
@@ -517,9 +516,23 @@
                                                 <div class="font-semibold text-slate-800">{{ $st->warehouse?->warehouse_name }}</div>
                                                 <span class="text-[10px] text-slate-400 font-mono block mt-0.5">{{ $st->warehouse?->warehouse_code }}</span>
                                             </td>
-                                            <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ number_format((float)$st->quantity_on_hand, 2) }}</td>
-                                            <td class="py-2.5 px-4 text-right font-mono font-bold text-amber-600">{{ number_format((float)$st->quantity_reserved, 2) }}</td>
-                                            <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-600">{{ number_format((float)$st->quantity_available, 2) }}</td>
+                                            <td class="py-2.5 px-4 text-right">
+                                                <x-qty-display :product="$selectedBatchDetails->product" :base-qty="$st->quantity_on_hand" :compact="true" />
+                                            </td>
+                                            <td class="py-2.5 px-4 text-right">
+                                                @if((float)$st->quantity_reserved > 0)
+                                                    <x-qty-display :product="$selectedBatchDetails->product" :base-qty="$st->quantity_reserved" :compact="true" />
+                                                @else
+                                                    <span class="font-mono text-slate-400">0</span>
+                                                @endif
+                                            </td>
+                                            <td class="py-2.5 px-4 text-right">
+                                                @if((float)$st->quantity_available > 0)
+                                                    <x-qty-display :product="$selectedBatchDetails->product" :base-qty="$st->quantity_available" :compact="true" />
+                                                @else
+                                                    <span class="font-mono text-slate-400">0</span>
+                                                @endif
+                                            </td>
                                         </tr>
                                     @empty
                                         <tr>

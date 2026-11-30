@@ -281,14 +281,16 @@
 
                 <div class="p-6 space-y-4">
                     @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin') || count($branches) > 1)
+                    @php
+                        $shiftBranchOptions = $branches->map(fn($b) => [
+                            'id' => (string)$b->branch_id,
+                            'label' => $b->branch_name,
+                            'sublabel' => $b->branch_code,
+                        ])->all();
+                    @endphp
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Facility</label>
-                        <select wire:model.live="openBranchId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
-                            <option value="">All Branches (All Counters)</option>
-                            @foreach($branches as $b)
-                                <option value="{{ $b->branch_id }}">{{ $b->branch_code }} - {{ $b->branch_name }}</option>
-                            @endforeach
-                        </select>
+                        <x-searchable-select wire:model.live="openBranchId" :options="$shiftBranchOptions" placeholder="All Branches (All Counters)" class="w-full h-9 rounded-xl" />
                     </div>
                     @endif
 
@@ -336,16 +338,22 @@
                     </div>
 
                     @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
+                    @php
+                        $shiftCashierOptions = collect([[
+                            'id' => (string)auth()->id(),
+                            'label' => 'Myself (' . auth()->user()->full_name . ') [Admin Operator]',
+                            'sublabel' => auth()->user()->username,
+                        ]])->concat(
+                            $cashiers->filter(fn($c) => $c->user_id !== auth()->id())->map(fn($c) => [
+                                'id' => (string)$c->user_id,
+                                'label' => $c->full_name,
+                                'sublabel' => $c->username,
+                            ])
+                        )->all();
+                    @endphp
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Cashier / Shift Operator *</label>
-                        <select wire:model.live="openCashierId" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 text-xs font-medium focus:border-rmsc-red focus:ring-rmsc-red pl-3 pr-9 truncate">
-                            <option value="{{ auth()->id() }}">Myself ({{ auth()->user()->full_name }}) [Admin Operator]</option>
-                            @foreach($cashiers as $c)
-                                @if($c->user_id !== auth()->id())
-                                    <option value="{{ $c->user_id }}">{{ $c->full_name }} ({{ $c->username }})</option>
-                                @endif
-                            @endforeach
-                        </select>
+                        <x-searchable-select wire:model.live="openCashierId" :options="$shiftCashierOptions" placeholder="Select Cashier..." class="w-full h-9 rounded-xl" />
                         <p class="text-[11px] text-slate-400 mt-1">Super Admin can open on behalf of an assigned cashier or as admin operator.</p>
                         @error('openCashierId') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                     </div>

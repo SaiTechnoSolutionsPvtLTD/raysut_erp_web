@@ -49,6 +49,11 @@ class DutyAssessment extends Model
         return $this->hasMany(LandedCostComponent::class, 'assessment_id', 'assessment_id');
     }
 
+    public function items()
+    {
+        return $this->hasMany(DutyAssessmentItem::class, 'assessment_id', 'assessment_id');
+    }
+
     public function conversions()
     {
         return $this->hasMany(DutyPaidConversion::class, 'assessment_id', 'assessment_id');

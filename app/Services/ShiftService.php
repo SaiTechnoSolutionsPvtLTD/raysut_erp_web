@@ -44,13 +44,17 @@ class ShiftService
                 throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' is currently inactive.");
             }
 
-            // Check: Retail channel and Retail/Mixed branch required
-            if ($counter->sales_channel !== 'RETAIL') {
+            // Check: Retail or Grocery channel and valid branch required
+            if ($counter->sales_channel !== 'RETAIL' && $counter->sales_channel !== 'GROCERY') {
                 throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' is not a RETAIL counter.");
             }
 
-            if ($counter->branch && ! in_array($counter->branch->branch_type, ['RETAIL', 'MIXED'])) {
+            if ($counter->sales_channel === 'RETAIL' && $counter->branch && ! in_array($counter->branch->branch_type, ['RETAIL', 'MIXED'])) {
                 throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' belongs to a non-retail branch ({$counter->branch->branch_name}).");
+            }
+
+            if ($counter->sales_channel === 'GROCERY' && $counter->branch && ! in_array($counter->branch->branch_type, ['GROCERY', 'MIXED'])) {
+                throw new Exception("Cannot open shift: Counter '{$counter->counter_name}' belongs to a non-grocery branch ({$counter->branch->branch_name}).");
             }
 
             // Check 3: Cashier-to-counter assignment (enforced for cashiers; Super Admin, HQ Admin, and Branch Admin have managerial override)
@@ -235,6 +239,10 @@ class ShiftService
         $cashTotal = 0.000;
         $cardTotal = 0.000;
         $otherTotal = 0.000;
+        $channelBreakdown = [
+            'RETAIL' => ['count' => 0, 'gross_total' => 0.000],
+            'GROCERY' => ['count' => 0, 'gross_total' => 0.000],
+        ];
 
         if (Schema::hasTable('retail_sales')) {
             $salesQuery = DB::table('retail_sales')
@@ -245,9 +253,17 @@ class ShiftService
             $numVoids = (clone $salesQuery)->where('status', 'VOIDED')->count();
 
             foreach ($completedSales as $sale) {
+                $ch = $sale->sale_channel ?? 'RETAIL';
+                if (! isset($channelBreakdown[$ch])) {
+                    $channelBreakdown[$ch] = ['count' => 0, 'gross_total' => 0.000];
+                }
+                $channelBreakdown[$ch]['count']++;
+                $channelBreakdown[$ch]['gross_total'] = round($channelBreakdown[$ch]['gross_total'] + (float) $sale->grand_total, 3);
+
                 $grossSales += (float) $sale->grand_total;
                 $vatTotal += (float) $sale->vat_total;
-                $netSales += (float) $sale->subtotal;
+                $discountTotal += (float) ($sale->discount_total ?? 0);
+                $netSales += (float) (($sale->subtotal ?? 0) - ($sale->discount_total ?? 0));
 
                 $netCash = max(0, (float) $sale->cash_amount - (float) $sale->change_given);
                 $cashTotal += $netCash;
@@ -334,6 +350,7 @@ class ShiftService
                 'status' => $shift->status,
             ],
             'top_selling_items' => $topSellingItems,
+            'sales_channel_breakdown' => $channelBreakdown,
             'generated_at' => now()->toIso8601String(),
         ];
     }

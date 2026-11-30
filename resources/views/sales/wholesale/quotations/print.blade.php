@@ -258,7 +258,7 @@
         </tr>
     </table>
 
-    <div class="lnc-title">Wholesale Quotation</div>
+    <div class="lnc-title">WHOLESALE QUOTATION</div>
 
     {{-- ===== Meta grid ===== --}}
     <table class="lnc-meta">
@@ -336,13 +336,12 @@
                     <td class="num">{{ $i + 1 }}</td>
                     <td>
                         {{ $item->product?->product_name ?? 'N/A' }}
-                        <div class="sub">SKU: {{ $item->product?->sku_code ?? '-' }}</div>
                     </td>
                     <td class="c" style="word-break: break-all;">{{ $hsn }}</td>
                     <td class="r num">{{ number_format($rateIncl, 3) }}</td>
                     <td class="r num">{{ number_format($unitPrice, 3) }}</td>
                     <td class="c">{{ $uom }}</td>
-                    <td class="r num">{{ number_format($qty, 2) }}</td>
+                    <td class="r num">{{ number_format((int)round($qty), 0) }}</td>
                     <td class="r num">{{ number_format($lineTaxable, 3) }}</td>
                 </tr>
             @empty
@@ -353,11 +352,33 @@
         <tfoot>
             <tr>
                 <td colspan="6" class="r">Total</td>
-                <td class="r num">{{ number_format($totalQty, 2) }}</td>
+                <td class="r num">{{ number_format((int)round($totalQty), 0) }}</td>
                 <td class="r num">{{ number_format($calcSubtotal, 3) }}</td>
             </tr>
         </tfoot>
     </table>
+
+    {{-- ===== Other Charges (directly after items) ===== --}}
+    @if($packingCharge > 0)
+    <table class="lnc-items" style="border-top: 0; margin-top: -1px;">
+        <thead>
+            <tr>
+                <th colspan="5" style="text-align: left; background: #E5E5E5; padding: 3px 6px;">Other Charges</th>
+                <th style="width: 36px;">per</th>
+                <th style="width: 52px;">VAT Rate</th>
+                <th style="width: 70px;">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td colspan="5" class="b">Packing charge</td>
+                <td class="c">LS</td>
+                <td class="c num">{{ number_format($packingVatRate, 1) }}%</td>
+                <td class="r num">{{ number_format($packingCharge, 3) }}</td>
+            </tr>
+        </tbody>
+    </table>
+    @endif
 
     {{-- ===== Words + tax summary | totals ===== --}}
     <table class="lnc-sum">
@@ -407,16 +428,16 @@
             </td>
             <td class="right">
                 <table class="lnc-tot">
-                    <tr><td class="k">Total</td><td class="v num">{{ number_format($subtotal, 3) }}</td></tr>
+                    <tr><td class="k">Subtotal (products)</td><td class="v num">{{ number_format($subtotal, 3) }}</td></tr>
                     @if($packingCharge > 0)
-                        <tr><td class="k">Packing Charge</td><td class="v num">{{ number_format($packingCharge, 3) }}</td></tr>
+                        <tr><td class="k">Other Charges (Packing)</td><td class="v num">{{ number_format($packingCharge, 3) }}</td></tr>
                     @endif
                     <tr><td class="k">Total Taxable Value</td><td class="v num">{{ number_format($totalTaxable, 3) }}</td></tr>
                     <tr><td class="k">Output VAT (Items)</td><td class="v num">{{ number_format($itemsVat, 3) }}</td></tr>
                     @if($packingVatAmount > 0)
                         <tr><td class="k">Output VAT (Packing {{ number_format($packingVatRate, 1) }}%)</td><td class="v num">{{ number_format($packingVatAmount, 3) }}</td></tr>
                     @endif
-                    <tr><td class="k">Total VAT amount</td><td class="v num">{{ number_format($vatTotal, 3) }}</td></tr>
+                    <tr><td class="k">VAT</td><td class="v num">{{ number_format($vatTotal, 3) }}</td></tr>
                     <tr class="grand"><td class="k">Grand Total</td><td class="v num">OMR {{ number_format($grandTotal, 3) }}</td></tr>
                 </table>
             </td>

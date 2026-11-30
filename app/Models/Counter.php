@@ -19,6 +19,7 @@ class Counter extends Model
 
     protected $fillable = [
         'branch_id',
+        'warehouse_id',
         'counter_code',
         'counter_name',
         'terminal_id',
@@ -30,11 +31,17 @@ class Counter extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'assigned_user_id' => 'integer',
+        'warehouse_id' => 'integer',
     ];
 
     public function scopeRetail(Builder $query): Builder
     {
         return $query->where('sales_channel', 'RETAIL');
+    }
+
+    public function scopeGrocery(Builder $query): Builder
+    {
+        return $query->where('sales_channel', 'GROCERY');
     }
 
     public function scopeWholesale(Builder $query): Builder
@@ -45,6 +52,11 @@ class Counter extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class, 'branch_id', 'branch_id');
+    }
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class, 'warehouse_id', 'warehouse_id');
     }
 
     public function assignedCashier(): BelongsTo

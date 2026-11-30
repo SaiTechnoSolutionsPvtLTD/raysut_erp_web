@@ -412,6 +412,15 @@ class UomManagement extends Component
             'conversion_factor.gt' => 'The conversion multiplier must be greater than zero.',
         ]);
 
+        $fromUom = Uom::find($this->from_uom_id);
+        if ($fromUom && strtoupper($fromUom->uom_code) === 'CTN') {
+            $factor = (float)$this->conversion_factor;
+            if (floor($factor) != $factor || $factor < 1) {
+                $this->addError('conversion_factor', 'Conversions from Carton (CTN) must be a positive whole number (e.g. 12, 24).');
+                return;
+            }
+        }
+
         $prodId = ! empty($this->product_id) ? (int) $this->product_id : null;
 
         // Check duplicate combination

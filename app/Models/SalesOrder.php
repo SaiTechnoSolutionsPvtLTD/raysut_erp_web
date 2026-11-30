@@ -16,8 +16,14 @@ class SalesOrder extends Model
     protected $table = 'sales_orders';
     protected $primaryKey = 'order_id';
 
+    protected $attributes = [
+        'order_channel' => 'WHOLESALE',
+    ];
+
     protected $fillable = [
         'so_no',
+        'order_channel',
+        'requisition_id',
         'quotation_id',
         'customer_id',
         'branch_id',
@@ -27,6 +33,7 @@ class SalesOrder extends Model
         'packing_charge',
         'packing_vat_rate',
         'packing_vat_amount',
+        'is_packing_manual',
         'vat_total',
         'grand_total',
         'payment_terms_days',
@@ -39,15 +46,23 @@ class SalesOrder extends Model
     ];
 
     protected $casts = [
+        'order_channel' => 'string',
+        'requisition_id' => 'integer',
         'subtotal' => 'decimal:3',
         'packing_charge' => 'decimal:3',
         'packing_vat_rate' => 'decimal:2',
         'packing_vat_amount' => 'decimal:3',
+        'is_packing_manual' => 'boolean',
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'payment_terms_days' => 'integer',
         'credit_override_at' => 'datetime',
     ];
+
+    public function requisition(): BelongsTo
+    {
+        return $this->belongsTo(HarborRequisition::class, 'requisition_id', 'requisition_id');
+    }
 
     public function quotation(): BelongsTo
     {

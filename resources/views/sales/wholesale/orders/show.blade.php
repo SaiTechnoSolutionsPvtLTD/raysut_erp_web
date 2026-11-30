@@ -20,6 +20,15 @@
                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {{ $soBadges[$order->status] ?? 'bg-slate-100 text-slate-700 border-slate-200' }}">
                         {{ str_replace('_', ' ', $order->status) }}
                     </span>
+                    @if($order->order_channel === 'HARBOR')
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-cyan-100 text-cyan-800 border border-cyan-300">
+                            Ship supply
+                        </span>
+                    @elseif($order->order_channel === 'ECOMMERCE')
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-300">
+                            Online order
+                        </span>
+                    @endif
                 </div>
             </div>
 
@@ -55,8 +64,8 @@
             </a>
         </div>
 
-        <!-- 3 Info Cards: Customer, Facility & Terms, Financial Summary -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <!-- 2 Info Cards: Customer, Facility & Terms -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
             <!-- Customer Card -->
             <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-2">
                 <span class="text-xs font-semibold uppercase text-slate-400">Customer Master</span>
@@ -85,39 +94,6 @@
                 <p class="text-sm text-slate-700"><span class="font-semibold">Payment Terms:</span> {{ $order->payment_terms_days ?? 0 }} Days</p>
                 <p class="text-sm text-slate-700"><span class="font-semibold">Created By:</span> {{ $order->creator?->full_name ?? 'System' }}</p>
             </div>
-
-            <!-- Financial Summary Card -->
-            <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-2">
-                <span class="text-xs font-semibold uppercase text-slate-400">Financial Summary</span>
-                <div class="flex justify-between text-sm text-slate-600">
-                    <span>Subtotal:</span>
-                    <span class="font-mono font-semibold">{{ number_format((float) ($order->subtotal ?? 0), 3) }} OMR</span>
-                </div>
-                @if((float) ($order->packing_charge ?? 0) > 0)
-                <div class="flex justify-between text-sm text-slate-600">
-                    <span>Other Charges (Packing):</span>
-                    <span class="font-mono font-semibold">{{ number_format((float) $order->packing_charge, 3) }} OMR</span>
-                </div>
-                @if((float) ($order->packing_vat_amount ?? 0) > 0)
-                <div class="flex justify-between text-sm text-slate-600">
-                    <span>VAT on Other Charges (Packing {{ number_format((float) ($order->packing_vat_rate ?? 5), 1) }}%):</span>
-                    <span class="font-mono font-semibold">{{ number_format((float) $order->packing_vat_amount, 3) }} OMR</span>
-                </div>
-                @endif
-                <div class="flex justify-between text-sm text-slate-600">
-                    <span>Items VAT:</span>
-                    <span class="font-mono font-semibold">{{ number_format(max(0.0, (float) ($order->vat_total ?? 0) - (float) ($order->packing_vat_amount ?? 0)), 3) }} OMR</span>
-                </div>
-                @endif
-                <div class="flex justify-between text-sm text-slate-600">
-                    <span>VAT Total:</span>
-                    <span class="font-mono font-semibold">{{ number_format((float) ($order->vat_total ?? 0), 3) }} OMR</span>
-                </div>
-                <div class="flex justify-between text-base font-bold text-rmsc-navy border-t border-slate-100 pt-2">
-                    <span>Grand Total:</span>
-                    <span class="font-mono text-rmsc-red">{{ number_format((float) ($order->grand_total ?? 0), 3) }} OMR</span>
-                </div>
-            </div>
         </div>
 
         @if($order->notes)
@@ -139,7 +115,7 @@
                             <th class="py-3 px-5">#</th>
                             <th class="py-3 px-5">Product Description</th>
                             <th class="py-3 px-5">UOM</th>
-                            <th class="py-3 px-5 text-right">Quantity Ordered</th>
+                            <th class="py-3 px-5 text-right">Quantity (CTN | Base)</th>
                             <th class="py-3 px-5 text-right">Unit Price (OMR)</th>
                             <th class="py-3 px-5 text-right">Line Total (OMR)</th>
                             <th class="py-3 px-5">Allocated Batches</th>
@@ -151,17 +127,18 @@
                                 <td class="py-3 px-5 text-slate-400">{{ $i + 1 }}</td>
                                 <td class="py-3 px-5">
                                     <span class="font-semibold text-slate-900">{{ $item->product?->product_name ?? 'N/A' }}</span>
-                                    <span class="block text-xs font-mono text-slate-400">{{ $item->product?->sku_code ?? '' }}</span>
                                 </td>
                                 <td class="py-3 px-5 text-slate-600">{{ $item->uom?->uom_name ?? 'Units' }}</td>
-                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format((float) ($item->quantity ?? 0), 2) }}</td>
+                                <td class="py-3 px-5 text-right">
+                                    <x-qty-display :product="$item->product" :base-qty="$item->quantity" />
+                                </td>
                                 <td class="py-3 px-5 text-right font-mono">{{ number_format((float) ($item->unit_price ?? 0), 3) }}</td>
                                 <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format((float) ($item->line_total ?? 0), 3) }}</td>
                                 <td class="py-3 px-5 text-xs">
                                     @if($item->reservations && $item->reservations->isNotEmpty())
                                         @foreach($item->reservations as $res)
                                             <div class="font-mono text-slate-700">
-                                                Batch #{{ $res->batch?->batch_no ?? $res->batch_id }} (Res: {{ $res->quantity_reserved }}, Disp: {{ $res->quantity_dispatched }})
+                                                Batch #{{ $res->batch?->batch_no ?? $res->batch_id }} (Res: {{ (int)round((float)$res->quantity_reserved) }}, Disp: {{ (int)round((float)$res->quantity_dispatched) }})
                                             </div>
                                         @endforeach
                                     @else
@@ -176,6 +153,71 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- Other Charges directly after items table -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+            <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-bold uppercase text-slate-700">Other Charges</h3>
+                <span class="text-xs text-slate-400 font-medium">Packing & additional handling</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-600">
+                    <thead class="bg-slate-50/50 text-xs font-bold uppercase text-slate-500 tracking-wider border-b border-slate-100">
+                        <tr>
+                            <th class="py-2.5 px-5">Charge Description</th>
+                            <th class="py-2.5 px-5 text-right">Amount (OMR)</th>
+                            <th class="py-2.5 px-5 text-right">VAT Rate</th>
+                            <th class="py-2.5 px-5 text-right">VAT Amount (OMR)</th>
+                            <th class="py-2.5 px-5 text-right">Total (OMR)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @if((float)($order->packing_charge ?? 0) > 0)
+                            <tr>
+                                <td class="py-3 px-5 font-semibold text-slate-900">
+                                    Packing Charges
+                                    @if($order->is_packing_manual)
+                                        <span class="text-[10px] font-normal text-slate-400">(Manual)</span>
+                                    @else
+                                        <span class="text-[10px] font-normal text-amber-700 bg-amber-50 px-1 rounded">(Auto calculated per carton)</span>
+                                    @endif
+                                </td>
+                                <td class="py-3 px-5 text-right font-mono">{{ number_format((float)$order->packing_charge, 3) }}</td>
+                                <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format((float)($order->packing_vat_rate ?? 5), 1) }}%</td>
+                                <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format((float)($order->packing_vat_amount ?? 0), 3) }}</td>
+                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format((float)$order->packing_charge + (float)($order->packing_vat_amount ?? 0), 3) }}</td>
+                            </tr>
+                        @else
+                            <tr>
+                                <td colspan="5" class="py-3 px-5 text-center text-slate-400 text-xs">No additional charges recorded.</td>
+                            </tr>
+                        @endif
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Totals Summary Card -->
+        <div class="flex justify-end">
+            <div class="w-full sm:w-80 bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-2.5 text-sm">
+                <div class="flex justify-between text-slate-600">
+                    <span>Subtotal (Products):</span>
+                    <span class="font-mono font-semibold text-slate-900">{{ number_format((float) ($order->subtotal ?? 0), 3) }} OMR</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>Other Charges (Packing):</span>
+                    <span class="font-mono font-semibold text-slate-900">{{ number_format((float) ($order->packing_charge ?? 0), 3) }} OMR</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>VAT Total:</span>
+                    <span class="font-mono font-semibold text-slate-900">{{ number_format((float) ($order->vat_total ?? 0), 3) }} OMR</span>
+                </div>
+                <div class="flex justify-between text-base font-bold text-rmsc-navy border-t border-slate-200 pt-2.5">
+                    <span>Grand Total:</span>
+                    <span class="font-mono text-rmsc-red font-extrabold">{{ number_format((float) ($order->grand_total ?? 0), 3) }} OMR</span>
+                </div>
             </div>
         </div>
 

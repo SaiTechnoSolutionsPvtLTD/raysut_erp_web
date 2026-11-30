@@ -57,4 +57,42 @@ class DocumentSequenceService
             return "{$docType}-{$code}-{$year}-{$seqFormatted}";
         });
     }
+
+    /**
+     * Generate sequential online order number: ONL-{YYYY}-{6 digits}.
+     */
+    public function generateOnlineOrderNumber(?int $branchId = null): string
+    {
+        $year = now()->format('Y');
+        if (! $branchId) {
+            $branchId = Branch::value('branch_id') ?? 1;
+        }
+
+        return DB::transaction(function () use ($branchId, $year) {
+            WholesaleDocumentSequence::firstOrCreate(
+                [
+                    'branch_id' => $branchId,
+                    'doc_type' => 'ONL',
+                    'sequence_year' => $year,
+                ],
+                [
+                    'last_sequence' => 0,
+                ]
+            );
+
+            $seqRow = WholesaleDocumentSequence::where('branch_id', $branchId)
+                ->where('doc_type', 'ONL')
+                ->where('sequence_year', $year)
+                ->lockForUpdate()
+                ->first();
+
+            $nextSeq = ($seqRow ? (int) $seqRow->last_sequence : 0) + 1;
+            $seqRow->last_sequence = $nextSeq;
+            $seqRow->save();
+
+            $seqFormatted = str_pad((string) $nextSeq, 6, '0', STR_PAD_LEFT);
+
+            return "ONL-{$year}-{$seqFormatted}";
+        });
+    }
 }

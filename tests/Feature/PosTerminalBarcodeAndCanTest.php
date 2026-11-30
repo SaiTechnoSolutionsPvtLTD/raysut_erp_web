@@ -30,12 +30,11 @@ test('pos terminal returns 200 with products for open shift and accepts checkout
     $shiftService = app(ShiftService::class);
     $shift = $shiftService->open($cashier, $counter->counter_id, 50.000);
 
-    // 2. Terminal route returns 200 and products are present in page data
+    // 2. Terminal route returns 200 without bulky inline catalogue
     $response = $this->actingAs($cashier)->get(route('pos.terminal'));
     $response->assertStatus(200);
-    $response->assertViewHas('products');
-    $products = $response->viewData('products');
-    expect($products)->not->toBeEmpty();
+    $response->assertViewHas('currentShift');
+    $response->assertViewMissing('products');
 
     // 3. Ensure a product with UOM 'CAN' exists and has duty-paid stock
     $canUom = Uom::firstOrCreate(['uom_code' => 'CAN'], ['uom_name' => 'Can']);
@@ -104,4 +103,30 @@ test('pos terminal returns 200 with products for open shift and accepts checkout
         'product_id' => $canProduct->product_id,
         'quantity' => 24.00,
     ]);
+});
+
+test('master-data products, pos terminal and po create form render with data on sqlite', function () {
+    $this->seed();
+
+    $admin = User::where('email', 'admin@rmsc.om')->firstOrFail();
+    $superAdminRole = Role::firstOrCreate(['role_name' => 'Super Admin']);
+    if (! $admin->hasRole('Super Admin')) {
+        $admin->roles()->attach($superAdminRole->role_id);
+    }
+
+    // 1. Verify connection is strictly SQLite in-memory
+    expect(config('database.default'))->toBe('sqlite');
+    expect(config('database.connections.sqlite.database'))->toBe(':memory:');
+
+    // 2. Open /master-data/products
+    $prodResponse = $this->actingAs($admin)->get(route('master-data.products'));
+    $prodResponse->assertStatus(200);
+
+    // 3. Open /pos/terminal
+    $posResponse = $this->actingAs($admin)->get(route('pos.terminal'));
+    $posResponse->assertStatus(200);
+
+    // 4. Open Purchase Order create form
+    $poResponse = $this->actingAs($admin)->get(route('purchase-import.purchase-orders'));
+    $poResponse->assertStatus(200);
 });

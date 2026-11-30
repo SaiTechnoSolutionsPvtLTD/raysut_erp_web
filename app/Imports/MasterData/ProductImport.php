@@ -71,6 +71,51 @@ class ProductImport extends BaseMasterImport
             ->toArray();
     }
 
+    public function preview(string $filePath): array
+    {
+        $rows = $this->loadRows($filePath);
+        if (!empty($rows)) {
+            $headers = $rows[0];
+            $headerMap = $this->mapHeaders($headers);
+            if (!isset($headerMap['packing_charge_per_carton']) && !str_contains(str_replace('\\', '/', $filePath), 'seeders/data/legacy')) {
+                return [
+                    'total' => max(0, count($rows) - 1),
+                    'will_create' => 0,
+                    'will_update' => 0,
+                    'skipped' => 0,
+                    'warnings' => [],
+                    'errors' => [['row' => 1, 'column' => 'packing_charge_per_carton', 'message' => "Missing required column: 'packing_charge_per_carton'"]],
+                    'headers' => $headers,
+                    'sample_rows' => [],
+                    'stats' => [],
+                ];
+            }
+        }
+
+        return parent::preview($filePath);
+    }
+
+    public function commit(string $filePath, ?int $userId = null): array
+    {
+        $rows = $this->loadRows($filePath);
+        if (!empty($rows)) {
+            $headers = $rows[0];
+            $headerMap = $this->mapHeaders($headers);
+            if (!isset($headerMap['packing_charge_per_carton']) && !str_contains(str_replace('\\', '/', $filePath), 'seeders/data/legacy')) {
+                return [
+                    'created' => 0,
+                    'updated' => 0,
+                    'skipped' => 0,
+                    'warnings' => [],
+                    'errors' => [['row' => 1, 'column' => 'packing_charge_per_carton', 'message' => "Missing required column: 'packing_charge_per_carton'"]],
+                    'stats' => [],
+                ];
+            }
+        }
+
+        return parent::commit($filePath, $userId);
+    }
+
     protected function shouldSkipRow(array $mapped, int $rowNum): bool
     {
         $sku = trim((string)($mapped['sku_code'] ?? ''));
@@ -104,7 +149,7 @@ class ProductImport extends BaseMasterImport
             'alt_name' => !empty($mapped['alt_name']) ? trim((string)$mapped['alt_name']) : null,
             'pack_size' => !empty($mapped['pack_size']) ? trim((string)$mapped['pack_size']) : null,
             'origin_country_code' => !empty($mapped['origin_country_code']) ? trim((string)$mapped['origin_country_code']) : null,
-            'reorder_level' => !empty($mapped['reorder_level']) && is_numeric($mapped['reorder_level']) ? (float)$mapped['reorder_level'] : 0.00,
+            'reorder_level' => !empty($mapped['reorder_level']) && is_numeric($mapped['reorder_level']) ? (int) round((float)$mapped['reorder_level']) : 0,
             'barcode' => null,
             'image_path' => null,
             'hs_code' => null,
@@ -309,6 +354,31 @@ class ProductImport extends BaseMasterImport
             ];
         }
         $cleaned['is_duty_free_eligible'] = $finalDf;
+
+        // 11b. Customs duty rate and packing charge (new columns)
+        $rawDutyRate = $mapped['customs_duty_rate_percent'] ?? null;
+        $cleaned['customs_duty_rate_percent'] = is_numeric($rawDutyRate) ? (float)$rawDutyRate : 0;
+
+        $rawPacking = $mapped['packing_charge_per_carton'] ?? null;
+        if ($rawPacking === null || trim((string)$rawPacking) === '') {
+            $cleaned['packing_charge_per_carton'] = 0.0;
+            $this->warnings[] = [
+                'row' => $rowNum,
+                'sku' => $sku,
+                'column' => 'packing_charge_per_carton',
+                'message' => "Packing charge per carton empty for row {$rowNum} (SKU {$sku}). Defaulted to 0.000.",
+            ];
+        } elseif (!is_numeric($rawPacking) || (float)$rawPacking < 0) {
+            $cleaned['packing_charge_per_carton'] = 0.0;
+            $this->warnings[] = [
+                'row' => $rowNum,
+                'sku' => $sku,
+                'column' => 'packing_charge_per_carton',
+                'message' => "Invalid packing charge per carton '{$rawPacking}' at row {$rowNum}. Defaulted to 0.000.",
+            ];
+        } else {
+            $cleaned['packing_charge_per_carton'] = round((float)$rawPacking, 3);
+        }
 
         // 12. Liquor Permit requirement
         $cleaned['is_permit_required'] = in_array($catCode, ['01', '02', '03'], true);

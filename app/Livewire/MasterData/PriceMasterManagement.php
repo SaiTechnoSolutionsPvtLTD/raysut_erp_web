@@ -33,6 +33,7 @@ class PriceMasterManagement extends Component
     // Form fields
     public ?int $party_id = null;
     public ?int $product_id = null;
+    public ?float $standard_unit_price = null;
     public $unit_price = '';
     public $min_quantity = 1;
     public string $currency_code = 'OMR';
@@ -97,6 +98,29 @@ class PriceMasterManagement extends Component
         }
     }
 
+    public function updatedProductId($value): void
+    {
+        $this->loadStandardUnitPrice($value ? (int) $value : null);
+    }
+
+    protected function loadStandardUnitPrice(?int $productId): void
+    {
+        if (! $productId) {
+            $this->standard_unit_price = null;
+            return;
+        }
+
+        $product = Product::with('pricingTiers')->find($productId);
+        if ($product) {
+            $tier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL')
+                ?: $product->pricingTiers->firstWhere('price_tier', 'WHOLESALE')
+                ?: $product->pricingTiers->first();
+            $this->standard_unit_price = $tier ? (float) $tier->unit_price : 0.0;
+        } else {
+            $this->standard_unit_price = null;
+        }
+    }
+
     public function openCreateModal(): void
     {
         if (! auth()->user()?->hasPermission('Master Data', 'CREATE')) {
@@ -116,6 +140,7 @@ class PriceMasterManagement extends Component
         $this->min_quantity = 1;
         $this->currency_code = 'OMR';
         $this->effective_from = now()->toDateString();
+        $this->standard_unit_price = null;
         $this->is_active = true;
         $this->isEdit = false;
         $this->showModal = true;
@@ -141,6 +166,7 @@ class PriceMasterManagement extends Component
             $this->effective_to = $record->effective_to ? $record->effective_to->format('Y-m-d') : null;
             $this->is_active = (bool) $record->is_active;
             $this->notes = $record->notes ?? '';
+            $this->loadStandardUnitPrice($record->product_id);
         } else {
             $record = SupplierPrice::findOrFail($id);
             $this->party_id = $record->supplier_id;
@@ -152,6 +178,7 @@ class PriceMasterManagement extends Component
             $this->effective_to = $record->effective_to ? $record->effective_to->format('Y-m-d') : null;
             $this->is_active = (bool) $record->is_active;
             $this->notes = $record->notes ?? '';
+            $this->loadStandardUnitPrice($record->product_id);
         }
 
         $this->showModal = true;
@@ -167,7 +194,7 @@ class PriceMasterManagement extends Component
             ],
             'product_id' => ['required', 'integer', 'exists:products,product_id'],
             'unit_price' => ['required', 'numeric', 'min:0'],
-            'min_quantity' => ['required', 'numeric', 'min:0.01'],
+            'min_quantity' => ['required', 'integer', 'min:1'],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
             'notes' => ['nullable', 'string', 'max:1000'],
@@ -178,6 +205,14 @@ class PriceMasterManagement extends Component
         }
 
         $this->validate($rules);
+
+        if ($this->active_tab === 'customer') {
+            $customer = Customer::find($this->party_id);
+            if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), ['WHOLESALE', 'DUTY_FREE'], true)) {
+                $this->addError('party_id', 'Customer pricing is only permitted for WHOLESALE and DUTY_FREE customers.');
+                return;
+            }
+        }
 
         // Check for overlapping rows with same party, product, and min_quantity
         $hasOverlap = $this->active_tab === 'customer'
@@ -345,11 +380,14 @@ class PriceMasterManagement extends Component
     public function render()
     {
         $products = Product::where('is_active', true)->orderBy('product_name')->get();
-        $customers = Customer::where('is_active', true)->orderBy('customer_name')->get();
+        $customers = Customer::where('is_active', true)
+            ->whereIn('customer_type', ['WHOLESALE', 'DUTY_FREE'])
+            ->orderBy('customer_name')
+            ->get();
         $suppliers = Supplier::where('is_active', true)->orderBy('supplier_name')->get();
 
         if ($this->active_tab === 'customer') {
-            $query = CustomerPrice::with(['customer', 'product']);
+            $query = CustomerPrice::with(['customer', 'product.pricingTiers']);
 
             if ($this->search) {
                 $query->where(function ($q) {

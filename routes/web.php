@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchOperations\BranchController;
 use App\Http\Controllers\BranchOperations\ShiftController;
+use App\Http\Controllers\Sales\Grocery\GroceryPosController;
 use App\Http\Controllers\Sales\Retail\PermitVerificationController;
 use App\Http\Controllers\Sales\Retail\PosController;
 use App\Http\Controllers\Sales\Wholesale\CustomerCreditController;
@@ -15,6 +16,7 @@ use App\Livewire\BranchOperations\BranchManagement;
 use App\Livewire\BranchOperations\CounterManagement;
 use App\Livewire\BranchOperations\ShiftManagement;
 use App\Livewire\Dashboard;
+use App\Livewire\MasterData\CategoryChannelSettings;
 use App\Livewire\MasterData\CustomerManagement;
 use App\Livewire\MasterData\LookupMasterManagement;
 use App\Livewire\MasterData\PaymentTermManagement;
@@ -87,6 +89,7 @@ Route::middleware(['auth', 'permission:Master Data,VIEW'])->prefix('master-data'
     Route::get('/uom', UomManagement::class)->name('uom');
     Route::get('/tax-rates', TaxVatManagement::class)->name('tax-rates');
     Route::get('/lookups/{type?}', LookupMasterManagement::class)->name('lookups');
+    Route::get('/category-channels', CategoryChannelSettings::class)->name('category-channels');
 });
 
 // Module 3: Purchase & Import
@@ -129,20 +132,46 @@ Route::middleware(['auth'])->prefix('shifts')->name('shifts.')->group(function (
 // POS Checkout Routes (Protected by RequireOpenShift middleware)
 Route::middleware(['auth'])->prefix('pos')->name('pos.')->group(function () {
     Route::get('/receipt/{sale}', [PosController::class, 'receipt'])->name('receipt');
+    Route::get('/sales/{sale}/invoice', [PosController::class, 'invoice'])->name('sales.invoice');
     Route::get('/sales', [PosController::class, 'sales'])->name('sales.index');
     Route::get('/sales/{sale}', [PosController::class, 'show'])->name('sales.show');
     Route::post('/sales/{sale}/void', [PosController::class, 'voidSale'])->name('sales.void');
 
     Route::middleware([RequireOpenShift::class])->group(function () {
         Route::get('/terminal', [PosController::class, 'terminal'])->name('terminal');
+        Route::get('/products/search', [PosController::class, 'searchProducts'])->name('products.search');
+        Route::get('/products/barcode/{code}', [PosController::class, 'barcodeProduct'])->name('products.barcode');
+        Route::get('/customers/search', [PosController::class, 'searchCustomers'])->name('customers.search');
+        Route::post('/customers/quick-create', [PosController::class, 'quickCreateCustomer'])->name('customers.quick-create');
         Route::get('/stock-availability', [PosController::class, 'stockAvailability'])->name('stock-availability');
         Route::get('/permit-lookup', [PosController::class, 'lookupPermit'])->name('permit-lookup');
         Route::post('/permit/extract', [PosController::class, 'extractPermitScreenshot'])->middleware('throttle:10,1')->name('permit.extract');
+        Route::post('/promotions/preview', [PosController::class, 'promotionsPreview'])->name('promotions.preview');
         Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
     });
 });
 
 Route::get('/retail/sales/{sale}', [PosController::class, 'show'])->middleware(['auth'])->name('retail.sales.show');
+
+// Module: Grocery Sales
+Route::middleware(['auth'])->prefix('grocery')->name('grocery.')->group(function () {
+    Route::get('/receipt/{sale}', [GroceryPosController::class, 'receipt'])->name('receipt');
+    Route::get('/sales/{sale}/invoice', [GroceryPosController::class, 'invoice'])->name('sales.invoice');
+    Route::get('/sales', [GroceryPosController::class, 'sales'])->name('sales.index');
+    Route::get('/sales/{sale}', [GroceryPosController::class, 'show'])->name('sales.show');
+    Route::post('/sales/{sale}/void', [GroceryPosController::class, 'voidSale'])->name('sales.void');
+
+    Route::middleware([RequireOpenShift::class])->group(function () {
+        Route::get('/terminal', [GroceryPosController::class, 'terminal'])->name('terminal');
+        Route::get('/products/search', [GroceryPosController::class, 'searchProducts'])->name('products.search');
+        Route::get('/products/barcode/{code}', [GroceryPosController::class, 'barcodeProduct'])->name('products.barcode');
+        Route::get('/customers/search', [GroceryPosController::class, 'searchCustomers'])->name('customers.search');
+        Route::post('/customers/quick-create', [GroceryPosController::class, 'quickCreateCustomer'])->name('customers.quick-create');
+        Route::get('/stock-availability', [GroceryPosController::class, 'stockAvailability'])->name('stock-availability');
+        Route::post('/promotions/preview', [GroceryPosController::class, 'promotionsPreview'])->name('promotions.preview');
+        Route::post('/checkout', [GroceryPosController::class, 'checkout'])->name('checkout');
+    });
+});
 
 // Oman Permits Management Routes
 Route::middleware(['auth'])->prefix('permits')->name('permits.')->group(function () {
@@ -177,6 +206,26 @@ Route::middleware(['auth'])->prefix('wholesale')->name('wholesale.')->group(func
     Route::get('/credit', CustomerCreditManagement::class)->name('credit.index');
     Route::get('/credit/{customer}', [CustomerCreditController::class, 'show'])->name('credit.show');
     Route::get('/credit/{customer}/print', [CustomerCreditController::class, 'print'])->name('credit.print');
+});
+
+// Module: Promotions & Expiry Management
+Route::middleware(['auth', 'permission:Promotions & Expiry Management,VIEW'])->group(function () {
+    Route::get('/promotions', \App\Livewire\Promotions\PromotionManagement::class)->name('promotions.index');
+    Route::get('/expiry', \App\Livewire\Promotions\ExpiryDashboard::class)->name('expiry.index');
+});
+
+// Module: Harbor, Grocery & E-Commerce
+Route::middleware(['auth', 'permission:Harbor, Grocery & E-Commerce,VIEW'])->group(function () {
+    Route::prefix('harbor')->name('harbor.')->group(function () {
+        Route::get('/vessels', \App\Livewire\Harbor\VesselManagement::class)->name('vessels.index');
+        Route::get('/requisitions', \App\Livewire\Harbor\HarborRequisitionManagement::class)->name('requisitions.index');
+        Route::get('/requisitions/{id}', \App\Livewire\Harbor\HarborRequisitionShow::class)->name('requisitions.show');
+    });
+
+    Route::middleware(['ecommerce.enabled'])->group(function () {
+        Route::get('/ecommerce/orders', \App\Livewire\Ecommerce\OnlineOrderManagement::class)->name('ecommerce.orders.index');
+        Route::get('/ecommerce/api-keys', \App\Livewire\Ecommerce\ApiKeyManagement::class)->name('ecommerce.api-keys.index');
+    });
 });
 
 // Phase 3 Exit Demo & Walkthrough Routes

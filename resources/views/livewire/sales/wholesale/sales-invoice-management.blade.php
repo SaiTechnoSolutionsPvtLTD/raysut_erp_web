@@ -102,9 +102,18 @@
                                 <a href="{{ route('wholesale.invoices.show', $inv) }}" class="font-mono font-bold text-xs text-rmsc-red hover:underline block">
                                     {{ $inv->invoice_no }}
                                 </a>
-                                <div class="text-[10px] text-slate-400 font-mono mt-0.5">
+                                <div class="text-[10px] text-slate-400 font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
                                     <span>{{ $inv->invoice_date->format('d M Y') }}</span>
                                     <span class="text-slate-500"> · Due: {{ $inv->due_date ? $inv->due_date->format('d M') : 'TBD' }}</span>
+                                    @if($inv->order_channel === 'HARBOR' || $inv->salesOrder?->order_channel === 'HARBOR')
+                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-50 text-cyan-800 border border-cyan-200">
+                                            Ship supply
+                                        </span>
+                                    @elseif($inv->order_channel === 'ECOMMERCE' || $inv->salesOrder?->order_channel === 'ECOMMERCE')
+                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                            Online order
+                                        </span>
+                                    @endif
                                 </div>
                             </td>
 

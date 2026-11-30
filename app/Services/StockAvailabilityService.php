@@ -9,14 +9,15 @@ class StockAvailabilityService
 {
     /**
      * Return sellable stock totals across active non-bonded warehouses for duty-paid batches.
-     * Built with ONE grouped query.
+     * Excludes expired stock batches. Built with ONE grouped query.
      *
      * @param  array<int>  $productIds
      * @param  int|null    $branchId
      * @param  int|null    $warehouseId
+     * @param  int|null    $excludeWarehouseId
      * @return array<int, float>  Keyed by product_id
      */
-    public function sellableTotals(array $productIds, ?int $branchId = null, ?int $warehouseId = null): array
+    public function sellableTotals(array $productIds, ?int $branchId = null, ?int $warehouseId = null, ?int $excludeWarehouseId = null): array
     {
         if (empty($productIds)) {
             return [];
@@ -28,7 +29,11 @@ class StockAvailabilityService
             ->whereIn('warehouse_stock.product_id', $productIds)
             ->where('warehouses.is_active', true)
             ->where('warehouses.warehouse_type', '!=', 'DUTY_FREE_BONDED')
-            ->where('stock_batches.duty_status', 'DUTY_PAID');
+            ->where('stock_batches.duty_status', 'DUTY_PAID')
+            ->where(function ($q) {
+                $q->whereNull('stock_batches.expiry_date')
+                    ->orWhere('stock_batches.expiry_date', '>=', now()->toDateString());
+            });
 
         if ($warehouseId) {
             $query->where('warehouses.warehouse_id', $warehouseId);
@@ -36,7 +41,49 @@ class StockAvailabilityService
             $query->where('warehouses.branch_id', $branchId);
         }
 
+        if ($excludeWarehouseId) {
+            $query->where('warehouses.warehouse_id', '!=', $excludeWarehouseId);
+        }
+
         $results = $query
+            ->groupBy('warehouse_stock.product_id')
+            ->select('warehouse_stock.product_id', DB::raw('SUM(warehouse_stock.quantity_available) as total_available'))
+            ->pluck('total_available', 'warehouse_stock.product_id')
+            ->toArray();
+
+        $totals = [];
+        foreach ($productIds as $id) {
+            $totals[$id] = (float) ($results[$id] ?? 0.0);
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Return sellable stock totals across active duty-paid non-bonded warehouses
+     * whose sales_channel is RETAIL or GROCERY, excluding expired batches.
+     *
+     * @param  array<int>  $productIds
+     * @return array<int, float> Keyed by product_id
+     */
+    public function ecommerceSellableTotals(array $productIds): array
+    {
+        if (empty($productIds)) {
+            return [];
+        }
+
+        $results = DB::table('warehouse_stock')
+            ->join('stock_batches', 'warehouse_stock.batch_id', '=', 'stock_batches.batch_id')
+            ->join('warehouses', 'warehouse_stock.warehouse_id', '=', 'warehouses.warehouse_id')
+            ->whereIn('warehouse_stock.product_id', $productIds)
+            ->where('warehouses.is_active', true)
+            ->where('warehouses.warehouse_type', '!=', 'DUTY_FREE_BONDED')
+            ->whereIn('warehouses.sales_channel', ['RETAIL', 'GROCERY', 'ALL'])
+            ->where('stock_batches.duty_status', 'DUTY_PAID')
+            ->where(function ($q) {
+                $q->whereNull('stock_batches.expiry_date')
+                    ->orWhere('stock_batches.expiry_date', '>=', now()->toDateString());
+            })
             ->groupBy('warehouse_stock.product_id')
             ->select('warehouse_stock.product_id', DB::raw('SUM(warehouse_stock.quantity_available) as total_available'))
             ->pluck('total_available', 'warehouse_stock.product_id')
@@ -143,6 +190,9 @@ class StockAvailabilityService
             } else {
                 $sellableAvailable = (float) $whStocks
                     ->where('duty_status', 'DUTY_PAID')
+                    ->filter(function ($s) {
+                        return empty($s->expiry_date) || $s->expiry_date >= now()->toDateString();
+                    })
                     ->sum('quantity_available');
             }
 
@@ -157,7 +207,7 @@ class StockAvailabilityService
                 $allExpiryDates[] = $nearestExpiry;
             }
 
-            $locationGroup = ($wh->sales_channel === 'RETAIL' && ! $isBondedWh) ? 'RETAIL_SHOP' : 'WAREHOUSE';
+            $locationGroup = (in_array($wh->sales_channel, ['RETAIL', 'GROCERY']) && ! $isBondedWh) ? 'RETAIL_SHOP' : 'WAREHOUSE';
 
             $totOnHand += $onHand;
             $totReserved += $reserved;
@@ -172,10 +222,10 @@ class StockAvailabilityService
                 'branch_name' => $wh->branch?->branch_name,
                 'warehouse_type' => $wh->warehouse_type,
                 'location_group' => $locationGroup,
-                'on_hand' => round($onHand, 2),
-                'reserved' => round($reserved, 2),
-                'available' => round($available, 2),
-                'sellable_available' => round($sellableAvailable, 2),
+                'on_hand' => (int) round($onHand),
+                'reserved' => (int) round($reserved),
+                'available' => (int) round($available),
+                'sellable_available' => (int) round($sellableAvailable),
                 'sellable' => $sellable,
                 'nearest_expiry' => $nearestExpiry,
                 'nearest_expiry_date' => $nearestExpiry,
@@ -193,10 +243,10 @@ class StockAvailabilityService
             'branch_name' => 'All Locations',
             'warehouse_type' => 'TOTALS',
             'location_group' => 'TOTALS',
-            'on_hand' => round($totOnHand, 2),
-            'reserved' => round($totReserved, 2),
-            'available' => round($totAvailable, 2),
-            'sellable_available' => round($totSellableAvailable, 2),
+            'on_hand' => (int) round($totOnHand),
+            'reserved' => (int) round($totReserved),
+            'available' => (int) round($totAvailable),
+            'sellable_available' => (int) round($totSellableAvailable),
             'sellable' => true,
             'nearest_expiry' => $overallNearestExpiry,
             'nearest_expiry_date' => $overallNearestExpiry,
@@ -205,4 +255,3 @@ class StockAvailabilityService
         return $rows;
     }
 }
-

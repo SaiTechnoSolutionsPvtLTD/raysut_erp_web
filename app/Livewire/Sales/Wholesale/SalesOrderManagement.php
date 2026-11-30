@@ -46,6 +46,7 @@ class SalesOrderManagement extends Component
 
     // Packing Charge & VAT
     public $packing_charge = 0.0;
+    public bool $is_packing_manual = false;
     public $packing_vat_rate = 5.0;
     public float $packing_vat_amount = 0.0;
     public string $payment_term_name = '';
@@ -97,10 +98,14 @@ class SalesOrderManagement extends Component
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,product_id'],
-            'items.*.quantity' => ['required', 'numeric', 'min:0.001'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.vat_rate' => ['nullable', 'numeric', 'min:0'],
             'items.*.uom_id' => ['nullable', 'exists:uom,uom_id'],
+            'items.*.entered_uom_id' => ['nullable', 'exists:uom,uom_id'],
+            'items.*.entered_quantity' => ['nullable', 'numeric', 'min:1'],
+            'items.*.entered_unit_price' => ['nullable', 'numeric', 'min:0'],
+            'items.*.conversion_factor' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 
@@ -187,7 +192,7 @@ class SalesOrderManagement extends Component
         if ($this->branch_id) {
             $firstWh = Warehouse::where('branch_id', $this->branch_id)
                 ->where('is_active', true)
-                ->where('sales_channel', 'WHOLESALE')
+                ->whereIn('sales_channel', ['WHOLESALE', 'ALL'])
                 ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
                 ->first();
 
@@ -229,6 +234,15 @@ class SalesOrderManagement extends Component
         foreach ($this->items as $idx => $item) {
             if (! empty($item['product_id']) && ($item['price_source'] ?? '') !== 'MANUAL') {
                 $this->resolveLinePrice($idx, (int) $item['product_id'], (float) ($item['quantity'] ?? 1));
+                $basePrice = (float) ($this->items[$idx]['unit_price'] ?? 0.0);
+                $factor = (float) ($item['conversion_factor'] ?? 1.0);
+                if ($factor > 1.0) {
+                    $this->items[$idx]['entered_unit_price'] = round($basePrice * $factor, 3);
+                    $this->items[$idx]['unit_price'] = round($basePrice, 6);
+                } else {
+                    $this->items[$idx]['entered_unit_price'] = round($basePrice, 3);
+                    $this->items[$idx]['unit_price'] = round($basePrice, 6);
+                }
                 $this->calculateLine($idx);
             }
         }
@@ -250,12 +264,18 @@ class SalesOrderManagement extends Component
             'product_id' => '',
             'product_name' => '',
             'sku_code' => '',
+            'entered_uom_id' => null,
+            'entered_quantity' => 1,
+            'conversion_factor' => 1.000000,
             'quantity' => 1,
             'unit_price' => 0.0,
+            'entered_unit_price' => 0.0,
             'price_source' => 'TIER',
             'vat_rate' => 5.0,
             'uom_id' => null,
             'uom_code' => '',
+            'breakdown_formatted' => '',
+            'available_units' => [],
             'line_subtotal' => 0.0,
             'line_vat' => 0.0,
             'line_total' => 0.0,
@@ -320,18 +340,94 @@ class SalesOrderManagement extends Component
     {
         if (! isset($this->items[$index])) return;
 
-        $product = Product::with(['taxRate', 'uom', 'pricingTiers'])->find($productId);
+        if (empty($productId)) {
+            $this->items[$index] = [
+                'product_id' => '',
+                'product_name' => '',
+                'sku_code' => '',
+                'entered_uom_id' => null,
+                'entered_quantity' => 1,
+                'conversion_factor' => 1.000000,
+                'quantity' => 1,
+                'unit_price' => 0.0,
+                'entered_unit_price' => 0.0,
+                'price_source' => 'TIER',
+                'vat_rate' => 5.0,
+                'uom_id' => null,
+                'uom_code' => '',
+                'breakdown_formatted' => '',
+                'available_units' => [],
+                'line_subtotal' => 0.0,
+                'line_vat' => 0.0,
+                'line_total' => 0.0,
+            ];
+            $this->recalculateTotals();
+            return;
+        }
+
+        $product = Product::with(['taxRate', 'uom', 'pricingTiers', 'baseUom', 'defaultUom'])->find($productId);
         if ($product) {
+            $uomService = app(\App\Services\UomConversionService::class);
+            $units = $uomService->getAvailableUnits($product);
+            $this->items[$index]['available_units'] = $units;
+
+            // Pick default unit: carton if available, else default_uom, else base_uom
+            $defaultUnit = null;
+            foreach ($units as $u) {
+                if ($u['is_carton']) {
+                    $defaultUnit = $u;
+                    break;
+                }
+            }
+            if (! $defaultUnit && $product->default_uom_id) {
+                foreach ($units as $u) {
+                    if ($u['uom_id'] === (int) $product->default_uom_id) {
+                        $defaultUnit = $u;
+                        break;
+                    }
+                }
+            }
+            if (! $defaultUnit && ! empty($units)) {
+                $defaultUnit = $units[0];
+            }
+
+            $factor = $defaultUnit ? (float) $defaultUnit['conversion_factor'] : 1.0;
+            $uomId = $defaultUnit ? $defaultUnit['uom_id'] : $product->base_uom_id;
+
             $this->items[$index]['product_id'] = $product->product_id;
             $this->items[$index]['product_name'] = $product->product_name;
             $this->items[$index]['sku_code'] = $product->sku_code;
             $this->items[$index]['uom_id'] = $product->base_uom_id;
             $this->items[$index]['uom_code'] = $product->uom?->uom_code ?? 'PCS';
+            $this->items[$index]['entered_uom_id'] = $uomId;
+            $this->items[$index]['conversion_factor'] = $factor;
+
+            $enteredQty = (int) ($this->items[$index]['entered_quantity'] ?? 0);
+            if ($enteredQty <= 0) {
+                $enteredQty = 1;
+                $this->items[$index]['entered_quantity'] = 1;
+            }
+
+            $baseQty = (int) round($enteredQty * $factor);
+            $this->items[$index]['quantity'] = $baseQty;
 
             $this->items[$index]['vat_rate'] = (float) ($product->taxRate?->rate_percent ?? $product->taxRate?->rate_percentage ?? 5.0);
 
             // Unit price from PriceMasterService or wholesale tier
-            $this->resolveLinePrice($index, (int) $productId, (float) ($this->items[$index]['quantity'] ?? 1), force: true);
+            $this->resolveLinePrice($index, (int) $productId, (float) $baseQty, force: true);
+
+            $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
+            if ($factor > 1.0) {
+                $cartonPrice = round($basePrice * $factor, 3);
+                $this->items[$index]['entered_unit_price'] = $cartonPrice;
+                $this->items[$index]['unit_price'] = $factor > 0 ? round($cartonPrice / $factor, 6) : $basePrice;
+            } else {
+                $this->items[$index]['entered_unit_price'] = round($basePrice, 3);
+                $this->items[$index]['unit_price'] = round($basePrice, 6);
+            }
+
+            $bd = $uomService->breakdown($baseQty, $product);
+            $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
 
             $this->calculateLine($index);
         }
@@ -344,14 +440,145 @@ class SalesOrderManagement extends Component
             $index = (int) $parts[0];
             $field = $parts[1];
 
+            if (! isset($this->items[$index])) return;
+
+            $uomService = app(\App\Services\UomConversionService::class);
+
             if ($field === 'product_id') {
                 $this->updatedItemProduct($index, $value);
+            } elseif ($field === 'entered_uom_id') {
+                $productId = (int) ($this->items[$index]['product_id'] ?? 0);
+                if ($productId) {
+                    $units = $this->items[$index]['available_units'] ?? [];
+                    if (empty($units)) {
+                        $units = $uomService->getAvailableUnits($productId);
+                        $this->items[$index]['available_units'] = $units;
+                    }
+
+                    $oldFactor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
+                    $oldPrice = (float) ($this->items[$index]['entered_unit_price'] ?? 0);
+                    $oldQty = (float) ($this->items[$index]['entered_quantity'] ?? 1);
+
+                    $matched = null;
+                    foreach ($units as $u) {
+                        if ($u['uom_id'] === (int) $value) {
+                            $matched = $u;
+                            break;
+                        }
+                    }
+
+                    $newFactor = $matched ? (float) $matched['conversion_factor'] : 1.0;
+                    if ($newFactor <= 0) {
+                        $newFactor = 1.0;
+                    }
+                    $this->items[$index]['conversion_factor'] = $newFactor;
+                    $this->items[$index]['entered_uom_id'] = (int) $value;
+
+                    // Switching unit converts displayed price and entered quantity so line total is preserved
+                    if ($oldFactor > 1.0 && $newFactor == 1.0) {
+                        // Carton to Base
+                        $newQty = (int) round($oldQty * $oldFactor);
+                        $newPrice = $oldFactor > 0 ? round($oldPrice / $oldFactor, 3) : $oldPrice;
+                    } elseif ($oldFactor == 1.0 && $newFactor > 1.0) {
+                        // Base to Carton
+                        $newQty = $newFactor > 0 ? max(1, (int) round($oldQty / $newFactor)) : (int) $oldQty;
+                        $newPrice = round($oldPrice * $newFactor, 3);
+                    } else {
+                        $newQty = (int) round($oldQty);
+                        $newPrice = $oldPrice;
+                    }
+
+                    $this->items[$index]['entered_quantity'] = $newQty;
+                    $this->items[$index]['entered_unit_price'] = $newPrice;
+
+                    $baseQty = (int) round($newQty * $newFactor);
+                    $this->items[$index]['quantity'] = $baseQty;
+                    $this->items[$index]['unit_price'] = $newFactor > 0 ? round($newPrice / $newFactor, 6) : $newPrice;
+
+                    if (($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
+                        $this->resolveLinePrice($index, $productId, (float) $baseQty);
+                        $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
+                        if ($newFactor > 1.0) {
+                            $this->items[$index]['entered_unit_price'] = round($basePrice * $newFactor, 3);
+                            $this->items[$index]['unit_price'] = round($basePrice, 6);
+                        } else {
+                            $this->items[$index]['entered_unit_price'] = round($basePrice, 3);
+                            $this->items[$index]['unit_price'] = round($basePrice, 6);
+                        }
+                    }
+
+                    $bd = $uomService->breakdown($baseQty, $productId);
+                    $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+
+                    $this->calculateLine($index);
+                }
+            } elseif ($field === 'entered_quantity') {
+                $productId = (int) ($this->items[$index]['product_id'] ?? 0);
+                $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
+                $enteredQty = (float) $value;
+                $baseQty = (int) round($enteredQty * $factor);
+                $this->items[$index]['quantity'] = $baseQty;
+
+                if ($productId && ($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
+                    $this->resolveLinePrice($index, $productId, (float) $baseQty);
+                    $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
+                    if ($factor > 1.0) {
+                        $this->items[$index]['entered_unit_price'] = round($basePrice * $factor, 3);
+                        $this->items[$index]['unit_price'] = round($basePrice, 6);
+                    } else {
+                        $this->items[$index]['entered_unit_price'] = round($basePrice, 3);
+                        $this->items[$index]['unit_price'] = round($basePrice, 6);
+                    }
+                }
+
+                if ($productId) {
+                    $bd = $uomService->breakdown($baseQty, $productId);
+                    $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+                }
+
+                $this->calculateLine($index);
+            } elseif ($field === 'entered_unit_price') {
+                $price = (float) $value;
+                $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
+                $this->items[$index]['entered_unit_price'] = $price;
+                $this->items[$index]['price_source'] = 'MANUAL';
+                if ($factor > 1.0) {
+                    $this->items[$index]['unit_price'] = $factor > 0 ? round($price / $factor, 6) : 0;
+                } else {
+                    $this->items[$index]['unit_price'] = round($price, 6);
+                }
+                $this->calculateLine($index);
             } elseif ($field === 'unit_price') {
                 $this->items[$index]['price_source'] = 'MANUAL';
+                $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
+                $basePrice = (float) $value;
+                $this->items[$index]['unit_price'] = round($basePrice, 6);
+                if ($factor > 1.0) {
+                    $this->items[$index]['entered_unit_price'] = round($basePrice * $factor, 3);
+                } else {
+                    $this->items[$index]['entered_unit_price'] = round($basePrice, 3);
+                }
                 $this->calculateLine($index);
             } elseif ($field === 'quantity') {
+                $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
+                $baseQty = (float) $value;
+                $this->items[$index]['quantity'] = (int) round($baseQty);
+                $this->items[$index]['entered_quantity'] = $factor > 0 ? max(1, (int) round($baseQty / $factor)) : (int) $baseQty;
                 if (($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
-                    $this->resolveLinePrice($index, null, (float) $value);
+                    $this->resolveLinePrice($index, null, (float) $baseQty);
+                    $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
+                    if ($factor > 1.0) {
+                        $this->items[$index]['entered_unit_price'] = round($basePrice * $factor, 3);
+                        $this->items[$index]['unit_price'] = round($basePrice, 6);
+                    } else {
+                        $this->items[$index]['entered_unit_price'] = round($basePrice, 3);
+                        $this->items[$index]['unit_price'] = round($basePrice, 6);
+                    }
+                }
+                $productId = (int) ($this->items[$index]['product_id'] ?? 0);
+                if ($productId) {
+                    $bd = $uomService->breakdown((int) round($baseQty), $productId);
+                    $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
                 }
                 $this->calculateLine($index);
             } elseif ($field === 'vat_rate') {
@@ -364,11 +591,18 @@ class SalesOrderManagement extends Component
     {
         if (! isset($this->items[$index])) return;
 
-        $qty = (float) ($this->items[$index]['quantity'] ?? 0);
-        $price = (float) ($this->items[$index]['unit_price'] ?? 0);
-        $vatRate = (float) ($this->items[$index]['vat_rate'] ?? 0);
+        $enteredQty = (float) ($this->items[$index]['entered_quantity'] ?? 0);
+        $enteredPrice = (float) ($this->items[$index]['entered_unit_price'] ?? 0);
 
-        $lineSubtotal = round($qty * $price, 3);
+        if ($enteredQty > 0 && $enteredPrice > 0) {
+            $lineSubtotal = round($enteredQty * $enteredPrice, 3);
+        } else {
+            $qty = (float) ($this->items[$index]['quantity'] ?? 0);
+            $price = (float) ($this->items[$index]['unit_price'] ?? 0);
+            $lineSubtotal = round($qty * $price, 3);
+        }
+
+        $vatRate = (float) ($this->items[$index]['vat_rate'] ?? 0);
         $lineVat = round($lineSubtotal * ($vatRate / 100), 3);
         $lineTotal = round($lineSubtotal + $lineVat, 3);
 
@@ -391,6 +625,18 @@ class SalesOrderManagement extends Component
 
         $this->subtotal = round($sub, 3);
         $packing = (float) ($this->packing_charge ?? 0);
+
+        // Auto packing: recalculate if not manually set
+        if (! $this->is_packing_manual && count($this->items) > 0) {
+            /** @var \App\Services\LandedCostService $lcs */
+            $lcs = app(\App\Services\LandedCostService::class);
+            $auto = $lcs->autoPackingChargeFromItems($this->items);
+            if ($auto > 0) {
+                $this->packing_charge = $auto;
+                $packing = $auto;
+            }
+        }
+
         $pVatRate = (float) ($this->packing_vat_rate ?? 0);
         $this->packing_vat_amount = round($packing * ($pVatRate / 100), 3);
         $this->vat_total = round($vat + $this->packing_vat_amount, 3);
@@ -404,7 +650,7 @@ class SalesOrderManagement extends Component
         $targetWh = Warehouse::find($this->warehouse_id);
         if ($targetWh && $targetWh->sales_channel === 'RETAIL') {
             $hasWholesale = Warehouse::where('branch_id', $targetWh->branch_id)
-                ->where('sales_channel', 'WHOLESALE')
+                ->whereIn('sales_channel', ['WHOLESALE', 'ALL'])
                 ->exists();
             if ($hasWholesale || $targetWh->sales_channel === 'RETAIL') {
                 $this->addError('warehouse_id', 'Selected warehouse is not a WHOLESALE facility.');
@@ -421,6 +667,7 @@ class SalesOrderManagement extends Component
                 'branch_id' => $this->branch_id,
                 'warehouse_id' => $this->warehouse_id,
                 'payment_terms_days' => $this->payment_terms_days,
+                'is_packing_manual' => $this->is_packing_manual,
                 'packing_charge' => $this->packing_charge,
                 'packing_vat_rate' => $this->packing_vat_rate,
                 'notes' => $this->notes,
@@ -677,7 +924,7 @@ class SalesOrderManagement extends Component
         $targetBranchId = $this->branch_id ?: ($branches->first()?->branch_id);
         $warehouses = Warehouse::where('is_active', true)
             ->where('branch_id', $targetBranchId)
-            ->where('sales_channel', 'WHOLESALE')
+            ->whereIn('sales_channel', ['WHOLESALE', 'ALL'])
             ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
             ->get();
 
@@ -688,7 +935,7 @@ class SalesOrderManagement extends Component
                 ->get();
         }
 
-        $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers'])->orderBy('product_name')->get();
+        $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers', 'baseUom', 'defaultUom'])->orderBy('product_name')->get();
 
         return view('livewire.sales.wholesale.sales-order-management', [
             'orders' => $query->orderBy('order_id', 'desc')->paginate(10),

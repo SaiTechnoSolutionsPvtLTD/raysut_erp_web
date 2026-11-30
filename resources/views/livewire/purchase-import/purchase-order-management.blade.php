@@ -151,30 +151,37 @@
                     </select>
 
                     <!-- Status Filter -->
-                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
+                    <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer max-w-[150px] truncate">
                         <option value="">All Statuses</option>
                         <option value="DRAFT">Draft</option>
                         <option value="APPROVED">Approved</option>
-                        <option value="SHIPPED">Shipped</option>
+                        <option value="SHIPPED">Shipped (In Transit)</option>
                         <option value="PARTIALLY_RECEIVED">Partially Received</option>
                         <option value="COMPLETED">Completed</option>
                         <option value="CANCELLED">Cancelled</option>
                     </select>
 
-                    <!-- Clear Filters Button -->
+                    <!-- Date Range -->
+                    <div class="flex items-center space-x-1.5 text-xs text-slate-500 font-medium">
+                        <span class="text-[11px] text-slate-400">From</span>
+                        <input type="date" wire:model.live="date_from" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition px-2.5">
+                        <span class="text-[11px] text-slate-400">To</span>
+                        <input type="date" wire:model.live="date_to" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition px-2.5">
+                    </div>
+
                     @if($search || $supplier_filter || $warehouse_filter || $status_filter || $date_from || $date_to)
-                        <button wire:click="clearFilters" type="button" class="h-9 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 text-xs font-medium rounded-xl transition flex items-center space-x-1 cursor-pointer shrink-0" title="Clear all filters">
-                            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        <button wire:click="clearFilters" type="button" class="h-9 px-3 text-xs font-semibold text-slate-500 hover:text-rmsc-red hover:bg-red-50 border border-slate-200 rounded-xl transition flex items-center space-x-1 cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                             <span>Clear</span>
                         </button>
                     @endif
                 </div>
 
-                <!-- Data Table -->
-                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <!-- Table Container -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse text-xs">
-                            <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
+                            <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px] tracking-wider">
                                 <tr>
                                     <th class="py-2.5 px-3">PO Number</th>
                                     <th class="py-2.5 px-3">Supplier</th>
@@ -191,6 +198,26 @@
                                     @php
                                         $totalVal = $po->items->sum(fn($it) => $it->quantity_ordered * $it->unit_cost);
                                         $totalQty = $po->items->sum('quantity_ordered');
+                                        $poCartons = 0;
+                                        $poLoose = 0;
+                                        $distinctWhIds = collect();
+                                        foreach ($po->items as $it) {
+                                            $bd = \App\Support\QuantityFormatter::breakdown((float)$it->quantity_ordered, $it->product);
+                                            $poCartons += $bd['cartons'];
+                                            $poLoose += $bd['loose'];
+                                            if ($it->locations && $it->locations->isNotEmpty()) {
+                                                foreach ($it->locations as $loc) {
+                                                    $distinctWhIds->push((int) $loc->warehouse_id);
+                                                }
+                                            } else {
+                                                $distinctWhIds->push((int) ($it->warehouse_id ?: $po->warehouse_id));
+                                            }
+                                        }
+                                        $uniqueWhIds = $distinctWhIds->filter()->unique()->values();
+                                        $extraLocCount = max(0, $uniqueWhIds->count() - 1);
+                                        if ($uniqueWhIds->count() === 1 && $po->warehouse_id && !$uniqueWhIds->contains((int)$po->warehouse_id)) {
+                                            $extraLocCount = 1;
+                                        }
                                     @endphp
                                     <tr class="hover:bg-slate-50/80 transition">
                                         <!-- PO Number -->
@@ -216,10 +243,22 @@
 
                                         <!-- Warehouse -->
                                         <td class="py-2.5 px-3 hidden md:table-cell">
-                                            <div class="font-medium text-slate-800">{{ $po->warehouse?->warehouse_name ?? '-' }}</div>
-                                            <span class="font-mono text-[10px] font-bold px-2 py-0.5 border border-slate-200 rounded text-slate-700 bg-white inline-block mt-0.5">
-                                                {{ $po->warehouse?->warehouse_code ?? 'WH' }}
-                                            </span>
+                                            <div class="font-medium text-slate-800">
+                                                @if($extraLocCount > 0)
+                                                    <span class="text-[10px] font-bold text-slate-400 uppercase mr-0.5">Primary:</span>
+                                                @endif
+                                                {{ $po->warehouse?->warehouse_name ?? '-' }}
+                                            </div>
+                                            <div class="flex items-center flex-wrap gap-1 mt-0.5">
+                                                <span class="font-mono text-[10px] font-bold px-2 py-0.5 border border-slate-200 rounded text-slate-700 bg-white inline-block">
+                                                    {{ $po->warehouse?->warehouse_code ?? 'WH' }}
+                                                </span>
+                                                @if($extraLocCount > 0)
+                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 inline-block">
+                                                        +{{ $extraLocCount }} more {{ $extraLocCount === 1 ? 'location' : 'locations' }}
+                                                    </span>
+                                                @endif
+                                            </div>
                                         </td>
 
                                         <!-- Order Dates -->
@@ -232,10 +271,18 @@
                                             </div>
                                         </td>
 
-                                        <!-- Items & Units -->
+                                        <!-- Items & Units (Dual Unit Display) -->
                                         <td class="py-2.5 px-3 text-center">
                                             <div class="font-mono font-bold text-slate-800">{{ $po->items->count() }} SKU(s)</div>
-                                            <div class="text-[10px] text-slate-500 font-mono mt-0.5">{{ number_format($totalQty, 0) }} units</div>
+                                            <div class="text-[10px] text-slate-500 font-mono mt-0.5 font-semibold">
+                                                @if($poCartons > 0 && $poLoose > 0)
+                                                    {{ $poCartons }} CTN / {{ (int)$poLoose }} NOS
+                                                @elseif($poCartons > 0)
+                                                    {{ $poCartons }} CTN
+                                                @else
+                                                    {{ (int)$totalQty }} NOS
+                                                @endif
+                                            </div>
                                         </td>
 
                                         <!-- Order Value -->
@@ -332,6 +379,7 @@
             </div>
         </div>
     </div>
+
     <!-- Create / Edit Purchase Order Modal -->
     <template x-teleport="body">
         <div x-show="openModal" 
@@ -344,8 +392,8 @@
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 pt-10 sm:pt-14 pb-8 sm:pb-12"
              style="display: none;">
             <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showViewModal) { openModal = false; $wire.set('showModal', false); }" 
-                 class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative max-h-[88vh] flex flex-col my-auto"
-                 style="max-width: 672px; max-height: 88vh;">
+                 class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative max-h-[90vh] flex flex-col my-auto"
+                 style="max-width: 960px; max-height: 90vh;">
                 
                 <!-- Modal Header -->
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
@@ -357,6 +405,14 @@
 
                 <!-- Form Content (Scrollable) -->
                 <form wire:submit.prevent="savePurchaseOrder" class="p-6 overflow-y-auto overscroll-contain space-y-4 flex-1">
+                    @if($errors->any())
+                        <div id="po-form-error-summary" class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold text-rmsc-red flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <svg class="w-4 h-4 shrink-0 text-rmsc-red" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                                <span>{{ $errors->count() }} {{ \Illuminate\Support\Str::plural('problem', $errors->count()) }} to fix</span>
+                            </div>
+                        </div>
+                    @endif
                     @if(session()->has('message'))
                         <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 flex items-center justify-between">
                             <span>{{ session('message') }}</span>
@@ -379,16 +435,21 @@
                             </p>
                             @error('po_number') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
+                        @php
+                            $supplierOptions = $suppliers->map(fn($s) => [
+                                'id' => (string)$s->supplier_id,
+                                'label' => $s->supplier_name,
+                                'sublabel' => ($s->country ?? 'Overseas') . ' - ' . $s->currency_code,
+                            ])->all();
+                            $warehouseOptions = $warehouses->map(fn($w) => [
+                                'id' => (string)$w->warehouse_id,
+                                'label' => $w->warehouse_name,
+                                'sublabel' => $w->warehouse_code,
+                            ])->all();
+                        @endphp
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Supplier *</label>
-                            <select wire:model.live="supplier_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900 pl-3 pr-9 truncate">
-                                <option value="">-- Select Supplier --</option>
-                                @foreach($suppliers as $sup)
-                                    <option value="{{ $sup->supplier_id }}">
-                                        {{ $sup->supplier_name }} ({{ $sup->country ?? 'Overseas' }} - {{ $sup->currency_code }})
-                                    </option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model.live="supplier_id" :options="$supplierOptions" placeholder="Select Supplier..." class="w-full h-9 rounded-xl" />
                             @error('supplier_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -396,15 +457,8 @@
                     <!-- Row 2: Destination Warehouse & Billing Currency -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Destination Warehouse *</label>
-                            <select wire:model="warehouse_id" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900 pl-3 pr-9 truncate">
-                                <option value="">-- Select Warehouse --</option>
-                                @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}">
-                                        {{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})
-                                    </option>
-                                @endforeach
-                            </select>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Primary Destination Warehouse *</label>
+                            <x-searchable-select wire:model.live="warehouse_id" :options="$warehouseOptions" placeholder="Select Primary Warehouse..." class="w-full h-9 rounded-xl" />
                             @error('warehouse_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
@@ -444,10 +498,26 @@
                         </div>
                     </div>
 
-                    <!-- Line Items Builder -->
+                    <!-- Line Items Builder (Dual Unit: Unit | Qty | Cartons/Loose | Base Qty | Unit Price | Line Total) -->
                     <div class="pt-2">
-                        <div class="flex items-center justify-between mb-2">
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Purchase Order Items *</label>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-3">
+                                <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Purchase Order Items (Dual Units) *</label>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-[11px] text-slate-400 font-medium">Category:</span>
+                                    <select wire:model.live="item_category_filter" class="h-7 text-xs rounded-lg border-slate-200 bg-slate-50 text-slate-700 py-0 pl-2 pr-6 font-medium focus:ring-1 focus:ring-rmsc-red cursor-pointer">
+                                        <option value="">All Categories</option>
+                                        @foreach($categories as $cat)
+                                            <option value="{{ $cat->category_id }}">{{ $cat->category_name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @if($item_category_filter)
+                                        <button type="button" wire:click="$set('item_category_filter', null)" class="text-[10px] text-slate-400 hover:text-rmsc-red font-semibold cursor-pointer">
+                                            Clear
+                                        </button>
+                                    @endif
+                                </div>
+                            </div>
                             <button type="button" wire:click="addItem" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition flex items-center space-x-1 cursor-pointer">
                                 <span>+ Add Item Row</span>
                             </button>
@@ -455,47 +525,143 @@
 
                         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
                             <table class="w-full text-left border-collapse text-xs">
-                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
+                                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
                                     <tr>
-                                        <th class="py-2.5 px-3">Product / SKU *</th>
-                                        <th class="py-2.5 px-3 text-right w-28">Quantity *</th>
-                                        <th class="py-2.5 px-3 text-right w-36">Unit Cost ({{ $currency_code ?: 'OMR' }}) *</th>
-                                        <th class="py-2.5 px-3 text-right w-32">Line Total</th>
-                                        <th class="py-2.5 px-2 text-center w-10"></th>
+                                        <th class="py-2.5 px-3">Product / Item *</th>
+                                        <th class="py-2.5 px-2 w-28">Unit (Select) *</th>
+                                        <th class="py-2.5 px-2 text-right w-20">Qty *</th>
+                                        <th class="py-2.5 px-2 text-center w-36">Cartons / Loose</th>
+                                        <th class="py-2.5 px-2 text-right w-24">Base Qty</th>
+                                        <th class="py-2.5 px-2 text-right w-36">Unit Price ({{ $currency_code ?: 'OMR' }}) *</th>
+                                        <th class="py-2.5 px-3 text-right w-28">Line Total</th>
+                                        <th class="py-2.5 px-2 text-center w-8"></th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
-                                    @php
-                                        $productOptions = $products->map(fn($p) => [
-                                            'id' => $p->product_id,
-                                            'label' => $p->product_name . ($p->pack_size ? " ({$p->pack_size})" : ($p->uom?->uom_name ? " ({$p->uom->uom_name})" : '')),
-                                            'sublabel' => $p->sku_code,
-                                            'keywords' => $p->barcode,
-                                        ])->all();
-                                    @endphp
                                     @foreach($items as $index => $item)
                                         @php
-                                            $lineTotal = (float)($item['quantity_ordered'] ?? 0) * (float)($item['unit_cost'] ?? 0);
+                                            $factor = (float)($item['conversion_factor'] ?? 1.0);
+                                            $isCarton = $factor > 1.0;
+                                            $enteredPrice = (float)($item['entered_unit_price'] ?? 0);
+                                            $enteredQty = (float)($item['entered_quantity'] ?? 0);
+                                            $lineTotal = $enteredQty * $enteredPrice;
+                                            $availUnits = $item['available_units'] ?? [];
+                                            $locs = $item['locations'] ?? [];
+                                            $locCount = count($locs);
+                                            $lineBaseQty = (float)($item['quantity_ordered'] ?? 0);
+                                            $allocatedBase = 0.0;
+                                            foreach ($locs as $lc) {
+                                                $allocatedBase += (float)($lc['quantity_base'] ?? 0);
+                                            }
+                                            $remainingToAlloc = round($lineBaseQty - $allocatedBase, 2);
+                                            $isExpanded = (bool)($item['show_locations'] ?? false) || $locCount > 1 || $errors->has("items.{$index}.locations") || $errors->has("items.{$index}.locations.*");
+
+                                            $baseUomCode = 'BTL';
+                                            $cartonUomCode = 'CTN';
+                                            if (!empty($availUnits)) {
+                                                foreach ($availUnits as $u) {
+                                                    if ($u['is_carton']) {
+                                                        $cartonUomCode = $u['uom_code'];
+                                                    } else {
+                                                        $baseUomCode = $u['uom_code'];
+                                                    }
+                                                }
+                                            }
+                                            $counterpartText = '';
+                                            if ($enteredPrice > 0) {
+                                                if ($isCarton && $factor > 0) {
+                                                    $baseCost = round($enteredPrice / $factor, 3);
+                                                    $counterpartText = "= " . number_format($baseCost, 3) . " per {$baseUomCode}";
+                                                } elseif (!$isCarton && $factor > 0) {
+                                                    $cFactor = 1.0;
+                                                    foreach ($availUnits as $u) {
+                                                        if ($u['is_carton']) {
+                                                            $cFactor = (float)$u['conversion_factor'];
+                                                            break;
+                                                        }
+                                                    }
+                                                    if ($cFactor > 1.0) {
+                                                        $cartonCost = round($enteredPrice * $cFactor, 3);
+                                                        $counterpartText = "= " . number_format($cartonCost, 3) . " per {$cartonUomCode}";
+                                                    }
+                                                }
+                                            }
                                         @endphp
-                                        <tr class="hover:bg-slate-50/70 transition">
+                                        <tr class="hover:bg-slate-50/70 transition" wire:key="po-item-row-{{ $index }}">
                                             <!-- Product Select -->
                                             <td class="py-2 px-3">
                                                 <x-searchable-select wire:model.live="items.{{ $index }}.product_id"
-                                                                     :options="$productOptions"
-                                                                     placeholder="Choose Product / SKU..."
+                                                                     remote="true"
+                                                                     search-method="searchProducts"
+                                                                     :selected-label="$item['product_name'] ?? ''"
+                                                                     :extra-params="[$item_category_filter, $supplier_id]"
+                                                                     placeholder="Choose Product / Item..."
                                                                      class="w-full rounded-xl" />
+                                                <div class="mt-1 flex items-center gap-2">
+                                                    <button type="button"
+                                                            wire:click="toggleLocations({{ $index }})"
+                                                            class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border transition cursor-pointer {{ $locCount > 1 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100' }}">
+                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                                        <span>Delivery Locations ({{ max(1, $locCount) }})</span>
+                                                        <svg class="w-3 h-3 transition-transform {{ $isExpanded ? 'rotate-180' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                                                    </button>
+                                                    @if(abs($remainingToAlloc) > 0.01)
+                                                        <span class="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                                            Diff: {{ $remainingToAlloc > 0 ? '+' : '' }}{{ number_format((int)round($remainingToAlloc), 0) }}
+                                                        </span>
+                                                    @endif
+                                                </div>
                                                 @error("items.{$index}.product_id") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
-                                            <!-- Quantity Ordered -->
-                                            <td class="py-2 px-3 text-right">
-                                                <input type="number" step="1" min="1" wire:model.live.debounce.300ms="items.{{ $index }}.quantity_ordered" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0">
-                                                @error("items.{$index}.quantity_ordered") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            <!-- Unit Selector -->
+                                            <td class="py-2 px-2">
+                                                @if(!empty($availUnits))
+                                                    <select wire:model.live="items.{{ $index }}.entered_uom_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800 bg-white">
+                                                        @foreach($availUnits as $u)
+                                                            <option value="{{ $u['uom_id'] }}">
+                                                                {{ $u['display_code'] ?? $u['uom_code'] }} (×{{ $u['conversion_factor'] }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                @else
+                                                    <span class="text-[11px] text-slate-400 italic">Select Item</span>
+                                                @endif
+                                                @error("items.{$index}.entered_uom_id") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
-                                            <!-- Unit Cost -->
-                                            <td class="py-2 px-3 text-right">
-                                                <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $index }}.unit_cost" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0.000">
+                                            <!-- Entered Qty -->
+                                            <td class="py-2 px-2 text-right">
+                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $index }}.entered_quantity" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="1">
+                                                @error("items.{$index}.entered_quantity") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            </td>
+
+                                            <!-- Cartons / Loose (Live Breakdown) -->
+                                            <td class="py-2 px-2 text-center">
+                                                @if(!empty($item['breakdown_formatted']))
+                                                    <span class="font-mono text-[11px] text-indigo-800 font-semibold bg-indigo-50/80 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
+                                                        {{ $item['breakdown_formatted'] }}
+                                                    </span>
+                                                @else
+                                                    <span class="text-slate-400 font-mono text-[11px]">-</span>
+                                                @endif
+                                            </td>
+
+                                            <!-- Total Base Quantity (Read-Only) -->
+                                            <td class="py-2 px-2 text-right font-mono font-bold text-slate-800">
+                                                <span>{{ number_format((int)round((float)($item['quantity_ordered'] ?? 0)), 0) }}</span>
+                                            </td>
+
+                                            <!-- Unit Price (Per Carton if CTN or Per Base Unit) -->
+                                            <td class="py-2 px-2 text-right">
+                                                <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $index }}.entered_unit_price" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0.000">
+                                                <div class="text-[10px] text-slate-400 font-mono mt-0.5 flex items-center justify-between">
+                                                    <span class="text-slate-500 font-medium">/ {{ $isCarton ? 'CTN' : $baseUomCode }}</span>
+                                                    @if($counterpartText)
+                                                        <span class="text-indigo-600 font-medium">{{ $counterpartText }}</span>
+                                                    @endif
+                                                </div>
+                                                @error("items.{$index}.entered_unit_price") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                                 @error("items.{$index}.unit_cost") <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
@@ -513,24 +679,109 @@
                                                 @endif
                                             </td>
                                         </tr>
+
+                                        <!-- Expandable Delivery Locations Sub-Row -->
+                                        @if($isExpanded)
+                                            <tr class="bg-slate-50/70 border-b border-slate-200" wire:key="po-item-locs-{{ $index }}">
+                                                <td colspan="8" class="px-4 py-3">
+                                                    <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5 shadow-2xs">
+                                                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                                            <div class="flex items-center gap-2">
+                                                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Delivery Locations Allocation</span>
+                                                                @if(abs($remainingToAlloc) <= 0.01)
+                                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
+                                                                        Allocated: {{ number_format((int)round($allocatedBase), 0) }} / {{ number_format((int)round($lineBaseQty), 0) }} base (Matched)
+                                                                    </span>
+                                                                @else
+                                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                                                                        Allocated: {{ number_format((int)round($allocatedBase), 0) }} / {{ number_format((int)round($lineBaseQty), 0) }} base &bull; Remaining: {{ number_format((int)round($remainingToAlloc), 0) }}
+                                                                    </span>
+                                                                @endif
+                                                            </div>
+                                                            <button type="button" wire:click="addItemLocation({{ $index }})" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold text-[11px] rounded-lg transition cursor-pointer">
+                                                                + Add location
+                                                            </button>
+                                                        </div>
+
+                                                        @error("items.{$index}.locations")
+                                                            <div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rmsc-red">
+                                                                {{ $message }}
+                                                            </div>
+                                                        @enderror
+
+                                                        <div class="space-y-2">
+                                                            @foreach($locs as $lIdx => $loc)
+                                                                <div class="grid grid-cols-12 gap-2 items-center" wire:key="po-loc-{{ $index }}-{{ $lIdx }}">
+                                                                    <div class="col-span-5">
+                                                                        <select wire:model="items.{{ $index }}.locations.{{ $lIdx }}.warehouse_id" class="w-full rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-medium text-slate-800 bg-white">
+                                                                            <option value="">-- Select Warehouse / Address --</option>
+                                                                            @foreach($warehouses as $wh)
+                                                                                <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
+                                                                            @endforeach
+                                                                        </select>
+                                                                        @error("items.{$index}.locations.{$lIdx}.warehouse_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                                                    </div>
+                                                                    <div class="col-span-2">
+                                                                        <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.250ms="items.{{ $index }}.locations.{{ $lIdx }}.entered_quantity" class="w-full text-right font-mono rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="Qty">
+                                                                        @error("items.{$index}.locations.{$lIdx}.entered_quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                                                    </div>
+                                                                    <div class="col-span-2">
+                                                                        @if(!empty($availUnits))
+                                                                            <select wire:model.live="items.{{ $index }}.locations.{{ $lIdx }}.entered_uom_id" class="w-full rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800 bg-white">
+                                                                                @foreach($availUnits as $u)
+                                                                                    <option value="{{ $u['uom_id'] }}">{{ $u['display_code'] ?? $u['uom_code'] }} (×{{ $u['conversion_factor'] }})</option>
+                                                                                @endforeach
+                                                                            </select>
+                                                                        @else
+                                                                            <span class="text-[11px] text-slate-400">Base</span>
+                                                                        @endif
+                                                                    </div>
+                                                                    <div class="col-span-2 text-right font-mono text-[11px] text-slate-700">
+                                                                        <span class="font-bold">{{ number_format((int)round((float)($loc['quantity_base'] ?? 0)), 0) }}</span>
+                                                                        <span class="text-[10px] text-slate-400">base</span>
+                                                                    </div>
+                                                                    <div class="col-span-1 flex items-center justify-end gap-1">
+                                                                        @if(abs($remainingToAlloc) > 0.01)
+                                                                            <button type="button" wire:click="autoFillRemaining({{ $index }}, {{ $lIdx }})" class="p-1 text-slate-400 hover:text-indigo-600 rounded transition cursor-pointer" title="Auto-fill remaining quantity">
+                                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                                                            </button>
+                                                                        @endif
+                                                                        @if(count($locs) > 1)
+                                                                            <button type="button" wire:click="removeItemLocation({{ $index }}, {{ $lIdx }})" class="p-1 text-slate-400 hover:text-red-600 rounded transition cursor-pointer" title="Remove location">
+                                                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                                                            </button>
+                                                                        @endif
+                                                                    </div>
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endif
                                     @endforeach
                                 </tbody>
                             </table>
                         </div>
                         @error('items') <span class="text-xs text-rmsc-red block mt-2">{{ $message }}</span> @enderror
 
-                        <!-- Dynamic Summary Bar -->
+                        <!-- Dynamic Summary Bar (Total Cartons, Total Base Units, Subtotal) -->
                         @php
                             $calcTotal = 0;
-                            $calcUnits = 0;
+                            $calcBaseUnits = 0;
+                            $calcCartons = 0;
                             foreach($items as $it) {
-                                $q = (float)($it['quantity_ordered'] ?? 0);
-                                $c = (float)($it['unit_cost'] ?? 0);
-                                $calcTotal += ($q * $c);
-                                $calcUnits += $q;
+                                $q = (float)($it['entered_quantity'] ?? 0);
+                                $p = (float)($it['entered_unit_price'] ?? 0);
+                                $calcTotal += ($q * $p);
+                                $calcBaseUnits += (float)($it['quantity_ordered'] ?? 0);
+                                if (!empty($it['product_id'])) {
+                                    $bd = \App\Support\QuantityFormatter::breakdown((float)($it['quantity_ordered'] ?? 0), (int)$it['product_id']);
+                                    $calcCartons += $bd['cartons'];
+                                }
                             }
                         @endphp
-                        <div class="mt-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                        <div class="mt-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-4">
                             <div class="flex items-center space-x-6">
                                 <div>
                                     <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Line Items</span>
@@ -538,8 +789,13 @@
                                 </div>
                                 <div class="w-px h-7 bg-slate-200"></div>
                                 <div>
-                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Quantity</span>
-                                    <span class="font-mono font-bold text-sm text-slate-800">{{ number_format($calcUnits, 0) }} Units</span>
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Cartons</span>
+                                    <span class="font-mono font-bold text-sm text-indigo-700">{{ number_format($calcCartons, 0) }} CTN</span>
+                                </div>
+                                <div class="w-px h-7 bg-slate-200"></div>
+                                <div>
+                                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Base Units</span>
+                                    <span class="font-mono font-bold text-sm text-slate-800">{{ number_format($calcBaseUnits, 0) }} Units</span>
                                 </div>
                             </div>
                             <div class="text-right">
@@ -558,7 +814,7 @@
                             Cancel
                         </button>
                         <button type="submit" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer">
-                            {{ $isEdit ? 'Save Changes' : 'Save Purchase Order' }}
+                            <span>{{ $isEdit ? 'Update Purchase Order' : 'Create Purchase Order' }}</span>
                         </button>
                     </div>
                 </form>
@@ -566,7 +822,7 @@
         </div>
     </template>
 
-    <!-- View Purchase Order Details Modal -->
+    <!-- View Purchase Order Details Modal (Matches screenshot with Dual Units) -->
     <template x-teleport="body">
         <div x-show="openView" 
              x-transition:enter="transition ease-out duration-200"
@@ -578,28 +834,39 @@
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 pt-10 sm:pt-14 pb-8 sm:pb-12"
              style="display: none;">
             <div @click.away="openView = false; $wire.closeViewModal()" 
-                 class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative max-h-[88vh] flex flex-col my-auto"
-                 style="max-width: 672px; max-height: 88vh;">
-                
+                 class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative max-h-[90vh] flex flex-col my-auto"
+                 style="max-width: 860px; max-height: 90vh;">
                 @if($selectedPoDetails)
                     <!-- Details Header -->
                     <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
                         <div class="flex items-center space-x-2">
                             <h3 class="font-bold text-slate-900 text-base">Purchase Order Details</h3>
-                            <span class="font-mono text-xs font-bold px-2 py-0.5 rounded-lg border border-slate-200 bg-white text-rmsc-red">{{ $selectedPoDetails->po_number }}</span>
+                            <span class="font-mono text-sm font-bold text-rmsc-red">{{ $selectedPoDetails->po_number }}</span>
                         </div>
-                        <div class="flex items-center space-x-2">
-                            <button type="button" onclick="window.print()" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 rounded-xl transition cursor-pointer" title="Print PO Slip">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                            </button>
-                            <button type="button" @click="openView = false; $wire.closeViewModal()" class="text-slate-400 hover:text-slate-600 transition cursor-pointer">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                            </button>
-                        </div>
+                        <button type="button" @click="openView = false; $wire.closeViewModal()" class="text-slate-400 hover:text-slate-600 transition cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                        </button>
                     </div>
 
                     <!-- Details Body (Scrollable) -->
                     <div class="p-6 overflow-y-auto overscroll-contain space-y-5 flex-1">
+                        @php
+                            $viewUniqueWhs = collect();
+                            foreach ($selectedPoDetails->items as $it) {
+                                if ($it->locations && $it->locations->isNotEmpty()) {
+                                    foreach ($it->locations as $lc) {
+                                        $viewUniqueWhs->push((int)$lc->warehouse_id);
+                                    }
+                                } else {
+                                    $viewUniqueWhs->push((int)($it->warehouse_id ?: $selectedPoDetails->warehouse_id));
+                                }
+                            }
+                            $viewUniqueWhs = $viewUniqueWhs->filter()->unique()->values();
+                            $viewExtraLocs = max(0, $viewUniqueWhs->count() - 1);
+                            if ($viewUniqueWhs->count() === 1 && $selectedPoDetails->warehouse_id && !$viewUniqueWhs->contains((int)$selectedPoDetails->warehouse_id)) {
+                                $viewExtraLocs = 1;
+                            }
+                        @endphp
                         <!-- Key Information Grid -->
                         <div class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50">
                             <div class="p-3">
@@ -609,13 +876,22 @@
                             </div>
                             <div class="p-3">
                                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Destination Warehouse</span>
-                                <span class="font-bold text-slate-900 text-xs mt-1 block">{{ $selectedPoDetails->warehouse?->warehouse_name }}</span>
-                                <span class="text-[11px] text-slate-500 font-mono">{{ $selectedPoDetails->warehouse?->warehouse_code }}</span>
+                                <span class="font-bold text-slate-900 text-xs mt-1 block">
+                                    @if($viewExtraLocs > 0) Primary: @endif{{ $selectedPoDetails->warehouse?->warehouse_name }}
+                                </span>
+                                <div class="flex items-center flex-wrap gap-1 mt-0.5">
+                                    <span class="text-[11px] text-slate-500 font-mono">{{ $selectedPoDetails->warehouse?->warehouse_code }}</span>
+                                    @if($viewExtraLocs > 0)
+                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            +{{ $viewExtraLocs }} more {{ $viewExtraLocs === 1 ? 'location' : 'locations' }}
+                                        </span>
+                                    @endif
+                                </div>
                             </div>
                             <div class="p-3">
-                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Expected Delivery</span>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Order / Delivery Date</span>
                                 <span class="font-mono text-xs font-semibold text-slate-800 mt-1 block">
-                                    {{ $selectedPoDetails->expected_delivery_date ? $selectedPoDetails->expected_delivery_date->format('d M Y') : 'Not Specified' }}
+                                    {{ $selectedPoDetails->order_date ? $selectedPoDetails->order_date->format('d-m-Y') : '-' }} / {{ $selectedPoDetails->expected_delivery_date ? $selectedPoDetails->expected_delivery_date->format('d-m-Y') : 'TBD' }}
                                 </span>
                             </div>
                             <div class="p-3">
@@ -626,42 +902,116 @@
                             </div>
                         </div>
 
-                        <!-- Ordered Items -->
+                        <!-- Ordered Items Table with Dual Units & Per-Location Allocations -->
                         <div>
                             <span class="text-xs font-semibold text-slate-700 uppercase tracking-wider block mb-2">Ordered Inventory Items</span>
                             <div class="border border-slate-200 rounded-xl overflow-hidden">
                                 <table class="w-full text-left border-collapse text-xs">
-                                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[11px] tracking-wider">
+                                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
                                         <tr>
-                                            <th class="py-2.5 px-4">SKU &amp; Product Name</th>
-                                            <th class="py-2.5 px-4 text-right">Ordered</th>
-                                            <th class="py-2.5 px-4 text-right">Received</th>
-                                            <th class="py-2.5 px-4 text-right">Unit Cost</th>
-                                            <th class="py-2.5 px-4 text-right">Total ({{ $selectedPoDetails->currency_code }})</th>
+                                            <th class="py-2.5 px-4">Item / Description</th>
+                                            <th class="py-2.5 px-4 text-right">Ordered (CTN | NOS)</th>
+                                            <th class="py-2.5 px-4 text-right">Received (CTN | NOS)</th>
+                                            <th class="py-2.5 px-4 text-right">Balance (CTN | NOS)</th>
+                                            <th class="py-2.5 px-4 text-right">Unit Price</th>
+                                            <th class="py-2.5 px-4 text-right">Line Total ({{ $selectedPoDetails->currency_code }})</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 bg-white text-slate-700">
                                         @php $poGrandTotal = 0; @endphp
                                         @foreach($selectedPoDetails->items as $item)
                                             @php
-                                                $lineTotal = $item->quantity_ordered * $item->unit_cost;
+                                                $lineTotal = (float)$item->quantity_ordered * (float)$item->unit_cost;
                                                 $poGrandTotal += $lineTotal;
+                                                $balance = max(0, (float)$item->quantity_ordered - (float)$item->quantity_received);
+
+                                                // Group GRN received base quantities by warehouse for this PO item
+                                                $receivedByWh = [];
+                                                foreach ($item->grnItems as $gi) {
+                                                    $giWh = (int) ($gi->warehouse_id ?: ($gi->grn?->warehouse_id ?? 0));
+                                                    if ($giWh) {
+                                                        $receivedByWh[$giWh] = ($receivedByWh[$giWh] ?? 0.0) + (float)$gi->quantity_received;
+                                                    }
+                                                }
                                             @endphp
                                             <tr class="hover:bg-slate-50/80 transition">
                                                 <td class="py-2.5 px-4">
                                                     <div class="font-bold text-slate-900">{{ $item->product?->product_name }}</div>
-                                                    <div class="font-mono text-[10px] text-slate-400">{{ $item->product?->sku_code }} &bull; {{ $item->product?->pack_size ?? $item->product?->uom?->uom_name }}</div>
+                                                    <div class="font-mono text-[10px] text-slate-400">{{ $item->product?->pack_size ?? $item->product?->baseUom?->uom_name }}</div>
                                                 </td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-medium">{{ number_format($item->quantity_ordered, 2) }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-600">{{ number_format($item->quantity_received, 2) }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono">{{ number_format($item->unit_cost, 3) }}</td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$item->quantity_ordered" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$item->quantity_received" class="text-emerald-600 font-medium" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right">
+                                                    <x-qty-display :product="$item->product" :base-qty="$balance" class="text-amber-600 font-medium" />
+                                                </td>
+                                                <td class="py-2.5 px-4 text-right font-mono">
+                                                    @php
+                                                        $dispPrice = (float)($item->entered_unit_price ?: $item->unit_cost);
+                                                        $dispUom = $item->enteredPriceUom?->uom_code ?: ($item->enteredUom?->uom_code ?: ($item->conversion_factor > 1 ? 'CTN' : ($item->product?->baseUom?->uom_code ?: 'NOS')));
+                                                    @endphp
+                                                    <span>{{ number_format($dispPrice, 3) }}</span>
+                                                    <span class="text-[10px] text-slate-400 font-medium">/ {{ $dispUom }}</span>
+                                                </td>
                                                 <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ number_format($lineTotal, 3) }}</td>
                                             </tr>
+                                            @if($item->locations->isNotEmpty())
+                                                @foreach($item->locations as $loc)
+                                                    @php
+                                                        $locOrdered = (float) $loc->quantity_base;
+                                                        $locRec = (float) ($receivedByWh[(int)$loc->warehouse_id] ?? 0.0);
+                                                        $locBal = max(0.0, $locOrdered - $locRec);
+                                                        unset($receivedByWh[(int)$loc->warehouse_id]);
+                                                    @endphp
+                                                    <tr class="bg-slate-50/60 text-[11px]">
+                                                        <td class="py-1.5 pl-8 pr-4 text-slate-600">
+                                                            <span class="inline-flex items-center gap-1 font-medium text-indigo-700">
+                                                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
+                                                                <span>{{ $loc->warehouse?->warehouse_name }} ({{ $loc->warehouse?->warehouse_code }})</span>
+                                                            </span>
+                                                        </td>
+                                                        <td class="py-1.5 px-4 text-right">
+                                                            <x-qty-display :product="$item->product" :base-qty="$locOrdered" />
+                                                        </td>
+                                                        <td class="py-1.5 px-4 text-right text-emerald-600">
+                                                            <x-qty-display :product="$item->product" :base-qty="$locRec" />
+                                                        </td>
+                                                        <td class="py-1.5 px-4 text-right text-amber-600">
+                                                            <x-qty-display :product="$item->product" :base-qty="$locBal" />
+                                                        </td>
+                                                        <td colspan="2" class="py-1.5 px-4 text-right text-[10px] text-slate-400">Location Allocation</td>
+                                                    </tr>
+                                                @endforeach
+                                            @endif
+                                            @if(!empty($receivedByWh))
+                                                @foreach($receivedByWh as $extraWhId => $extraRec)
+                                                    @php
+                                                        $extraWh = $warehouses->firstWhere('warehouse_id', $extraWhId) ?? \App\Models\Warehouse::find($extraWhId);
+                                                    @endphp
+                                                    <tr class="bg-amber-50/40 text-[11px]">
+                                                        <td class="py-1.5 pl-8 pr-4 text-amber-800">
+                                                            <span class="inline-flex items-center gap-1 font-medium">
+                                                                <span>{{ $extraWh?->warehouse_name ?? "Warehouse #{$extraWhId}" }}</span>
+                                                                <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">Extra GRN Location</span>
+                                                            </span>
+                                                        </td>
+                                                        <td class="py-1.5 px-4 text-right text-slate-400">-</td>
+                                                        <td class="py-1.5 px-4 text-right text-emerald-600">
+                                                            <x-qty-display :product="$item->product" :base-qty="$extraRec" :compact="true" />
+                                                        </td>
+                                                        <td class="py-1.5 px-4 text-right text-slate-400">-</td>
+                                                        <td colspan="2"></td>
+                                                    </tr>
+                                                @endforeach
+                                            @endif
                                         @endforeach
                                     </tbody>
                                     <tfoot class="bg-slate-50 border-t border-slate-200 text-slate-900">
                                         <tr>
-                                            <td colspan="4" class="py-3 px-4 text-right font-bold uppercase tracking-wider text-[11px] text-slate-500">Total Order Value</td>
+                                            <td colspan="5" class="py-3 px-4 text-right font-bold uppercase tracking-wider text-[11px] text-slate-500">Total Order Value</td>
                                             <td class="py-3 px-4 text-right font-mono text-sm text-rmsc-red font-extrabold">
                                                 {{ number_format($poGrandTotal, 3) }} {{ $selectedPoDetails->currency_code }}
                                             </td>

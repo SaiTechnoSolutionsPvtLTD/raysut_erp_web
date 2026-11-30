@@ -15,9 +15,11 @@
     <div class="space-y-6">
         <!-- Search and Filter Bar -->
         <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <form method="GET" action="{{ route('pos.sales.index') }}" class="flex-1 max-w-md relative">
-                <svg class="w-5 h-5 absolute left-3.5 top-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Search receipt number or Civil ID..." class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rmsc-red font-mono">
+            <form method="GET" action="{{ route('pos.sales.index') }}" class="flex-1 flex items-center gap-3 max-w-xl">
+                <div class="relative flex-1">
+                    <svg class="w-5 h-5 absolute left-3.5 top-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Search receipt number, customer, or Civil ID..." class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rmsc-red font-mono">
+                </div>
             </form>
             <div class="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg border border-slate-200">
                 <span>Total Recorded Sales: {{ $sales->total() }}</span>
@@ -35,7 +37,7 @@
                             <th class="py-3.5 px-5">Receipt No</th>
                             <th class="py-3.5 px-5">Branch / Counter</th>
                             <th class="py-3.5 px-5">Cashier</th>
-                            <th class="py-3.5 px-5">Civil ID / Permit</th>
+                            <th class="py-3.5 px-5">Customer / Permit</th>
                             <th class="py-3.5 px-5">Subtotal</th>
                             <th class="py-3.5 px-5">VAT Total</th>
                             <th class="py-3.5 px-5">Grand Total</th>
@@ -47,23 +49,33 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($sales as $sale)
                             <tr class="hover:bg-slate-50/80 transition">
-                                <td class="py-3.5 px-5 font-mono font-bold text-slate-900">{{ $sale->receipt_no }}</td>
+                                <td class="py-3.5 px-5 font-mono font-bold text-slate-900">
+                                    <div>{{ $sale->receipt_no }}</div>
+                                </td>
                                 <td class="py-3.5 px-5">
                                     <div class="font-semibold text-slate-800">{{ $sale->branch->branch_name ?? 'Branch' }}</div>
                                     <div class="text-2xs font-mono text-slate-400">{{ $sale->counter->counter_code ?? 'CNT' }}</div>
                                 </td>
                                 <td class="py-3.5 px-5 text-slate-700">{{ $sale->cashier->full_name ?? 'Staff' }}</td>
-                                <td class="py-3.5 px-5 font-mono text-xs">
-                                    @if($sale->customer_civil_id)
-                                        <span class="font-bold text-slate-800">{{ $sale->masked_civil_id }}</span>
-                                        @if($sale->permit)
-                                            <span class="block text-3xs text-emerald-700 font-semibold">Permit #{{ $sale->permit->permit_no }}</span>
-                                        @endif
+                                <td class="py-3.5 px-5 text-xs">
+                                    @if($sale->customer)
+                                        <div class="font-bold text-slate-900">{{ $sale->customer->customer_name }}</div>
+                                        <div class="text-2xs font-mono text-slate-500">{{ $sale->customer->customer_code }}</div>
+                                    @elseif($sale->customer_civil_id)
+                                        <span class="font-mono font-bold text-slate-800">{{ $sale->masked_civil_id }}</span>
                                     @else
-                                        <span class="text-slate-400">&mdash;</span>
+                                        <span class="text-slate-400 italic">Walk-in</span>
+                                    @endif
+                                    @if($sale->permit)
+                                        <span class="block text-3xs text-emerald-700 font-semibold font-mono">Permit #{{ $sale->permit->permit_no }}</span>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-5 font-mono">OMR {{ number_format($sale->subtotal, 3) }}</td>
+                                <td class="py-3.5 px-5 font-mono">
+                                    OMR {{ number_format($sale->subtotal, 3) }}
+                                    @if($sale->discount_total > 0)
+                                        <span class="block text-3xs text-emerald-600 font-bold">-OMR {{ number_format($sale->discount_total, 3) }}</span>
+                                    @endif
+                                </td>
                                 <td class="py-3.5 px-5 font-mono text-amber-700 font-semibold">OMR {{ number_format($sale->vat_total, 3) }}</td>
                                 <td class="py-3.5 px-5 font-mono font-bold text-slate-900">OMR {{ number_format($sale->grand_total, 3) }}</td>
                                 <td class="py-3.5 px-5">
@@ -85,6 +97,9 @@
                                     </a>
                                     <a href="{{ route('pos.receipt', $sale->id) }}" target="_blank" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition inline-flex items-center gap-1">
                                         <span>🖨️ Receipt</span>
+                                    </a>
+                                    <a href="{{ route('pos.sales.invoice', $sale->id) }}" target="_blank" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition inline-flex items-center gap-1">
+                                        <span>📄 A4 Invoice</span>
                                     </a>
                                     @if($sale->status === 'COMPLETED')
                                         @can('void', $sale)

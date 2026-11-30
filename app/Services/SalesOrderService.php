@@ -59,6 +59,8 @@ class SalesOrderService
 
             $order = SalesOrder::create([
                 'so_no' => $soNo,
+                'order_channel' => $data['order_channel'] ?? 'WHOLESALE',
+                'requisition_id' => $data['requisition_id'] ?? null,
                 'quotation_id' => $data['quotation_id'] ?? null,
                 'customer_id' => $customer->customer_id,
                 'branch_id' => $branchId,
@@ -79,6 +81,28 @@ class SalesOrderService
             foreach ($itemsData as $item) {
                 $product = Product::with('taxRate', 'uom')->findOrFail($item['product_id']);
                 $qty = (float) $item['quantity'];
+
+                $enteredUomId = !empty($item['entered_uom_id']) ? (int) $item['entered_uom_id'] : null;
+                $enteredQty = isset($item['entered_quantity']) ? (float) $item['entered_quantity'] : null;
+                $factor = 1.0;
+
+                if ($enteredUomId && $enteredQty !== null) {
+                    if ($enteredUomId === (int) $product->base_uom_id) {
+                        $factor = 1.0;
+                    } else {
+                        $cartonConv = app(\App\Services\UomConversionService::class)->getCartonConversion($product);
+                        if ($cartonConv && (int)$cartonConv['uom_id'] === $enteredUomId) {
+                            $factor = (float)$cartonConv['factor'];
+                        } elseif (!empty($item['conversion_factor'])) {
+                            $factor = (float)$item['conversion_factor'];
+                        }
+                    }
+                    $qty = (int) round($enteredQty * $factor);
+                } else {
+                    $enteredUomId = $product->base_uom_id;
+                    $enteredQty = $qty;
+                    $factor = !empty($item['conversion_factor']) ? (float)$item['conversion_factor'] : 1.0;
+                }
 
                 if ($qty <= 0) {
                     throw new Exception("Quantity for product {$product->product_name} must be greater than zero.");
@@ -101,6 +125,9 @@ class SalesOrderService
                     'product_id' => $product->product_id,
                     'uom_id' => $item['uom_id'] ?? $product->base_uom_id,
                     'quantity' => $qty,
+                    'entered_uom_id' => $enteredUomId,
+                    'entered_quantity' => $enteredQty,
+                    'conversion_factor' => $factor,
                     'unit_price' => $unitPrice,
                     'vat_rate' => $vatRate,
                     'vat_amount' => $vatAmount,
@@ -113,11 +140,19 @@ class SalesOrderService
                 $vatTotal += $vatAmount;
             }
 
-            $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            $isPackingManual = !empty($data['is_packing_manual']);
+            if ($isPackingManual) {
+                $packingCharge = (float) ($data['packing_charge'] ?? 0);
+            } else {
+                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
+                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
+            }
+
             $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
             $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
             $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
 
+            $order->is_packing_manual = $isPackingManual;
             $order->packing_charge = $packingCharge;
             $order->packing_vat_rate = $packingVatRate;
             $order->packing_vat_amount = $packingVatAmount;
@@ -160,7 +195,10 @@ class SalesOrderService
         $customer = $order->customer;
 
         // 1. Credit Check
-        if ($order->credit_check_status === 'OVERRIDDEN') {
+        if ($order->order_channel === 'ECOMMERCE') {
+            $order->credit_check_status = 'PASSED';
+            $order->save();
+        } elseif ($order->credit_check_status === 'OVERRIDDEN') {
             // Pre-authorized supervisor override in place
         } else {
             $creditCheck = $this->creditService->check($customer, (float) $order->grand_total);
@@ -180,21 +218,34 @@ class SalesOrderService
         }
 
         return DB::transaction(function () use ($order, $user, $customer) {
-            // 2. Reserve Stock (duty-paid batches only, FEFO order)
+            $isHarbor = ($order->order_channel === 'HARBOR');
+            $dutyStatusRequired = $isHarbor ? 'DUTY_FREE_BONDED' : 'DUTY_PAID';
+
+            // 2. Reserve Stock (duty-paid batches for wholesale, duty-free bonded for harbor, FEFO order)
             $warehouse = $order->warehouse;
-            if ($warehouse->warehouse_type === 'DUTY_FREE_BONDED') {
-                throw new Exception("Wholesale sales orders cannot fulfill from bonded warehouse ({$warehouse->warehouse_name}). Only duty-paid domestic warehouses are allowed.");
+            if ($isHarbor) {
+                if ($warehouse->warehouse_type !== 'DUTY_FREE_BONDED') {
+                    throw new Exception("Harbor sales orders must fulfill from a bonded warehouse ({$warehouse->warehouse_name}).");
+                }
+            } else {
+                if ($warehouse->warehouse_type === 'DUTY_FREE_BONDED') {
+                    throw new Exception("Wholesale sales orders cannot fulfill from bonded warehouse ({$warehouse->warehouse_name}). Only duty-paid domestic warehouses are allowed.");
+                }
             }
 
             foreach ($order->items as $item) {
                 $neededQty = (float) $item->quantity;
 
-                // Find candidate stocks with duty-paid batches in FEFO order
+                // Find candidate stocks with duty status in FEFO order, skipping expired batches
                 $stocks = WarehouseStock::join('stock_batches', 'warehouse_stock.batch_id', '=', 'stock_batches.batch_id')
                     ->where('warehouse_stock.warehouse_id', $order->warehouse_id)
                     ->where('warehouse_stock.product_id', $item->product_id)
                     ->where('warehouse_stock.quantity_available', '>', 0)
-                    ->where('stock_batches.duty_status', 'DUTY_PAID')
+                    ->where('stock_batches.duty_status', $dutyStatusRequired)
+                    ->where(function ($q) {
+                        $q->whereNull('stock_batches.expiry_date')
+                            ->orWhere('stock_batches.expiry_date', '>=', now()->toDateString());
+                    })
                     ->select('warehouse_stock.*')
                     ->orderBy('stock_batches.expiry_date', 'asc')
                     ->orderBy('stock_batches.batch_id', 'asc')
@@ -204,7 +255,18 @@ class SalesOrderService
                 $totalAvailable = (float) $stocks->sum('quantity_available');
                 if ($totalAvailable < $neededQty) {
                     $prodName = $item->product?->product_name ?? "Product #{$item->product_id}";
-                    throw new Exception("Insufficient duty-paid stock available to reserve for '{$prodName}' in warehouse {$warehouse->warehouse_name}. Required: {$neededQty}, Available: {$totalAvailable}.");
+                    $hasExpired = WarehouseStock::join('stock_batches', 'warehouse_stock.batch_id', '=', 'stock_batches.batch_id')
+                        ->where('warehouse_stock.warehouse_id', $order->warehouse_id)
+                        ->where('warehouse_stock.product_id', $item->product_id)
+                        ->where('warehouse_stock.quantity_available', '>', 0)
+                        ->where('stock_batches.duty_status', $dutyStatusRequired)
+                        ->where('stock_batches.expiry_date', '<', now()->toDateString())
+                        ->exists();
+                    if ($hasExpired) {
+                        throw new Exception("Only expired stock is available for {$prodName}");
+                    }
+                    $typeLabel = $isHarbor ? 'duty-free bonded' : 'duty-paid';
+                    throw new Exception("Insufficient {$typeLabel} stock available to reserve for '{$prodName}' in warehouse {$warehouse->warehouse_name}. Required: {$neededQty}, Available: {$totalAvailable}.");
                 }
 
                 $remainingToReserve = $neededQty;
@@ -214,19 +276,19 @@ class SalesOrderService
                     }
 
                     $batch = StockBatch::find($stock->batch_id);
-                    if (! $batch || $batch->duty_status !== 'DUTY_PAID') {
-                        throw new Exception("Duty-suspended batch #{$stock->batch_id} cannot be reserved for wholesale order.");
+                    if (! $batch || $batch->duty_status !== $dutyStatusRequired) {
+                        throw new Exception("Batch #{$stock->batch_id} cannot be reserved for {$order->order_channel} order.");
                     }
 
                     $allocQty = min((float) $stock->quantity_available, $remainingToReserve);
 
-                    // Call StockLedgerService with onlyDutyPaid = true
+                    // Call StockLedgerService with appropriate duty scope
                     $this->stockLedgerService->reserveStock(
                         $order->warehouse_id,
                         $item->product_id,
                         $stock->batch_id,
                         $allocQty,
-                        true
+                        $isHarbor ? 'HARBOR' : true
                     );
 
                     // Record reservation line

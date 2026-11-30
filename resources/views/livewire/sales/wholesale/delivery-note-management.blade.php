@@ -102,7 +102,18 @@
                                 <a href="{{ route('wholesale.delivery-notes.show', $dn) }}" class="font-mono font-bold text-xs text-rmsc-red hover:underline block">
                                     {{ $dn->dn_no }}
                                 </a>
-                                <span class="text-[10px] text-slate-400 font-mono">{{ $dn->created_at->format('d M Y') }}</span>
+                                <div class="flex items-center gap-1.5 mt-0.5">
+                                    <span class="text-[10px] text-slate-400 font-mono">{{ $dn->created_at->format('d M Y') }}</span>
+                                    @if($dn->salesOrder?->order_channel === 'HARBOR')
+                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-50 text-cyan-800 border border-cyan-200">
+                                            Ship supply
+                                        </span>
+                                    @elseif($dn->salesOrder?->order_channel === 'ECOMMERCE')
+                                        <span class="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                                            Online order
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-4 py-3">
                                 <a href="{{ route('wholesale.orders.show', $dn->salesOrder) }}" class="font-mono font-semibold text-xs text-slate-700 hover:underline">
@@ -315,16 +326,16 @@
                                                     {{ $row['batch_number'] }}
                                                 </td>
                                                 <td class="px-4 py-3 text-right font-mono text-slate-700">
-                                                    {{ number_format($row['ordered_quantity'], 3) }} <span class="text-[10px] text-slate-400">{{ $row['uom_code'] }}</span>
+                                                    {{ number_format((int)round((float)$row['ordered_quantity']), 0) }} <span class="text-[10px] text-slate-400">{{ $row['uom_code'] }}</span>
                                                 </td>
                                                 <td class="px-4 py-3 text-right font-mono text-slate-500">
-                                                    {{ number_format($row['dispatched_quantity'], 3) }}
+                                                    {{ number_format((int)round((float)$row['dispatched_quantity']), 0) }}
                                                 </td>
                                                 <td class="px-4 py-3 text-right font-mono font-semibold text-slate-800">
-                                                    {{ number_format($row['remaining_quantity'], 3) }}
+                                                    {{ number_format((int)round((float)$row['remaining_quantity']), 0) }}
                                                 </td>
                                                 <td class="px-4 py-3 text-right">
-                                                    <input type="number" step="0.001" min="0" max="{{ $row['remaining_quantity'] }}" wire:model="items.{{ $idx }}.quantity" class="w-full h-8 rounded-lg border border-slate-200 text-xs font-mono text-right focus:border-rmsc-red focus:ring-rmsc-red">
+                                                    <input type="number" step="1" min="0" max="{{ (int)round((float)$row['remaining_quantity']) }}" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model="items.{{ $idx }}.quantity" class="w-full h-8 rounded-lg border border-slate-200 text-xs font-mono text-right focus:border-rmsc-red focus:ring-rmsc-red">
                                                     @error("items.{$idx}.quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                                 </td>
                                             </tr>

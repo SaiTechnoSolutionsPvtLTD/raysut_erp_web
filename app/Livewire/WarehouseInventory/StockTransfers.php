@@ -43,6 +43,32 @@ class StockTransfers extends Component
     // Transfer Items
     public array $items = [];
 
+    public function mount(): void
+    {
+        if (request()->has('source_warehouse_id') || request()->has('product_id')) {
+            $this->openCreateModal();
+            if (request()->has('source_warehouse_id')) {
+                $this->source_warehouse_id = (string) request('source_warehouse_id');
+            }
+            if (request()->has('destination_warehouse_id')) {
+                $this->destination_warehouse_id = (string) request('destination_warehouse_id');
+            }
+            if (request()->has('batch_id')) {
+                $this->items[0]['batch_id'] = (string) request('batch_id');
+            } elseif (request()->has('product_id')) {
+                $batch = StockBatch::where('product_id', request('product_id'))
+                    ->where('warehouse_id', request('source_warehouse_id'))
+                    ->first();
+                if ($batch) {
+                    $this->items[0]['batch_id'] = (string) $batch->batch_id;
+                }
+            }
+            if (request()->has('quantity')) {
+                $this->items[0]['quantity'] = (int) request('quantity');
+            }
+        }
+    }
+
     public function updatingSearch(): void
     {
         $this->resetPage();
@@ -86,7 +112,7 @@ class StockTransfers extends Component
         $this->status = 'DRAFT';
 
         $this->items = [
-            ['batch_id' => '', 'quantity' => '1.00']
+            ['batch_id' => '', 'quantity' => 1]
         ];
 
         $this->showModal = true;
@@ -94,7 +120,7 @@ class StockTransfers extends Component
 
     public function addItem(): void
     {
-        $this->items[] = ['batch_id' => '', 'quantity' => '1.00'];
+        $this->items[] = ['batch_id' => '', 'quantity' => 1];
     }
 
     public function removeItem(int $index): void
@@ -125,12 +151,12 @@ class StockTransfers extends Component
         foreach ($transfer->items as $item) {
             $this->items[] = [
                 'batch_id' => (string) $item->batch_id,
-                'quantity' => number_format((float)$item->quantity, 2, '.', ''),
+                'quantity' => (int) round((float)$item->quantity),
             ];
         }
 
         if (empty($this->items)) {
-            $this->items[] = ['batch_id' => '', 'quantity' => '1.00'];
+            $this->items[] = ['batch_id' => '', 'quantity' => 1];
         }
 
         $this->showModal = true;
@@ -151,12 +177,13 @@ class StockTransfers extends Component
             'transfer_date' => 'required|date',
             'items' => 'required|array|min:1',
             'items.*.batch_id' => 'required|exists:stock_batches,batch_id',
-            'items.*.quantity' => 'required|numeric|min:0.01',
+            'items.*.quantity' => 'required|integer|min:1',
         ], [
             'destination_warehouse_id.different' => 'Destination warehouse must be different from source warehouse.',
             'items.min' => 'Please add at least one item line to transfer.',
             'items.*.batch_id.required' => 'Please select a batch for all item lines.',
-            'items.*.quantity.min' => 'Item quantity must be greater than zero.',
+            'items.*.quantity.integer' => 'Quantity must be a whole number.',
+            'items.*.quantity.min' => 'Item quantity must be at least 1.',
         ]);
 
         try {

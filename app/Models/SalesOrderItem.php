@@ -25,6 +25,9 @@ class SalesOrderItem extends Model
         'line_total',
         'quantity_reserved',
         'quantity_dispatched',
+        'entered_uom_id',
+        'entered_quantity',
+        'conversion_factor',
     ];
 
     protected $casts = [
@@ -35,6 +38,8 @@ class SalesOrderItem extends Model
         'line_total' => 'decimal:3',
         'quantity_reserved' => 'decimal:2',
         'quantity_dispatched' => 'decimal:2',
+        'entered_quantity' => 'decimal:2',
+        'conversion_factor' => 'decimal:6',
     ];
 
     public function order(): BelongsTo
@@ -50,6 +55,11 @@ class SalesOrderItem extends Model
     public function uom(): BelongsTo
     {
         return $this->belongsTo(Uom::class, 'uom_id', 'uom_id');
+    }
+
+    public function enteredUom(): BelongsTo
+    {
+        return $this->belongsTo(Uom::class, 'entered_uom_id', 'uom_id');
     }
 
     public function reservations(): HasMany

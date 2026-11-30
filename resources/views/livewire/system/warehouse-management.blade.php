@@ -10,7 +10,9 @@
             <select wire:model.live="channel_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Channels</option>
                 <option value="RETAIL">Retail Facilities</option>
+                <option value="GROCERY">Grocery Facilities</option>
                 <option value="WHOLESALE">Wholesale Facilities</option>
+                <option value="ALL">Shared Facilities</option>
             </select>
 
             @if(auth()->user()?->hasPermission('Warehouse & Inventory', 'CREATE'))
@@ -45,9 +47,17 @@
                             <td class="px-4 py-3 font-mono font-bold text-slate-800 text-xs">{{ $wh->warehouse_code }}</td>
                             <td class="px-4 py-3 font-semibold text-slate-900">{{ $wh->warehouse_name }}</td>
                             <td class="px-4 py-3">
-                                @if(($wh->sales_channel ?? 'RETAIL') === 'RETAIL')
+                                @if(($wh->sales_channel ?? '') === 'ALL')
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                                        Shared
+                                    </span>
+                                @elseif(($wh->sales_channel ?? 'RETAIL') === 'RETAIL')
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                         Retail
+                                    </span>
+                                @elseif($wh->sales_channel === 'GROCERY')
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                        Grocery
                                     </span>
                                 @else
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -132,7 +142,9 @@
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Sales Channel *</label>
                         <select wire:model="sales_channel" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
                             <option value="RETAIL">Retail Facility</option>
+                            <option value="GROCERY">Grocery Facility</option>
                             <option value="WHOLESALE">Wholesale Facility</option>
+                            <option value="ALL">Shared (All Channels)</option>
                         </select>
                         <p class="text-[11px] text-slate-400 mt-1">Designates facility scope for POS billing or Wholesale operations.</p>
                         @error('sales_channel') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror

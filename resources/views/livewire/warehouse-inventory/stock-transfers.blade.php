@@ -336,26 +336,23 @@
                         </div>
 
                         <!-- Source Warehouse -->
+                        @php
+                            $whTransferOptions = $warehouses->map(fn($wh) => [
+                                'id' => (string)$wh->warehouse_id,
+                                'label' => $wh->warehouse_name,
+                                'sublabel' => $wh->warehouse_code,
+                            ])->all();
+                        @endphp
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Source Warehouse *</label>
-                            <select wire:model="source_warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
-                                <option value="">Select Source Depot...</option>
-                                @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model="source_warehouse_id" :options="$whTransferOptions" placeholder="Select Source Depot..." class="w-full h-9 rounded-xl" />
                             @error('source_warehouse_id') <span class="text-[11px] text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
                         <!-- Destination Warehouse -->
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Destination Warehouse *</label>
-                            <select wire:model="destination_warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
-                                <option value="">Select Destination Depot...</option>
-                                @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model="destination_warehouse_id" :options="$whTransferOptions" placeholder="Select Destination Depot..." class="w-full h-9 rounded-xl" />
                             @error('destination_warehouse_id') <span class="text-[11px] text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -379,21 +376,14 @@
                                     <div class="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5">
                                         <div>
                                             <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stock Batch *</label>
-                                            <select wire:model="items.{{ $index }}.batch_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
-                                                <option value="">-- Select Batch to Transfer --</option>
-                                                @foreach($availableBatches as $batch)
-                                                    <option value="{{ $batch->batch_id }}">
-                                                        {{ $batch->batch_number }} | {{ $batch->product?->product_name }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
+                                            <x-searchable-select wire:model="items.{{ $index }}.batch_id" :options="collect($availableBatches)->map(fn($batch) => ['id' => $batch->batch_id, 'label' => $batch->batch_number . ' | ' . ($batch->product?->product_name ?? 'N/A')])" placeholder="Select Batch to Transfer..." class="w-full h-9 text-xs" />
                                             @error("items.{$index}.batch_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                         </div>
 
                                         <div class="flex items-center justify-between gap-3">
                                             <div class="flex-1">
                                                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Transfer Qty *</label>
-                                                <input type="number" step="0.01" min="0.01" wire:model="items.{{ $index }}.quantity" placeholder="0.00" class="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-mono transition" />
+                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model="items.{{ $index }}.quantity" placeholder="1" class="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-mono transition" />
                                                 @error("items.{$index}.quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </div>
 
@@ -522,7 +512,7 @@
                                         <th class="py-2.5 px-3">Batch Number</th>
                                         <th class="py-2.5 px-3">Product Name</th>
                                         <th class="py-2.5 px-3">SKU</th>
-                                        <th class="py-2.5 px-3 text-right">Transfer Qty</th>
+                                        <th class="py-2.5 px-3 text-right">Transfer Qty (CTN | Base)</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200 bg-white text-slate-800">
@@ -531,8 +521,8 @@
                                             <td class="py-2.5 px-3 font-mono font-bold text-indigo-600">{{ $item->batch?->batch_number }}</td>
                                             <td class="py-2.5 px-3 font-medium text-slate-900">{{ $item->batch?->product?->product_name }}</td>
                                             <td class="py-2.5 px-3 text-slate-500 font-mono">{{ $item->batch?->product?->sku }}</td>
-                                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                                                {{ number_format($item->quantity, 2) }} {{ $item->batch?->product?->uom?->uom_code }}
+                                            <td class="py-2.5 px-3 text-right">
+                                                <x-qty-display :product="$item->batch?->product" :base-qty="$item->quantity" :compact="true" />
                                             </td>
                                         </tr>
                                     @endforeach

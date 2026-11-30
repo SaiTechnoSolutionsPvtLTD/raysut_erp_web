@@ -2,6 +2,8 @@
     quickOpen: false, 
     userOpen: false
 }" 
+@keydown.escape.window="quickOpen = false; userOpen = false"
+@close-overlays.window="if ($event.detail !== 'quick') quickOpen = false; if ($event.detail !== 'user') userOpen = false;"
 class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between shadow-2xs shrink-0 transition-all">
 
     <!-- Left Section: Mobile Toggle -->
@@ -20,7 +22,7 @@ class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate
     <div class="flex items-center space-x-3 sm:space-x-5 ml-auto">
         <!-- Quick Action "+ New" Button Dropdown -->
         <div class="relative">
-            <button @click="quickOpen = !quickOpen" @click.away="quickOpen = false"
+            <button @click="window.dispatchEvent(new CustomEvent('close-overlays', { detail: 'quick' })); quickOpen = !quickOpen" @click.away="quickOpen = false"
                     title="Quick Action Menu"
                     class="flex items-center space-x-1.5 bg-rmsc-red hover:bg-rmsc-red-dark text-white px-3 py-1.5 rounded-xl font-medium text-xs shadow-xs transition duration-150 focus:outline-none">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -34,13 +36,14 @@ class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate
 
             <!-- Quick Action Dropdown Menu -->
             <div x-show="quickOpen" 
+                 x-cloak
                  x-transition:enter="transition ease-out duration-150"
                  x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
                  x-transition:leave="transition ease-in duration-100"
                  x-transition:leave-start="opacity-100 scale-100 translate-y-0"
                  x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
-                 class="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-2 z-50 text-xs">
+                 class="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-2 z-60 text-xs">
                 <div class="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Quick Action</div>
                 <a href="{{ route('purchase-import.purchase-orders') }}" class="flex items-center space-x-2 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-50 hover:text-rmsc-red font-medium transition">
                     <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -71,7 +74,7 @@ class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate
 
         <!-- User Profile Dropdown Menu -->
         <div class="relative border-l border-slate-200/80 pl-3 sm:pl-4">
-            <button @click="userOpen = !userOpen" @click.away="userOpen = false"
+            <button @click="window.dispatchEvent(new CustomEvent('close-overlays', { detail: 'user' })); userOpen = !userOpen" @click.away="userOpen = false"
                     class="flex items-center space-x-3 focus:outline-none group">
                 <div class="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs ring-2 ring-slate-200 group-hover:ring-rmsc-red transition">
                     {{ strtoupper(substr(auth()->user()->full_name ?? 'Admin', 0, 2)) }}
@@ -87,13 +90,14 @@ class="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-slate
 
             <!-- Profile Dropdown Panel -->
             <div x-show="userOpen" 
+                 x-cloak
                  x-transition:enter="transition ease-out duration-150"
                  x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
                  x-transition:leave="transition ease-in duration-100"
                  x-transition:leave-start="opacity-100 scale-100 translate-y-0"
                  x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
-                 class="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-2 z-50 text-xs">
+                 class="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-200/90 p-2 z-60 text-xs">
                 <!-- User Profile Summary Header -->
                 <div class="px-3 py-3 border-b border-slate-100 mb-1 bg-slate-50/60 rounded-xl">
                     <p class="font-bold text-slate-900 truncate">{{ auth()->user()->full_name ?? 'Super Admin' }}</p>

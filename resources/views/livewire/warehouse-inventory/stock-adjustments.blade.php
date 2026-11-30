@@ -74,7 +74,7 @@
                 </div>
                 <div class="mt-2">
                     <div class="font-heading font-extrabold text-2xl {{ $metrics['total_variance_units'] >= 0 ? 'text-slate-900' : 'text-rmsc-red' }}">
-                        {{ $metrics['total_variance_units'] > 0 ? '+' : '' }}{{ number_format($metrics['total_variance_units'], 2) }}
+                        {{ $metrics['total_variance_units'] > 0 ? '+' : '' }}{{ number_format((int)round((float)$metrics['total_variance_units']), 0) }}
                     </div>
                     <p class="text-[11px] text-sky-700 font-medium mt-1">Total unit discrepancy</p>
                 </div>
@@ -220,9 +220,9 @@
                                                     {{ $adj->items->count() }} line(s)
                                                 </span>
                                                 @if($totalVariance > 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 font-mono">+{{ number_format($totalVariance, 2) }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 font-mono">+{{ number_format((int)round((float)$totalVariance), 0) }}</span>
                                                 @elseif($totalVariance < 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red font-mono">{{ number_format($totalVariance, 2) }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red font-mono">{{ number_format((int)round((float)$totalVariance), 0) }}</span>
                                                 @else
                                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 font-mono">0.00</span>
                                                 @endif
@@ -315,14 +315,16 @@
                         </div>
 
                         <!-- Target Warehouse -->
+                        @php
+                            $whAdjustOptions = $warehouses->map(fn($wh) => [
+                                'id' => (string)$wh->warehouse_id,
+                                'label' => $wh->warehouse_name,
+                                'sublabel' => $wh->warehouse_code,
+                            ])->all();
+                        @endphp
                         <div>
                             <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Target Warehouse Depot *</label>
-                            <select wire:model.live="warehouse_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
-                                <option value="">Select Warehouse...</option>
-                                @foreach($warehouses as $wh)
-                                    <option value="{{ $wh->warehouse_id }}">{{ $wh->warehouse_name }} ({{ $wh->warehouse_code }})</option>
-                                @endforeach
-                            </select>
+                            <x-searchable-select wire:model.live="warehouse_id" :options="$whAdjustOptions" placeholder="Select Warehouse..." class="w-full h-9 rounded-xl" />
                             @error('warehouse_id') <span class="text-[11px] text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -378,12 +380,12 @@
                                         <div class="grid grid-cols-2 gap-3 pt-1">
                                             <div>
                                                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">System Stock</label>
-                                                <input type="text" readonly value="{{ number_format((float)($item['system_quantity'] ?? 0), 2) }}" class="w-full h-8 px-2.5 text-xs bg-slate-100 border border-slate-200 rounded-lg text-slate-600 font-mono font-semibold cursor-not-allowed select-none" />
+                                                <input type="text" readonly value="{{ number_format((int)round((float)($item['system_quantity'] ?? 0)), 0) }}" class="w-full h-8 px-2.5 text-xs bg-slate-100 border border-slate-200 rounded-lg text-slate-600 font-mono font-semibold cursor-not-allowed select-none" />
                                             </div>
 
                                             <div>
                                                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Physical Count *</label>
-                                                <input type="number" step="0.01" min="0" wire:model.live="items.{{ $index }}.counted_quantity" placeholder="0.00" class="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-mono transition" />
+                                                <input type="number" step="1" min="0" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live="items.{{ $index }}.counted_quantity" placeholder="0" class="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-mono transition" />
                                                 @error("items.{$index}.counted_quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </div>
                                         </div>
@@ -393,11 +395,11 @@
                                             <div class="flex items-center space-x-1.5">
                                                 <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Variance:</span>
                                                 @if($variance > 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 font-mono">+{{ number_format($variance, 2) }} (Surplus)</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 font-mono">+{{ number_format((int)round($variance), 0) }} (Surplus)</span>
                                                 @elseif($variance < 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red font-mono">{{ number_format($variance, 2) }} (Deficit)</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red font-mono">{{ number_format((int)round($variance), 0) }} (Deficit)</span>
                                                 @else
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 font-mono">0.00 (Exact)</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 font-mono">0 (Exact)</span>
                                                 @endif
                                             </div>
 
@@ -502,8 +504,8 @@
                                     <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
                                         <th class="py-2.5 px-3">Batch Number</th>
                                         <th class="py-2.5 px-3">Product Name</th>
-                                        <th class="py-2.5 px-3 text-right">System Qty</th>
-                                        <th class="py-2.5 px-3 text-right">Physical Count</th>
+                                        <th class="py-2.5 px-3 text-right">System Qty (CTN | Base)</th>
+                                        <th class="py-2.5 px-3 text-right">Physical Count (CTN | Base)</th>
                                         <th class="py-2.5 px-3 text-right">Variance</th>
                                     </tr>
                                 </thead>
@@ -515,13 +517,17 @@
                                         <tr>
                                             <td class="py-2.5 px-3 font-mono font-bold text-indigo-600">{{ $item->batch?->batch_number }}</td>
                                             <td class="py-2.5 px-3 font-medium text-slate-900">{{ $item->batch?->product?->product_name }}</td>
-                                            <td class="py-2.5 px-3 text-right font-mono text-slate-600">{{ number_format($item->system_quantity, 2) }}</td>
-                                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">{{ number_format($item->counted_quantity, 2) }}</td>
+                                            <td class="py-2.5 px-3 text-right">
+                                                <x-qty-display :product="$item->batch?->product" :base-qty="$item->system_quantity" :compact="true" />
+                                            </td>
+                                            <td class="py-2.5 px-3 text-right">
+                                                <x-qty-display :product="$item->batch?->product" :base-qty="$item->counted_quantity" :compact="true" />
+                                            </td>
                                             <td class="py-2.5 px-3 text-right font-mono">
                                                 @if($var > 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">+{{ number_format($var, 2) }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">+{{ number_format((int)round($var), 0) }}</span>
                                                 @elseif($var < 0)
-                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red">{{ number_format($var, 2) }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rmsc-red">{{ number_format((int)round($var), 0) }}</span>
                                                 @else
                                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">0.00</span>
                                                 @endif

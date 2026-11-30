@@ -212,7 +212,7 @@ return [
             'code_width' => 0,
             'permission_module' => 'Master Data',
             'columns' => [
-                'sku_code' => ['header' => 'SKU Code', 'aliases' => ['MAPCD', 'sku_code'], 'example' => 'SKU-0001'],
+                'sku_code' => ['header' => 'SKU Code', 'aliases' => ['MAPCD', 'sku_code', 'sku', 'SKU'], 'example' => 'SKU-0001'],
                 'product_name' => ['header' => 'Product Name', 'aliases' => ['MAPDS', 'product_name'], 'example' => 'Chivas Regal 12YO 750ml'],
                 'alt_name' => ['header' => 'Alternative Name', 'aliases' => ['MAPDS1', 'alt_name'], 'example' => 'Chivas 12YO'],
                 'category_code' => ['header' => 'Category Code', 'aliases' => ['MACAT', 'category_code', 'category'], 'example' => '01'],
@@ -227,6 +227,8 @@ return [
                 'origin_country_code' => ['header' => 'Origin Country Code', 'aliases' => ['MAMAKE', 'origin_country_code'], 'example' => 'GB'],
                 'reorder_level' => ['header' => 'Reorder Level', 'aliases' => ['MA_REORD_QTY', 'reorder_level'], 'example' => '10.00'],
                 'is_duty_free_eligible' => ['header' => 'Is Duty Free Eligible', 'aliases' => ['MA_DUTYFREE', 'is_duty_free_eligible'], 'example' => 'TRUE'],
+                'customs_duty_rate_percent' => ['header' => 'Customs Duty Rate (%)', 'aliases' => ['customs_duty_rate_percent', 'duty_rate', 'duty_percent', 'customs_duty'], 'example' => '100.000'],
+                'packing_charge_per_carton' => ['header' => 'Packing Charge per Carton', 'aliases' => ['packing_charge_per_carton', 'packing_charge'], 'example' => '0.000'],
                 'is_stock_item' => ['header' => 'Is Stock Item', 'aliases' => ['MA_NONSTK', 'is_stock_item'], 'example' => 'TRUE'],
                 'has_expiry' => ['header' => 'Has Expiry', 'aliases' => ['MA_EXPIRY', 'has_expiry'], 'example' => 'FALSE'],
                 'is_permit_required' => ['header' => 'Is Permit Required', 'aliases' => ['is_permit_required'], 'example' => 'TRUE'],

@@ -167,7 +167,7 @@
                                             <div class="mt-2 flex items-baseline justify-between">
                                                 <span class="text-xs text-slate-500 font-medium">On Hand Qty:</span>
                                                 <span class="font-mono font-bold text-slate-900 text-sm">
-                                                    {{ number_format($whQty, 2) }}
+                                                    {{ number_format($whQty, 0) }}
                                                 </span>
                                             </div>
                                             <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
@@ -182,9 +182,24 @@
                         <!-- Products Nearing Expiry -->
                         <div>
                             <div class="flex items-center justify-between mb-3">
-                                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Products Nearing Expiry (Next 30–60 Days)</span>
-                                <a href="{{ route('warehouse-inventory.batches') }}" class="text-xs text-rmsc-red hover:underline font-semibold">Batch Registry →</a>
+                                <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Products Nearing Expiry</span>
+                                <div class="flex items-center gap-3">
+                                    <a href="{{ route('expiry.index') }}" class="text-xs text-rose-600 hover:underline font-semibold">Expiry Alerts →</a>
+                                    <a href="{{ route('warehouse-inventory.batches') }}" class="text-xs text-rmsc-red hover:underline font-semibold">Batch Registry →</a>
+                                </div>
                             </div>
+                            @if(isset($expirySummary))
+                                <div class="mb-3 p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-4">
+                                    <div class="flex items-center gap-4 text-xs">
+                                        <span class="flex items-center gap-1 font-semibold text-slate-600"><span class="w-2 h-2 rounded-full bg-red-600 inline-block"></span> Expired: <strong class="text-red-600 font-mono">{{ $expirySummary['expired_count'] ?? 0 }}</strong></span>
+                                        <span class="flex items-center gap-1 font-semibold text-slate-600"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Critical: <strong class="text-amber-600 font-mono">{{ $expirySummary['critical_count'] ?? 0 }}</strong></span>
+                                        <span class="flex items-center gap-1 font-semibold text-slate-600"><span class="w-2 h-2 rounded-full bg-yellow-400 inline-block"></span> Warning: <strong class="text-yellow-600 font-mono">{{ $expirySummary['warning_count'] ?? 0 }}</strong></span>
+                                    </div>
+                                    <a href="{{ route('expiry.index') }}" class="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100 transition border border-rose-200">
+                                        View Near-Expiry Alerts
+                                    </a>
+                                </div>
+                            @endif
                             <div class="border border-slate-200 rounded-xl overflow-hidden">
                                 <table class="w-full text-left border-collapse text-xs">
                                     <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
@@ -238,8 +253,8 @@
                                             <tr class="hover:bg-slate-50/80 transition">
                                                 <td class="py-2.5 px-4 font-mono font-bold text-slate-900">{{ $stk->product?->sku_code }}</td>
                                                 <td class="py-2.5 px-4 font-medium text-slate-800">{{ $stk->warehouse?->warehouse_name }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ number_format($stk->quantity_on_hand, 2) }}</td>
-                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-600">{{ number_format($stk->quantity_available, 2) }}</td>
+                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ number_format($stk->quantity_on_hand, 0) }}</td>
+                                                <td class="py-2.5 px-4 text-right font-mono font-bold text-emerald-600">{{ number_format($stk->quantity_available, 0) }}</td>
                                                 <td class="py-2.5 px-4 font-mono text-[11px] text-slate-500">{{ $stk->last_updated_at?->format('Y-m-d H:i') ?? '-' }}</td>
                                             </tr>
                                         @empty

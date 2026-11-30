@@ -115,6 +115,7 @@ class Dashboard extends Component
             'warehouses' => $warehouses,
             'totalWarehouseStockQty' => $totalWarehouseStockQty,
             'expiringBatches' => $expiringBatches,
+            'expirySummary' => app(\App\Services\ExpiryService::class)->summary(),
             'recentStockMovements' => $recentStockMovements,
             'poStatusCounts' => $poStatusCounts,
             'totalPoCount' => $totalPoCount,

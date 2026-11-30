@@ -31,7 +31,7 @@
                     </div>
                 </div>
                 <div class="mt-2">
-                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format($metrics['total_on_hand'], 2) }}</div>
+                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format((int)round((float)$metrics['total_on_hand']), 0) }}</div>
                     <p class="text-[11px] text-slate-500 font-medium mt-1">Physical units across all warehouses</p>
                 </div>
             </div>
@@ -45,7 +45,7 @@
                     </div>
                 </div>
                 <div class="mt-2">
-                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format($metrics['total_available'], 2) }}</div>
+                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format((int)round((float)$metrics['total_available']), 0) }}</div>
                     <p class="text-[11px] text-emerald-700 font-medium mt-1">Unreserved &amp; ready for dispatch</p>
                 </div>
             </div>
@@ -59,7 +59,7 @@
                     </div>
                 </div>
                 <div class="mt-2">
-                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format($metrics['total_reserved'], 2) }}</div>
+                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format((int)round((float)$metrics['total_reserved']), 0) }}</div>
                     <p class="text-[11px] text-amber-700 font-medium mt-1">Allocated to pending sales/transfers</p>
                 </div>
             </div>
@@ -73,7 +73,7 @@
                     </div>
                 </div>
                 <div class="mt-2">
-                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format($metrics['duty_free_bonded'], 2) }}</div>
+                    <div class="font-heading font-extrabold text-2xl text-slate-900">{{ number_format((int)round((float)$metrics['duty_free_bonded']), 0) }}</div>
                     <p class="text-[11px] text-sky-700 font-medium mt-1">Units under customs clearance hold</p>
                 </div>
             </div>
@@ -155,9 +155,9 @@
                                     <th class="py-2.5 px-3">Product / SKU</th>
                                     <th class="py-2.5 px-3">Batch Number</th>
                                     <th class="py-2.5 px-3 hidden sm:table-cell">Duty Status</th>
-                                    <th class="py-2.5 px-3 text-right">On-Hand Qty</th>
-                                    <th class="py-2.5 px-3 text-right hidden lg:table-cell">Reserved Qty</th>
-                                    <th class="py-2.5 px-3 text-right">Available Qty</th>
+                                    <th class="py-2.5 px-3 text-right">On-Hand (CTN | Base)</th>
+                                    <th class="py-2.5 px-3 text-right hidden lg:table-cell">Reserved (CTN | Base)</th>
+                                    <th class="py-2.5 px-3 text-right">Available (CTN | Base)</th>
                                     <th class="py-2.5 px-3 text-right hidden xl:table-cell">Valuation</th>
                                     <th class="py-2.5 px-3 text-center">Actions</th>
                                 </tr>
@@ -197,32 +197,37 @@
                                         <!-- Duty Status -->
                                         <td class="py-2.5 px-3 whitespace-nowrap hidden sm:table-cell">
                                             @if(($stock->batch?->duty_status ?? '') === 'DUTY_FREE_BONDED')
-                                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Bonded</span>
+                                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Bonded</span>
                                             @else
                                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">Duty Paid</span>
                                             @endif
                                         </td>
 
                                         <!-- On-Hand -->
-                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                                            {{ number_format((float)$stock->quantity_on_hand, 2) }}
-                                            <span class="text-[10px] text-slate-400 font-normal ml-0.5">{{ $stock->product?->uom?->uom_code ?? '' }}</span>
+                                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                            <x-qty-display :product="$stock->product" :base-qty="$stock->quantity_on_hand" :compact="true" />
                                             @if((float)$stock->quantity_reserved > 0)
-                                                <span class="lg:hidden text-[10px] text-amber-600 block font-normal">Res: {{ number_format((float)$stock->quantity_reserved, 2) }}</span>
+                                                <div class="lg:hidden text-[10px] text-amber-600 font-normal mt-0.5">
+                                                    Res: <x-qty-display :product="$stock->product" :base-qty="$stock->quantity_reserved" :compact="true" />
+                                                </div>
                                             @endif
                                         </td>
 
                                         <!-- Reserved -->
-                                        <td class="py-2.5 px-3 text-right font-mono font-bold text-amber-600 whitespace-nowrap hidden lg:table-cell">
-                                            {{ number_format((float)$stock->quantity_reserved, 2) }}
+                                        <td class="py-2.5 px-3 text-right whitespace-nowrap hidden lg:table-cell">
+                                            @if((float)$stock->quantity_reserved > 0)
+                                                <x-qty-display :product="$stock->product" :base-qty="$stock->quantity_reserved" :compact="true" />
+                                            @else
+                                                <span class="font-mono text-slate-400">0</span>
+                                            @endif
                                         </td>
 
                                         <!-- Available -->
-                                        <td class="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
                                             @if((float)$stock->quantity_available > 0)
-                                                <span class="text-emerald-600">{{ number_format((float)$stock->quantity_available, 2) }}</span>
+                                                <x-qty-display :product="$stock->product" :base-qty="$stock->quantity_available" :compact="true" />
                                             @else
-                                                <span class="text-slate-400">0.00</span>
+                                                <span class="font-mono text-slate-400">0</span>
                                             @endif
                                         </td>
 
@@ -242,6 +247,15 @@
                                                 <button wire:click="openViewModal({{ $stock->stock_id }})" class="p-1.5 text-slate-500 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition cursor-pointer" title="View Stock Ledger & Batch Details">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                                 </button>
+
+                                                <!-- Transfer to POS shop shortcut button -->
+                                                @if(isset($defaultPosWarehouse) && $defaultPosWarehouse && $stock->warehouse_id !== $defaultPosWarehouse->warehouse_id && (float) $stock->quantity_available > 0)
+                                                    <a href="{{ route('transfers', ['source_warehouse_id' => $stock->warehouse_id, 'destination_warehouse_id' => $defaultPosWarehouse->warehouse_id, 'product_id' => $stock->product_id, 'batch_id' => $stock->batch_id]) }}"
+                                                       class="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition inline-flex items-center gap-1"
+                                                       title="Transfer stock to POS shop ({{ $defaultPosWarehouse->warehouse_name }})">
+                                                        <span>Transfer to POS shop</span>
+                                                    </a>
+                                                @endif
 
                                                 <!-- Reserve Button -->
                                                 <button wire:click="openActionModal({{ $stock->stock_id }}, 'reserve')" class="px-2 py-0.5 text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg transition cursor-pointer" title="Reserve Stock">
@@ -353,15 +367,21 @@
                         <div class="grid grid-cols-3 divide-x divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-slate-50/50 text-center">
                             <div class="p-3">
                                 <span class="text-[10px] font-bold text-slate-400 uppercase block">On-Hand Qty</span>
-                                <span class="font-heading font-extrabold text-slate-900 text-lg mt-1 block">{{ number_format((float)$selectedStockDetails->quantity_on_hand, 2) }}</span>
+                                <div class="mt-1">
+                                    <x-qty-display :product="$selectedStockDetails->product" :base-qty="$selectedStockDetails->quantity_on_hand" />
+                                </div>
                             </div>
                             <div class="p-3">
                                 <span class="text-[10px] font-bold text-slate-400 uppercase block">Reserved Qty</span>
-                                <span class="font-heading font-extrabold text-amber-600 text-lg mt-1 block">{{ number_format((float)$selectedStockDetails->quantity_reserved, 2) }}</span>
+                                <div class="mt-1">
+                                    <x-qty-display :product="$selectedStockDetails->product" :base-qty="$selectedStockDetails->quantity_reserved" />
+                                </div>
                             </div>
                             <div class="p-3">
                                 <span class="text-[10px] font-bold text-slate-400 uppercase block">Available Qty</span>
-                                <span class="font-heading font-extrabold text-emerald-600 text-lg mt-1 block">{{ number_format((float)$selectedStockDetails->quantity_available, 2) }}</span>
+                                <div class="mt-1">
+                                    <x-qty-display :product="$selectedStockDetails->product" :base-qty="$selectedStockDetails->quantity_available" />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -455,11 +475,11 @@
                             <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/50 text-center">
                                 <div class="p-2 bg-white rounded-lg border border-slate-200/60 shadow-2xs">
                                     <span class="text-[10px] font-bold text-slate-400 uppercase block">Available Stock</span>
-                                    <span class="font-mono font-bold text-emerald-600 text-sm mt-0.5 block">{{ number_format((float)$actionStock->quantity_available, 2) }}</span>
+                                    <span class="font-mono font-bold text-emerald-600 text-sm mt-0.5 block">{{ number_format((int)round((float)$actionStock->quantity_available), 0) }}</span>
                                 </div>
                                 <div class="p-2 bg-white rounded-lg border border-slate-200/60 shadow-2xs">
                                     <span class="text-[10px] font-bold text-slate-400 uppercase block">Reserved Holds</span>
-                                    <span class="font-mono font-bold text-amber-600 text-sm mt-0.5 block">{{ number_format((float)$actionStock->quantity_reserved, 2) }}</span>
+                                    <span class="font-mono font-bold text-amber-600 text-sm mt-0.5 block">{{ number_format((int)round((float)$actionStock->quantity_reserved), 0) }}</span>
                                 </div>
                             </div>
                         </div>
@@ -492,8 +512,11 @@
                     <div class="space-y-1.5">
                         <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider">Quantity</label>
                         <input type="number" 
-                               step="0.01" 
-                               min="0.01" 
+                               step="1" 
+                               min="1" 
+                               inputmode="numeric" 
+                               pattern="[0-9]*" 
+                               data-whole-number 
                                wire:model="action_quantity" 
                                class="w-full h-10 px-3.5 text-xs bg-slate-50/60 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-mono font-bold transition" />
                         @error('action_quantity') <span class="text-[11px] text-rmsc-red mt-1 block">{{ $message }}</span> @enderror

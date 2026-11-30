@@ -101,7 +101,14 @@ class ImportShipmentManagement extends Component
     public function updatedPoId($value): void
     {
         if (!empty($value)) {
-            $po = PurchaseOrder::with(['supplier', 'warehouse'])->find($value);
+            $po = PurchaseOrder::with([
+                'supplier',
+                'warehouse',
+                'items.product.baseUom',
+                'items.product.defaultUom',
+                'items.product.uomConversions.fromUom',
+                'items.product.uomConversions.toUom',
+            ])->find($value);
             if ($po) {
                 $this->selected_po_info = "{$po->po_number} · {$po->supplier?->supplier_name} ({$po->supplier?->country}) → {$po->warehouse?->warehouse_name}";
                 if (empty($this->eta_date) && $po->expected_delivery_date) {
@@ -328,6 +335,10 @@ class ImportShipmentManagement extends Component
             'purchaseOrder:po_id,po_number,supplier_id,warehouse_id,order_date,currency_code,status',
             'purchaseOrder.supplier:supplier_id,supplier_name,supplier_code,country,currency_code',
             'purchaseOrder.warehouse:warehouse_id,warehouse_name,warehouse_code',
+            'purchaseOrder.items.product.baseUom',
+            'purchaseOrder.items.product.defaultUom',
+            'purchaseOrder.items.product.uomConversions.fromUom',
+            'purchaseOrder.items.product.uomConversions.toUom',
             'dutyAssessments:assessment_id,shipment_id,cif_value,duty_amount,total_landed_cost',
             'grns:grn_id,shipment_id,grn_number,received_date'
         ]);
@@ -398,10 +409,26 @@ class ImportShipmentManagement extends Component
                 'purchaseOrder.supplier',
                 'purchaseOrder.warehouse',
                 'purchaseOrder.items.product.uom',
+                'purchaseOrder.items.product.baseUom',
+                'purchaseOrder.items.product.defaultUom',
+                'purchaseOrder.items.product.uomConversions.fromUom',
+                'purchaseOrder.items.product.uomConversions.toUom',
                 'dutyAssessments.assessor',
                 'dutyAssessments.landedCostComponents',
                 'grns.receiver'
             ])->find($this->view_shipment_id);
+        }
+
+        $selectedPo = null;
+        if (!empty($this->po_id)) {
+            $selectedPo = PurchaseOrder::with([
+                'supplier',
+                'warehouse',
+                'items.product.baseUom',
+                'items.product.defaultUom',
+                'items.product.uomConversions.fromUom',
+                'items.product.uomConversions.toUom',
+            ])->find($this->po_id);
         }
 
         return view('livewire.purchase-import.import-shipment-management', [
@@ -410,6 +437,7 @@ class ImportShipmentManagement extends Component
             'purchaseOrders' => $purchaseOrders,
             'portsList' => array_unique(array_merge($this->standardPorts, $portsList)),
             'selectedShipmentDetails' => $selectedShipmentDetails,
+            'selectedPo' => $selectedPo,
         ])->layout('layouts.app');
     }
 }

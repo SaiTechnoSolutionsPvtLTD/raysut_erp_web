@@ -13,6 +13,11 @@ class PriceMasterService
      */
     public function customerPrice(int $customerId, int $productId, float $qty = 1.0, ?string $date = null): ?float
     {
+        $customer = \App\Models\Customer::find($customerId);
+        if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), ['WHOLESALE', 'DUTY_FREE'], true)) {
+            return null;
+        }
+
         $checkDate = $date ?? now()->toDateString();
 
         $record = CustomerPrice::where('customer_id', $customerId)

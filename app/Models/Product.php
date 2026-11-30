@@ -33,6 +33,9 @@ class Product extends Model
         'origin_country_code',
         'reorder_level',
         'is_duty_free_eligible',
+        'is_permit_required',
+        'customs_duty_rate_percent',
+        'packing_charge_per_carton',
         'is_stock_item',
         'has_expiry',
         'image_path',
@@ -42,6 +45,8 @@ class Product extends Model
 
     protected $casts = [
         'is_duty_free_eligible' => 'boolean',
+        'customs_duty_rate_percent' => 'decimal:3',
+        'packing_charge_per_carton' => 'decimal:3',
         'is_permit_required' => 'boolean',
         'is_stock_item' => 'boolean',
         'has_expiry' => 'boolean',
@@ -50,14 +55,14 @@ class Product extends Model
         'legacy_meta' => 'array',
     ];
 
-    public function requiresPermit(): bool
+    public function requiresPermit(?string $categoryName = null): bool
     {
         if ($this->is_permit_required) {
             return true;
         }
 
-        $categoryName = strtolower($this->category?->category_name ?? '');
-        return in_array($categoryName, [
+        $catName = strtolower($categoryName ?? ($this->category?->category_name ?? ''));
+        return in_array($catName, [
             'spirits',
             'wine',
             'beer',
@@ -68,6 +73,24 @@ class Product extends Model
             'liquor',
             'alcohol',
         ]);
+    }
+
+    public function isGrocerySellable(): bool
+    {
+        if ($this->requiresPermit()) {
+            return false;
+        }
+
+        return (bool) ($this->category?->isGroceryAllowed() ?? false);
+    }
+
+    public function isEcommerceSellable(): bool
+    {
+        if ($this->requiresPermit()) {
+            return false;
+        }
+
+        return (bool) ($this->category?->isEcommerceAllowed() ?? false);
     }
 
     public function category()
