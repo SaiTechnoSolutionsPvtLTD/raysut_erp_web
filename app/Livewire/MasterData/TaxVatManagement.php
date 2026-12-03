@@ -3,6 +3,7 @@
 namespace App\Livewire\MasterData;
 
 use App\Models\AuditLog;
+use App\Models\ChartOfAccount;
 use App\Models\Product;
 use App\Models\TaxVatRate;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,8 @@ class TaxVatManagement extends Component
     public $tax_code = '';
     public $tax_type = 'STANDARD';
     public $rate_percent = 5.0;
+    public $output_account_id = '';
+    public $input_account_id = '';
     public $description = '';
     public $effective_from = '';
     public $effective_to = null;
@@ -81,7 +84,7 @@ class TaxVatManagement extends Component
 
     public function render()
     {
-        $query = TaxVatRate::withCount('products');
+        $query = TaxVatRate::with(['outputAccount', 'inputAccount'])->withCount('products');
 
         if ($this->search) {
             $s = trim($this->search);
@@ -104,8 +107,22 @@ class TaxVatManagement extends Component
             ->orderBy('rate_percent', 'desc')
             ->paginate(10);
 
+        $accountOptions = ChartOfAccount::active()
+            ->posting()
+            ->with('accountType')
+            ->orderBy('account_code')
+            ->get()
+            ->map(fn (ChartOfAccount $acc) => [
+                'id' => (string) $acc->account_id,
+                'label' => "{$acc->account_code} — {$acc->account_name}",
+                'sublabel' => $acc->accountType?->type_name,
+            ])
+            ->values()
+            ->all();
+
         return view('livewire.master-data.tax-vat-management', [
             'taxRates' => $taxRates,
+            'accountOptions' => $accountOptions,
         ])->layout('layouts.app');
     }
 
@@ -116,6 +133,8 @@ class TaxVatManagement extends Component
             'tax_rate_id',
             'tax_name',
             'tax_code',
+            'output_account_id',
+            'input_account_id',
             'description',
             'effective_to',
             'original_rate_percent',
@@ -124,6 +143,8 @@ class TaxVatManagement extends Component
 
         $this->tax_type = 'STANDARD';
         $this->rate_percent = 5.0;
+        $this->output_account_id = '';
+        $this->input_account_id = '';
         $this->effective_from = now()->format('Y-m-d');
         $this->is_default = false;
         $this->is_active = true;
@@ -141,6 +162,8 @@ class TaxVatManagement extends Component
         $this->tax_code = $tax->tax_code ?? '';
         $this->tax_type = $tax->tax_type;
         $this->rate_percent = (float) $tax->rate_percent;
+        $this->output_account_id = $tax->output_account_id ? (string) $tax->output_account_id : '';
+        $this->input_account_id = $tax->input_account_id ? (string) $tax->input_account_id : '';
         $this->description = $tax->description ?? '';
         $this->effective_from = $tax->effective_from ? $tax->effective_from->format('Y-m-d') : '';
         $this->effective_to = $tax->effective_to ? $tax->effective_to->format('Y-m-d') : null;
@@ -159,6 +182,9 @@ class TaxVatManagement extends Component
         $isEdit = ! empty($this->tax_rate_id);
         $this->checkPermission($isEdit ? 'EDIT' : 'CREATE');
 
+        $this->output_account_id = ($this->output_account_id !== '' && $this->output_account_id !== null) ? (int) $this->output_account_id : null;
+        $this->input_account_id = ($this->input_account_id !== '' && $this->input_account_id !== null) ? (int) $this->input_account_id : null;
+
         $this->validate([
             'tax_name' => [
                 'required',
@@ -174,6 +200,16 @@ class TaxVatManagement extends Component
             ],
             'tax_type' => 'required|string|in:STANDARD,ZERO_RATED,EXEMPT,EXCISE,CUSTOMS_DUTY,VAT,OTHER',
             'rate_percent' => 'required|numeric|min:0|max:100',
+            'output_account_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('chart_of_accounts', 'account_id')->where(fn ($q) => $q->where('is_active', true)->where('is_group', false)),
+            ],
+            'input_account_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('chart_of_accounts', 'account_id')->where(fn ($q) => $q->where('is_active', true)->where('is_group', false)),
+            ],
             'description' => 'nullable|string|max:255',
             'effective_from' => 'required|date',
             'effective_to' => 'nullable|date|after_or_equal:effective_from',
@@ -181,6 +217,8 @@ class TaxVatManagement extends Component
             'is_active' => 'boolean',
         ], [
             'effective_to.after_or_equal' => 'Effective To date must be on or after Effective From date.',
+            'output_account_id.exists' => 'VAT output account must be an active posting (non-group) account.',
+            'input_account_id.exists' => 'VAT input account must be an active posting (non-group) account.',
         ]);
 
         DB::transaction(function () use ($isEdit) {
@@ -198,6 +236,8 @@ class TaxVatManagement extends Component
                     'tax_code' => strtoupper(trim($this->tax_code)) ?: null,
                     'tax_type' => $this->tax_type,
                     'rate_percent' => $this->rate_percent,
+                    'output_account_id' => $this->output_account_id,
+                    'input_account_id' => $this->input_account_id,
                     'description' => trim($this->description) ?: null,
                     'effective_from' => $this->effective_from,
                     'effective_to' => $this->effective_to ?: null,

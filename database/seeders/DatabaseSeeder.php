@@ -421,6 +421,8 @@ class DatabaseSeeder extends Seeder
             MasterDataSeeder::class,
             PurchaseAndInventorySeeder::class,
             DutyPaidConversionSeeder::class,
+            ChartOfAccountsSeeder::class,
+            AccountMappingSeeder::class,
         ]);
 
         // 12. Optional Legacy Master Data Seeder

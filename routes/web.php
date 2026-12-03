@@ -228,6 +228,100 @@ Route::middleware(['auth', 'permission:Harbor, Grocery & E-Commerce,VIEW'])->gro
     });
 });
 
+// Phase 5: Finance & Accounting Routes
+Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function () {
+    Route::get('/dashboard', \App\Livewire\Finance\AccountsDashboard::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('dashboard');
+    Route::get('/chart-of-accounts', \App\Livewire\Finance\ChartOfAccountsManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('chart-of-accounts');
+    Route::get('/journal-entries', \App\Livewire\Finance\JournalEntryManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('journal-entries');
+    Route::get('/general-ledger', \App\Livewire\Finance\GeneralLedgerReport::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('general-ledger');
+    Route::get('/currencies', \App\Livewire\Finance\CurrencyManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('currencies');
+    Route::get('/exchange-rates', \App\Livewire\Finance\ExchangeRateManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('exchange-rates');
+    Route::get('/revaluation', \App\Livewire\Finance\RevaluationManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('revaluation');
+    Route::get('/account-mappings', \App\Livewire\Finance\AccountMappingSettings::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('account-mappings');
+    Route::get('/customer-ledger', \App\Livewire\Finance\CustomerLedger::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('customer-ledger');
+    Route::get('/customer-ledger/invoices-pdf', [\App\Http\Controllers\Finance\CustomerLedgerPdfController::class, 'invoices'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('customer-ledger.invoices-pdf');
+    Route::get('/customer-ledger/statement-pdf', [\App\Http\Controllers\Finance\CustomerLedgerPdfController::class, 'statement'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('customer-ledger.statement-pdf');
+    Route::get('/ar-ageing', \App\Livewire\Finance\ArAgeingReport::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ar-ageing');
+    Route::get('/ar-ageing/pdf', [\App\Http\Controllers\Finance\ArAgeingExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ar-ageing.pdf');
+    Route::get('/ar-ageing/excel', [\App\Http\Controllers\Finance\ArAgeingExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ar-ageing.excel');
+    Route::get('/supplier-bills', \App\Livewire\Finance\SupplierBillManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('supplier-bills');
+    Route::get('/supplier-ledger', \App\Livewire\Finance\SupplierLedger::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('supplier-ledger');
+    Route::get('/ap-ageing', \App\Livewire\Finance\ApAgeingReport::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ap-ageing');
+    Route::get('/ap-ageing/pdf', [\App\Http\Controllers\Finance\ApAgeingExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ap-ageing.pdf');
+    Route::get('/ap-ageing/excel', [\App\Http\Controllers\Finance\ApAgeingExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('ap-ageing.excel');
+    Route::get('/reports/vat-return', \App\Livewire\Finance\VatReturnReport::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.vat-return');
+    Route::get('/reports/vat-return/print', \App\Http\Controllers\Finance\VatReturnPrintController::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.vat-return.print');
+    Route::get('/reports/cash-bank-book', \App\Livewire\Finance\CashBankBook::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.cash-bank-book');
+    Route::get('/reports/cash-bank-book/pdf', [\App\Http\Controllers\Finance\CashBankBookExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.cash-bank-book.pdf');
+    Route::get('/reports/cash-bank-book/excel', [\App\Http\Controllers\Finance\CashBankBookExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.cash-bank-book.excel');
+    Route::get('/reports/day-book', \App\Livewire\Finance\DayBook::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.day-book');
+    Route::get('/reports/day-book/pdf', [\App\Http\Controllers\Finance\DayBookExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.day-book.pdf');
+    Route::get('/reports/day-book/excel', [\App\Http\Controllers\Finance\DayBookExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.day-book.excel');
+    Route::get('/reports/acc-vouchers', \App\Livewire\Finance\AccVouchersReport::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.acc-vouchers');
+    Route::get('/reports/acc-vouchers/pdf', [\App\Http\Controllers\Finance\AccVouchersExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.acc-vouchers.pdf');
+    Route::get('/reports/acc-vouchers/excel', [\App\Http\Controllers\Finance\AccVouchersExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.acc-vouchers.excel');
+});
+
 // Phase 3 Exit Demo & Walkthrough Routes
 Route::middleware(['auth'])->prefix('phase3')->name('phase3.')->group(function () {
     Route::get('/demo', [Phase3DemoController::class, 'index'])->name('demo');

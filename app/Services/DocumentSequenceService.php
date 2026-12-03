@@ -13,7 +13,7 @@ class DocumentSequenceService
      * {PREFIX}-{BRANCH}-{YYYY}-{00001}
      *
      * @param int $branchId
-     * @param string $docType (WQ, SO, DN, INV)
+     * @param string $docType (WQ, SO, DN, INV, JV)
      * @param string|null $branchCode
      * @return string
      */
@@ -56,6 +56,15 @@ class DocumentSequenceService
 
             return "{$docType}-{$code}-{$year}-{$seqFormatted}";
         });
+    }
+
+    /**
+     * Generate sequential journal voucher number: JV-{BRANCH/HQ}-{YYYY}-{5 digits}.
+     */
+    public function generateJournalNumber(?int $branchId = null): string
+    {
+        $effectiveBranchId = $branchId ?: (Branch::value('branch_id') ?? 1);
+        return $this->generateNumber($effectiveBranchId, 'JV');
     }
 
     /**

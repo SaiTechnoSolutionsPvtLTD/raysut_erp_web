@@ -7,6 +7,8 @@ use App\Models\SupplierPrice;
 
 class PriceMasterService
 {
+    public const ELIGIBLE_CUSTOMER_TYPES = ['WHOLESALE', 'DUTY_FREE', 'CORPORATE'];
+
     /**
      * Resolve active customer price covering the given date, matching minimum quantity break.
      * Highest min_quantity <= qty, latest effective_from winning.
@@ -14,7 +16,7 @@ class PriceMasterService
     public function customerPrice(int $customerId, int $productId, float $qty = 1.0, ?string $date = null): ?float
     {
         $customer = \App\Models\Customer::find($customerId);
-        if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), ['WHOLESALE', 'DUTY_FREE'], true)) {
+        if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), self::ELIGIBLE_CUSTOMER_TYPES, true)) {
             return null;
         }
 

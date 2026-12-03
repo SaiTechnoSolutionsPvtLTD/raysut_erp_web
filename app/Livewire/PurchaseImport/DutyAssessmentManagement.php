@@ -7,6 +7,7 @@ use App\Models\DutyAssessmentItem;
 use App\Models\ImportShipment;
 use App\Models\LandedCostComponent;
 use App\Models\User;
+use App\Services\FinancePostingService;
 use App\Services\LandedCostService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +88,8 @@ class DutyAssessmentManagement extends Component
         return [
             'shipment_id'                              => 'required|exists:import_shipments,shipment_id',
             'assessed_date'                            => 'required|date',
+            'cif_value'                                => 'numeric|min:0',
+            'duty_rate_percent'                        => 'numeric|min:0|max:1000',
             'assessment_lines'                         => 'array',
             'assessment_lines.*.duty_rate_percent'     => 'numeric|min:0|max:1000',
             'assessment_lines.*.line_cif_value'        => 'numeric|min:0',
@@ -128,8 +131,12 @@ class DutyAssessmentManagement extends Component
     {
         $this->selected_shipment_info = null;
         $this->assessment_lines       = [];
+        $this->is_legacy              = false;
 
-        if (! $value) return;
+        if (! $value) {
+            $this->recalculateTotals();
+            return;
+        }
 
         $shipment = ImportShipment::with(['purchaseOrder.supplier', 'purchaseOrder.items.product'])->find($value);
         if (! $shipment) return;
@@ -155,6 +162,12 @@ class DutyAssessmentManagement extends Component
     // -------------------------------------------------------------------------
     public function updated($property): void
     {
+        if ($property === 'cif_value' || $property === 'duty_rate_percent') {
+            $this->is_legacy = true;
+            $this->recalculateTotals();
+            return;
+        }
+
         if (
             str_starts_with($property, 'assessment_lines')
             || str_starts_with($property, 'cost_components')
@@ -166,6 +179,25 @@ class DutyAssessmentManagement extends Component
 
     public function recalculateTotals(): void
     {
+        if ($this->is_legacy || count($this->assessment_lines) === 0) {
+            $cif    = round((float) $this->cif_value, 3);
+            $rate   = round((float) $this->duty_rate_percent, 3);
+            $duty   = round($cif * $rate / 100, 3);
+            $other  = round(collect($this->cost_components)->sum(fn ($c) => (float) ($c['amount'] ?? 0)), 3);
+            $landed = round($cif + $duty + $other, 3);
+
+            $this->cif_value         = number_format($cif, 3, '.', '');
+            $this->duty_rate_percent = number_format($rate, 3, '.', '');
+            $this->duty_amount       = number_format($duty, 3, '.', '');
+            $this->total_cif         = $this->cif_value;
+            $this->total_duty        = $this->duty_amount;
+            $this->effective_rate    = $this->duty_rate_percent;
+            $this->other_charges     = number_format($other, 3, '.', '');
+            $this->total_landed_cost = number_format($landed, 3, '.', '');
+
+            return;
+        }
+
         /** @var LandedCostService $lcs */
         $lcs = app(LandedCostService::class);
 
@@ -306,6 +338,7 @@ class DutyAssessmentManagement extends Component
             $this->cif_value          = number_format((float) $assessment->cif_value, 3, '.', '');
             $this->duty_rate_percent  = number_format((float) $assessment->duty_rate_percent, 3, '.', '');
             $this->duty_amount        = number_format((float) $assessment->duty_amount, 3, '.', '');
+            $this->effective_rate     = $this->duty_rate_percent;
             $this->total_cif          = $this->cif_value;
             $this->total_duty         = $this->duty_amount;
             $this->other_charges      = number_format((float) $assessment->other_charges, 3, '.', '');
@@ -347,7 +380,9 @@ class DutyAssessmentManagement extends Component
             'is_auto_packing'   => (bool) ($c->is_auto_packing ?? false),
         ])->toArray();
 
-        $this->recalculateTotals();
+        if (! $this->is_legacy) {
+            $this->recalculateTotals();
+        }
         $this->showModal = true;
     }
 
@@ -363,10 +398,12 @@ class DutyAssessmentManagement extends Component
 
         $this->validate();
 
+        $wasEdit = (bool) ($this->isEdit && $this->assessment_id);
+
         /** @var LandedCostService $lcs */
         $lcs = app(LandedCostService::class);
 
-        DB::transaction(function () use ($lcs) {
+        $assessment = DB::transaction(function () use ($lcs) {
             $totals = $lcs->totals($this->assessment_lines, $this->cost_components);
 
             $data = [
@@ -380,13 +417,14 @@ class DutyAssessmentManagement extends Component
                 'assessed_date'    => $this->assessed_date,
             ];
 
-            // For legacy assessments, keep header fields as-is
+            // For legacy / header-mode assessments, compute from header CIF, rate, and components
             if ($this->is_legacy) {
-                $data['cif_value']         = (float) $this->cif_value;
-                $data['duty_rate_percent'] = (float) $this->duty_rate_percent;
-                $data['duty_amount']       = (float) $this->duty_amount;
-                $data['other_charges']     = (float) $this->other_charges;
-                $data['total_landed_cost'] = (float) $this->total_landed_cost;
+                $this->recalculateTotals();
+                $data['cif_value']         = round((float) $this->cif_value, 3);
+                $data['duty_rate_percent'] = round((float) $this->duty_rate_percent, 3);
+                $data['duty_amount']       = round((float) $this->duty_amount, 3);
+                $data['other_charges']     = round((float) $this->other_charges, 3);
+                $data['total_landed_cost'] = round((float) $this->total_landed_cost, 3);
             }
 
             if ($this->isEdit && $this->assessment_id) {
@@ -415,8 +453,26 @@ class DutyAssessmentManagement extends Component
             if (! $this->is_legacy) {
                 $lcs->computeLandedCosts($this->assessment_lines, $this->cost_components);
                 $lcs->persistItems($assessment, $this->assessment_lines);
+            } else {
+                DutyAssessmentItem::where('assessment_id', $assessment->assessment_id)->delete();
             }
+
+            return $assessment;
         });
+
+        $postingService = app(FinancePostingService::class);
+        $postingService->guard(function () use ($postingService, $assessment, $wasEdit) {
+            if ($wasEdit) {
+                $postingService->reverseLandedCost($assessment, "Duty Assessment #{$assessment->assessment_id} updated", Auth::id());
+            }
+
+            return $postingService->postLandedCost($assessment->fresh(['shipment.purchaseOrder.warehouse', 'landedCostComponents']));
+        }, [
+            'event' => $wasEdit ? 'landed_cost_updated' : 'landed_cost_created',
+            'record_table' => 'duty_assessments',
+            'record_id' => $assessment->assessment_id,
+            'user_id' => Auth::id(),
+        ]);
 
         $msg = $this->isEdit ? 'Duty Assessment updated successfully.' : 'Duty Assessment created with per-product landed costs.';
         session()->flash('message', $msg);
@@ -447,14 +503,29 @@ class DutyAssessmentManagement extends Component
 
     public function executeDeleteItem(): void
     {
-        DB::transaction(function () {
-            $assessment = DutyAssessment::find($this->itemToDeleteId);
+        $deletedId = (int) $this->itemToDeleteId;
+
+        DB::transaction(function () use ($deletedId) {
+            $assessment = DutyAssessment::find($deletedId);
             if ($assessment) {
                 LandedCostComponent::where('assessment_id', $assessment->assessment_id)->delete();
                 DutyAssessmentItem::where('assessment_id', $assessment->assessment_id)->delete();
                 $assessment->delete();
             }
         });
+
+        if ($deletedId > 0) {
+            $postingService = app(FinancePostingService::class);
+            $postingService->guard(
+                fn () => $postingService->reverseBySource('LANDED_COST', $deletedId, "Duty Assessment #{$deletedId} deleted", Auth::id(), now()->toDateString()),
+                [
+                    'event' => 'landed_cost_deleted',
+                    'record_table' => 'duty_assessments',
+                    'record_id' => $deletedId,
+                    'user_id' => Auth::id(),
+                ]
+            );
+        }
 
         $msg = "Duty Assessment {$this->itemToDeleteNumber} deleted.";
         session()->flash('message', $msg);

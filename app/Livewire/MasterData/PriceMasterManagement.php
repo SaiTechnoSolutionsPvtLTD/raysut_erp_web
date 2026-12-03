@@ -208,8 +208,8 @@ class PriceMasterManagement extends Component
 
         if ($this->active_tab === 'customer') {
             $customer = Customer::find($this->party_id);
-            if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), ['WHOLESALE', 'DUTY_FREE'], true)) {
-                $this->addError('party_id', 'Customer pricing is only permitted for WHOLESALE and DUTY_FREE customers.');
+            if (! $customer || ! in_array(strtoupper((string) $customer->customer_type), PriceMasterService::ELIGIBLE_CUSTOMER_TYPES, true)) {
+                $this->addError('party_id', 'Customer pricing is only permitted for WHOLESALE, DUTY_FREE, and CORPORATE customers.');
                 return;
             }
         }
@@ -381,7 +381,7 @@ class PriceMasterManagement extends Component
     {
         $products = Product::where('is_active', true)->orderBy('product_name')->get();
         $customers = Customer::where('is_active', true)
-            ->whereIn('customer_type', ['WHOLESALE', 'DUTY_FREE'])
+            ->whereIn('customer_type', PriceMasterService::ELIGIBLE_CUSTOMER_TYPES)
             ->orderBy('customer_name')
             ->get();
         $suppliers = Supplier::where('is_active', true)->orderBy('supplier_name')->get();

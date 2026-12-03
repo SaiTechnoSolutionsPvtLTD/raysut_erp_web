@@ -134,6 +134,7 @@
                         <th class="px-6 py-3.5">Tax Name & Code</th>
                         <th class="px-6 py-3.5">Category</th>
                         <th class="px-6 py-3.5 text-right">Rate %</th>
+                        <th class="px-6 py-3.5">VAT Accounts</th>
                         <th class="px-6 py-3.5">Effective Period</th>
                         <th class="px-6 py-3.5 text-center">Default</th>
                         <th class="px-6 py-3.5 text-center">Products Linked</th>
@@ -194,6 +195,28 @@
                             <!-- Rate % -->
                             <td class="px-6 py-4 font-mono font-bold text-xs text-slate-900 text-right">
                                 {{ number_format($tax->rate_percent, 2) }}%
+                            </td>
+
+                            <!-- VAT Output / Input Accounts -->
+                            <td class="px-6 py-4 text-[11px] text-slate-600">
+                                <div>
+                                    <span class="font-semibold text-slate-500">Out:</span>
+                                    @if($tax->outputAccount)
+                                        <span class="font-mono text-slate-800">{{ $tax->outputAccount->account_code }}</span>
+                                        <span class="text-slate-500">{{ Str::limit($tax->outputAccount->account_name, 22) }}</span>
+                                    @else
+                                        <span class="text-slate-400">Default</span>
+                                    @endif
+                                </div>
+                                <div class="mt-0.5">
+                                    <span class="font-semibold text-slate-500">In:</span>
+                                    @if($tax->inputAccount)
+                                        <span class="font-mono text-slate-800">{{ $tax->inputAccount->account_code }}</span>
+                                        <span class="text-slate-500">{{ Str::limit($tax->inputAccount->account_name, 22) }}</span>
+                                    @else
+                                        <span class="text-slate-400">Default</span>
+                                    @endif
+                                </div>
                             </td>
 
                             <!-- Effective Period -->
@@ -287,7 +310,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-6 py-12 text-center text-slate-500">
+                            <td colspan="9" class="px-6 py-12 text-center text-slate-500">
                                 <div class="flex flex-col items-center justify-center">
                                     <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                                     <p class="text-sm font-semibold text-slate-700">No tax rates defined.</p>
@@ -404,6 +427,35 @@
                                 <span class="absolute inset-y-0 right-0 pr-3 flex items-center text-xs font-mono text-slate-400 pointer-events-none">%</span>
                             </div>
                             @error('rate_percent') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <!-- VAT Output & Input Accounts -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                VAT Output Account
+                            </label>
+                            <x-searchable-select
+                                wire:model="output_account_id"
+                                :options="$accountOptions"
+                                placeholder="Use Default VAT Account"
+                                emptyText="No matching active accounts"
+                                class="w-full h-9 rounded-xl" />
+                            @error('output_account_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                                VAT Input Account
+                            </label>
+                            <x-searchable-select
+                                wire:model="input_account_id"
+                                :options="$accountOptions"
+                                placeholder="Use Default VAT Account"
+                                emptyText="No matching active accounts"
+                                class="w-full h-9 rounded-xl" />
+                            @error('input_account_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
 

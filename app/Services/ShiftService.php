@@ -175,6 +175,21 @@ class ShiftService
                 'ip_address' => request()?->ip() ?? '127.0.0.1',
             ]);
 
+            // Auto-post non-flagged shift variance to General Ledger (guarded: never blocks closing)
+            if ($varianceStatus !== 'FLAGGED') {
+                $financePosting = app(FinancePostingService::class);
+                $financePosting->guard(
+                    fn () => $financePosting->postShiftVariance($shift),
+                    [
+                        'event' => 'shift_close_variance',
+                        'record_table' => 'cashier_shifts',
+                        'record_id' => $shift->shift_id,
+                        'variance_status' => $varianceStatus,
+                        'user_id' => $closer?->user_id ?? $shift->user_id,
+                    ]
+                );
+            }
+
             return $shift->fresh();
         });
     }
@@ -190,15 +205,31 @@ class ShiftService
             throw new Exception("Only shifts flagged for variance require supervisor approval.");
         }
 
-        $shift->update([
-            'approved_by' => $approver->user_id,
-            'approved_at' => now(),
-            'variance_status' => 'APPROVED',
-            'status' => 'RECONCILED',
-            'notes' => $notes ? trim($shift->notes . "\nSupervisor Approval: " . $notes) : $shift->notes,
-        ]);
+        return DB::transaction(function () use ($shift, $approver, $notes) {
+            $shift->update([
+                'approved_by' => $approver->user_id,
+                'approved_at' => now(),
+                'variance_status' => 'APPROVED',
+                'status' => 'RECONCILED',
+                'notes' => $notes ? trim($shift->notes . "\nSupervisor Approval: " . $notes) : $shift->notes,
+            ]);
 
-        return $shift->fresh();
+            $freshShift = $shift->fresh();
+
+            // Post approved cash variance to General Ledger (guarded: never blocks approval)
+            $financePosting = app(FinancePostingService::class);
+            $financePosting->guard(
+                fn () => $financePosting->postShiftVariance($freshShift),
+                [
+                    'event' => 'shift_approve_variance',
+                    'record_table' => 'cashier_shifts',
+                    'record_id' => $freshShift->shift_id,
+                    'user_id' => $approver->user_id,
+                ]
+            );
+
+            return $freshShift;
+        });
     }
 
     /**

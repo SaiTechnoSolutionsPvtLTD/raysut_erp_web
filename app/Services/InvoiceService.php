@@ -320,6 +320,19 @@ class InvoiceService
             'ip_address' => request()->ip(),
         ]);
 
+        // Auto-post posted invoice to General Ledger (fresh posting path only; guarded)
+        $financePosting = app(FinancePostingService::class);
+        $financePosting->guard(
+            fn () => $financePosting->postSalesInvoice($invoice),
+            [
+                'event' => 'sales_invoice_post',
+                'record_table' => 'sales_invoices',
+                'record_id' => $invoice->invoice_id,
+                'invoice_no' => $invoice->invoice_no,
+                'user_id' => $user->user_id,
+            ]
+        );
+
         return $invoice->load(['items.product', 'items.batch', 'customer', 'branch', 'salesOrder']);
     }
 
@@ -397,6 +410,19 @@ class InvoiceService
                 'ip_address' => request()->ip(),
             ]);
 
+            // Reverse GL journal for voided invoice (guarded: never blocks void)
+            $financePosting = app(FinancePostingService::class);
+            $financePosting->guard(
+                fn () => $financePosting->reverseSalesInvoice($invoice, $reason, $user->user_id),
+                [
+                    'event' => 'sales_invoice_void',
+                    'record_table' => 'sales_invoices',
+                    'record_id' => $invoice->invoice_id,
+                    'invoice_no' => $invoice->invoice_no,
+                    'user_id' => $user->user_id,
+                ]
+            );
+
             return $invoice->load(['items', 'customer']);
         });
     }
@@ -456,6 +482,20 @@ class InvoiceService
                 ],
                 'ip_address' => request()->ip(),
             ]);
+
+            // Auto-post customer payment receipt to General Ledger (guarded: never blocks payment)
+            $financePosting = app(FinancePostingService::class);
+            $financePosting->guard(
+                fn () => $financePosting->postCustomerPayment($payment),
+                [
+                    'event' => 'customer_payment_post',
+                    'record_table' => 'customer_payments',
+                    'record_id' => $payment->payment_id,
+                    'invoice_id' => $invoice->invoice_id,
+                    'invoice_no' => $invoice->invoice_no,
+                    'user_id' => $user->user_id,
+                ]
+            );
 
             return $payment->load(['invoice', 'customer']);
         });

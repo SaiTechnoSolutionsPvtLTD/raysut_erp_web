@@ -795,6 +795,19 @@ class PosCheckoutService
                 'ip_address' => request()->ip(),
             ]);
 
+            // Auto-post retail/grocery sale to General Ledger (guarded: never blocks sale)
+            $financePosting = app(FinancePostingService::class);
+            $financePosting->guard(
+                fn () => $financePosting->postRetailSale($sale),
+                [
+                    'event' => 'retail_sale_checkout',
+                    'record_table' => 'retail_sales',
+                    'record_id' => $sale->id,
+                    'receipt_no' => $sale->receipt_no,
+                    'user_id' => $user->user_id,
+                ]
+            );
+
             return $sale->fresh(['items.product', 'items.batch', 'items.uom', 'permitVerification', 'counter', 'branch', 'cashier']);
         });
     }
@@ -907,6 +920,19 @@ class PosCheckoutService
                 ],
                 'ip_address' => request()->ip(),
             ]);
+
+            // Reverse GL journal for voided sale (guarded: never blocks void)
+            $financePosting = app(FinancePostingService::class);
+            $financePosting->guard(
+                fn () => $financePosting->reverseRetailSale($sale, $reason, $user->user_id),
+                [
+                    'event' => 'retail_sale_void',
+                    'record_table' => 'retail_sales',
+                    'record_id' => $sale->id,
+                    'receipt_no' => $sale->receipt_no,
+                    'user_id' => $user->user_id,
+                ]
+            );
 
             return $sale->fresh(['items.product', 'items.batch', 'items.uom', 'permitVerification', 'counter', 'branch', 'cashier']);
         });

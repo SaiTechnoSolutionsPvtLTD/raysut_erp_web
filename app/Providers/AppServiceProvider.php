@@ -2,34 +2,49 @@
 
 namespace App\Providers;
 
+use App\Models\AccountMapping;
 use App\Models\Branch;
 use App\Models\CashierShift;
+use App\Models\ChartOfAccount;
 use App\Models\Counter;
+use App\Models\Currency;
 use App\Models\CustomerPayment;
 use App\Models\DeliveryNote;
+use App\Models\ExchangeRate;
 use App\Models\FacilityType;
+use App\Models\JournalEntry;
 use App\Models\OmanPermit;
 use App\Models\PaymentTerm;
 use App\Models\RetailSale;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Models\SupplierBill;
+use App\Models\SupplierPayment;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
 use App\Models\WholesaleQuotation;
+use App\Policies\AccountMappingPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CashierShiftPolicy;
+use App\Policies\ChartOfAccountPolicy;
 use App\Policies\CounterPolicy;
+use App\Policies\CurrencyPolicy;
 use App\Policies\CustomerPaymentPolicy;
 use App\Policies\DeliveryNotePolicy;
+use App\Policies\ExchangeRatePolicy;
 use App\Policies\FacilityTypePolicy;
+use App\Policies\JournalEntryPolicy;
 use App\Policies\OmanPermitPolicy;
 use App\Policies\PaymentTermPolicy;
 use App\Policies\RetailSalePolicy;
 use App\Policies\SalesInvoicePolicy;
 use App\Policies\SalesOrderPolicy;
+use App\Policies\SupplierBillPolicy;
+use App\Policies\SupplierPaymentPolicy;
 use App\Policies\TaxVatRatePolicy;
 use App\Policies\UomPolicy;
 use App\Policies\WholesaleQuotationPolicy;
+use App\Services\AccountMappingService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -41,6 +56,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(AccountMappingService::class);
+
         $this->app->bind(\App\Services\Permit\PermitScreenshotExtractor::class, function ($app) {
             $driver = config('rmsc.permit_extraction.driver', 'tesseract');
             return match ($driver) {
@@ -86,5 +103,14 @@ class AppServiceProvider extends ServiceProvider
 
         // Promotions Policy
         Gate::policy(\App\Models\Promotion::class, \App\Policies\PromotionPolicy::class);
+
+        // Phase 5 Finance Policies
+        Gate::policy(ChartOfAccount::class, ChartOfAccountPolicy::class);
+        Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
+        Gate::policy(ExchangeRate::class, ExchangeRatePolicy::class);
+        Gate::policy(Currency::class, CurrencyPolicy::class);
+        Gate::policy(AccountMapping::class, AccountMappingPolicy::class);
+        Gate::policy(SupplierBill::class, SupplierBillPolicy::class);
+        Gate::policy(SupplierPayment::class, SupplierPaymentPolicy::class);
     }
 }

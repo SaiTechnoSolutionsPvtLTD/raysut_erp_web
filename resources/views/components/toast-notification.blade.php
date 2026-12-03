@@ -15,6 +15,7 @@
 <div x-data="{
     toasts: [],
     addToast(toast) {
+        if (Array.isArray(toast)) toast = toast[0];
         if (!toast || (!toast.message && !toast.title)) return;
         const id = Date.now() + Math.random();
         const newToast = {

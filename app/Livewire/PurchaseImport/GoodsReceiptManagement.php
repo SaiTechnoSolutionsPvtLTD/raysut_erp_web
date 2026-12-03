@@ -11,6 +11,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\StockBatch;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\FinancePostingService;
 use App\Services\StockLedgerService;
 use App\Services\UomConversionService;
 use Illuminate\Support\Facades\Auth;
@@ -517,7 +518,9 @@ class GoodsReceiptManagement extends Component
             }
         }
 
-        DB::transaction(function () {
+        $wasEdit = (bool) ($this->isEdit && $this->grn_id);
+
+        $grn = DB::transaction(function () use ($wasEdit) {
             // Check for discrepancies: compare line received vs ordered (or grouped per PO item if split manually)
             $detectedDiscrepancy = false;
             $byPoItem = [];
@@ -688,7 +691,23 @@ class GoodsReceiptManagement extends Component
                     $shipment->update(['stage' => 'RECEIVED']);
                 }
             }
+
+            return $grn;
         });
+
+        $postingService = app(FinancePostingService::class);
+        $postingService->guard(function () use ($postingService, $grn, $wasEdit) {
+            if ($wasEdit) {
+                $postingService->reverseGoodsReceipt($grn, "GRN {$grn->grn_number} updated", Auth::id());
+            }
+
+            return $postingService->postGoodsReceipt($grn->fresh());
+        }, [
+            'event' => $wasEdit ? 'grn_updated' : 'grn_created',
+            'record_table' => 'goods_receipt_notes',
+            'record_id' => $grn->grn_id,
+            'user_id' => Auth::id(),
+        ]);
 
         $levelService = app(\App\Services\StockLevelService::class);
         $levelNotes = [];
@@ -748,6 +767,9 @@ class GoodsReceiptManagement extends Component
         $grn = GoodsReceiptNote::with('items')->find($grnId);
         if (!$grn) return;
 
+        $deletedGrnId = (int) $grn->grn_id;
+        $deletedGrnNumber = (string) $grn->grn_number;
+
         DB::transaction(function () use ($grn) {
             $poId = $grn->po_id;
             $poItemIds = $grn->items->pluck('po_item_id')->filter()->unique();
@@ -773,6 +795,17 @@ class GoodsReceiptManagement extends Component
                 }
             }
         });
+
+        $postingService = app(FinancePostingService::class);
+        $postingService->guard(
+            fn () => $postingService->reverseBySource('GOODS_RECEIPT', $deletedGrnId, "GRN {$deletedGrnNumber} deleted", Auth::id(), now()->toDateString()),
+            [
+                'event' => 'grn_deleted',
+                'record_table' => 'goods_receipt_notes',
+                'record_id' => $deletedGrnId,
+                'user_id' => Auth::id(),
+            ]
+        );
 
         session()->flash('message', "GRN voucher deleted and PO balance restored.");
     }
