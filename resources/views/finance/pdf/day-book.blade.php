@@ -22,6 +22,12 @@
         </tr>
     </table>
 
+    @if(! empty($report['is_truncated']))
+        <div style="margin-bottom: 8px; padding: 5px 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 8pt; font-weight: bold;">
+            Showing first {{ number_format((int) ($report['limit'] ?? 2000)) }} of {{ number_format((int) $report['total_count']) }}, narrow the filters. (Grand Total reflects all {{ number_format((int) $report['total_count']) }} vouchers.)
+        </div>
+    @endif
+
     <table class="data-tbl">
         <thead>
             <tr>
@@ -42,7 +48,9 @@
                         <td class="mono">{{ $entry['voucher_no'] }}</td>
                         <td>{{ $entry['type_label'] }}</td>
                         <td>{{ $entry['narration'] }}</td>
-                        <td class="{{ $entry['is_cancelled'] ? 'overdue' : '' }}">{{ $entry['status'] }}</td>
+                        <td class="{{ ($entry['is_cancelled'] || ! empty($entry['is_reversal'])) ? 'overdue' : '' }}">
+                            {{ $entry['status'] }}@if(! empty($entry['is_reversal'])) [REVERSAL]@endif
+                        </td>
                         <td class="r mono">{{ number_format((float) $entry['total_debit'], 3) }}</td>
                         <td class="r mono">{{ number_format((float) $entry['total_credit'], 3) }}</td>
                     </tr>

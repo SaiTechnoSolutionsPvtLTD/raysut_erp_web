@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Currency;
 use App\Models\JournalEntry;
+use App\Services\CashBankDayBookService;
 use App\Services\CurrencyService;
 use App\Services\JournalService;
 use DomainException;
@@ -25,6 +26,7 @@ class JournalEntryManagement extends Component
     #[Url(except: '')]
     public string $search = '';
     public string $status_filter = '';
+    public string $source_filter = '';
     public string $date_from = '';
     public string $date_to = '';
 
@@ -76,6 +78,11 @@ class JournalEntryManagement extends Component
         $this->resetPage();
     }
 
+    public function updatedSourceFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatedDateFrom(): void
     {
         $this->resetPage();
@@ -88,7 +95,7 @@ class JournalEntryManagement extends Component
 
     public function clearFilters(): void
     {
-        $this->reset(['search', 'status_filter', 'date_from', 'date_to']);
+        $this->reset(['search', 'status_filter', 'source_filter', 'date_from', 'date_to']);
         $this->resetPage();
     }
 
@@ -673,6 +680,9 @@ class JournalEntryManagement extends Component
             ->when($this->status_filter !== '', function ($q) {
                 $q->where('status', $this->status_filter);
             })
+            ->when($this->source_filter !== '', function ($q) {
+                $q->where('source_type', $this->source_filter);
+            })
             ->when($this->date_from, function ($q) {
                 $q->where('journal_date', '>=', $this->date_from);
             })
@@ -691,6 +701,7 @@ class JournalEntryManagement extends Component
             'branches' => $this->branches,
             'lineConversions' => $this->lineConversions,
             'baseCurrencyCode' => $this->baseCurrencyCode(),
+            'sourceLabels' => CashBankDayBookService::SOURCE_LABELS,
             'viewJournal' => $this->viewJournal,
         ])->layout('layouts.app');
     }

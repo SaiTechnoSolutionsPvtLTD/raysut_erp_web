@@ -26,6 +26,7 @@
         .db-btn svg, .db-btn-excel svg, .db-ghost svg { width: .8rem; height: .8rem; }
 
         .db-err { padding: .85rem 1rem; border-radius: .75rem; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; font-size: .8rem; font-weight: 600; }
+        .db-warn { padding: .75rem 1rem; border-radius: .75rem; border: 1px solid #fde68a; background: #fffbeb; color: #92400e; font-size: .78rem; font-weight: 600; }
 
         .db-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
         @media (max-width: 760px) { .db-sum { grid-template-columns: 1fr; } }
@@ -114,6 +115,12 @@
     @if($dateError)
         <div class="db-err">{{ $dateError }}</div>
     @elseif($report)
+        @if(! empty($report['is_truncated']))
+            <div class="db-warn">
+                Showing first {{ number_format((int) ($report['limit'] ?? 2000)) }} of {{ number_format((int) $report['total_count']) }}, narrow the filters. (Grand totals below reflect all {{ number_format((int) $report['total_count']) }} matching vouchers.)
+            </div>
+        @endif
+
         <div class="db-sum">
             <div class="db-card">
                 <div class="db-label">Vouchers Listed</div>
@@ -146,7 +153,7 @@
                     <tbody>
                         @forelse($report['days'] as $day)
                             @foreach($day['entries'] as $entry)
-                                <tr class="{{ $entry['is_cancelled'] ? 'opacity-75' : '' }}">
+                                <tr class="{{ ($entry['is_cancelled'] || ! empty($entry['is_reversal'])) ? 'opacity-75' : '' }}">
                                     <td class="db-mono" style="white-space: nowrap">{{ $entry['date'] }}</td>
                                     <td style="white-space: nowrap">
                                         <a href="{{ route('finance.journal-entries', ['search' => $entry['voucher_no']]) }}" class="db-link">
@@ -155,11 +162,14 @@
                                     </td>
                                     <td><span class="db-badge">{{ $entry['type_label'] }}</span></td>
                                     <td>{{ $entry['narration'] }}</td>
-                                    <td>
+                                    <td style="white-space: nowrap">
                                         @if($entry['is_cancelled'])
                                             <span class="db-badge rev">{{ $entry['status'] }}</span>
                                         @else
                                             <span class="db-badge">{{ $entry['status'] }}</span>
+                                        @endif
+                                        @if(! empty($entry['is_reversal']))
+                                            <span class="db-badge rev">REVERSAL</span>
                                         @endif
                                     </td>
                                     <td class="r num">{{ number_format((float) $entry['total_debit'], 3) }}</td>

@@ -10,10 +10,14 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SupplierLedger extends Component
 {
     use AuthorizesRequests;
+
+    #[Url(except: 'ledger')]
+    public string $tab = 'ledger';
 
     #[Url(as: 'supplier_id', except: null)]
     public ?int $supplier_id = null;
@@ -25,16 +29,29 @@ class SupplierLedger extends Component
     {
         $this->authorize('viewAny', JournalEntry::class);
 
+        if (! in_array($this->tab, ['ledger', 'summary'], true)) {
+            $this->tab = 'ledger';
+        }
+
         $accessible = $apLedger->resolveAccessibleBranchIds(auth()->user());
         if ($accessible !== null && count($accessible) === 1) {
             $this->branch_filter = (string) $accessible[0];
         }
     }
 
+    public function setTab(string $tab): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->tab = $tab === 'summary' ? 'summary' : 'ledger';
+    }
+
     public function selectSupplier(?int $supplierId): void
     {
         $this->authorize('viewAny', JournalEntry::class);
         $this->supplier_id = $supplierId ?: null;
+        if ($this->supplier_id) {
+            $this->tab = 'ledger';
+        }
     }
 
     public function clearFilters(): void
@@ -115,6 +132,7 @@ class SupplierLedger extends Component
             'ledgerBalance' => $ledgerBalance,
             'overdueTotal' => $overdueTotal,
             'paymentTermsLabel' => $paymentTermsLabel,
+            'balanceSummary' => $this->tab === 'summary' ? $apLedger->balanceSummary($branchIds) : null,
         ])->layout('layouts.app');
     }
 }

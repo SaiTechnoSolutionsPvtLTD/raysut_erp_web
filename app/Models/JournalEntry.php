@@ -28,6 +28,10 @@ class JournalEntry extends Model
         'source_type',
         'source_id',
         'narration',
+        'reference_no',
+        'payee_name',
+        'cheque_no',
+        'cheque_date',
         'status',
         'total_debit',
         'total_credit',
@@ -39,6 +43,7 @@ class JournalEntry extends Model
 
     protected $casts = [
         'journal_date' => 'date',
+        'cheque_date' => 'date',
         'posted_at' => 'datetime',
         'total_debit' => 'decimal:3',
         'total_credit' => 'decimal:3',

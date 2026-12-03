@@ -3,8 +3,9 @@
 namespace App\Exports\Finance;
 
 use App\Services\CashBankDayBookService;
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromArray;
+use Generator;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -14,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, WithEvents, ShouldAutoSize
+class AccVouchersExport implements FromGenerator, WithTitle, WithColumnFormatting, WithEvents, ShouldAutoSize
 {
     public const NUM_FORMAT_OMR = '#,##0.000';
 
@@ -22,11 +23,8 @@ class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, W
 
     protected int $grandTotalRowIdx = 0;
 
-    /**
-     * @param  Collection<int, \App\Models\JournalEntry>  $vouchers
-     */
     public function __construct(
-        protected Collection $vouchers,
+        protected Builder $query,
         protected string $dateFrom,
         protected string $dateTo,
         protected string $baseCode = 'OMR',
@@ -38,35 +36,35 @@ class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, W
         return 'Accounting Vouchers';
     }
 
-    public function array(): array
+    public function generator(): Generator
     {
-        $rows = [
-            ['Accounting Vouchers Report'],
-            ["Period: {$this->dateFrom} to {$this->dateTo} | {$this->filtersSummary} | All base amounts in {$this->baseCode}"],
-            [''],
-            [
-                'Date',
-                'Voucher No',
-                'Type',
-                'Status',
-                'Created By',
-                'Voucher Narration',
-                'Account Code',
-                'Account Name',
-                'Currency',
-                'Foreign Amount',
-                'Exchange Rate',
-                "Debit ({$this->baseCode})",
-                "Credit ({$this->baseCode})",
-                'Line Narration',
-            ],
+        yield ['Accounting Vouchers Report'];
+        yield ["Period: {$this->dateFrom} to {$this->dateTo} | {$this->filtersSummary} | All base amounts in {$this->baseCode}"];
+        yield [''];
+        yield [
+            'Date',
+            'Voucher No',
+            'Type',
+            'Status',
+            'Created By',
+            'Voucher Narration',
+            'Account Code',
+            'Account Name',
+            'Currency',
+            'Foreign Amount',
+            'Exchange Rate',
+            "Debit ({$this->baseCode})",
+            "Credit ({$this->baseCode})",
+            'Line Narration',
         ];
 
         $currentRow = 4;
         $totalDebit = 0.0;
         $totalCredit = 0.0;
+        $voucherCount = 0;
 
-        foreach ($this->vouchers as $voucher) {
+        foreach ((clone $this->query)->lazy(500) as $voucher) {
+            $voucherCount++;
             $src = strtoupper((string) ($voucher->source_type ?: 'MANUAL'));
             $typeLabel = CashBankDayBookService::SOURCE_LABELS[$src] ?? $src;
             $voucherNo = $voucher->journal_number ?: ('DRAFT #' . $voucher->journal_id);
@@ -85,7 +83,7 @@ class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, W
                 $totalCredit += $cr;
 
                 $currentRow++;
-                $rows[] = [
+                yield [
                     $dateStr,
                     (string) $voucherNo,
                     (string) $typeLabel,
@@ -106,8 +104,7 @@ class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, W
 
         $currentRow++;
         $this->grandTotalRowIdx = $currentRow;
-        $voucherCount = $this->vouchers->count();
-        $rows[] = [
+        yield [
             'Grand Total',
             "{$voucherCount} " . ($voucherCount === 1 ? 'voucher' : 'vouchers'),
             '',
@@ -123,8 +120,6 @@ class AccVouchersExport implements FromArray, WithTitle, WithColumnFormatting, W
             round($totalCredit, 3),
             '',
         ];
-
-        return $rows;
     }
 
     public function columnFormats(): array

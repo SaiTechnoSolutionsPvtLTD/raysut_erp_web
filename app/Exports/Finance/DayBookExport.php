@@ -3,7 +3,9 @@
 namespace App\Exports\Finance;
 
 use App\Services\CashBankDayBookService;
-use Maatwebsite\Excel\Concerns\FromArray;
+use Generator;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithEvents;
@@ -13,7 +15,7 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
-class DayBookExport implements FromArray, WithTitle, WithColumnFormatting, WithEvents, ShouldAutoSize
+class DayBookExport implements FromGenerator, WithTitle, WithColumnFormatting, WithEvents, ShouldAutoSize
 {
     public const NUM_FORMAT_OMR = '#,##0.000';
 
@@ -22,8 +24,14 @@ class DayBookExport implements FromArray, WithTitle, WithColumnFormatting, WithE
 
     protected int $grandTotalRowIdx = 0;
 
+    /**
+     * @param  array{count: int, total_debit: float, total_credit: float}  $grandTotals
+     */
     public function __construct(
-        protected array $report,
+        protected Builder $query,
+        protected string $dateFrom,
+        protected string $dateTo,
+        protected array $grandTotals,
         protected string $filtersSummary = 'All Categories | All Sources | Posted Only'
     ) {}
 
@@ -32,67 +40,105 @@ class DayBookExport implements FromArray, WithTitle, WithColumnFormatting, WithE
         return 'Day Book';
     }
 
-    public function array(): array
+    public function generator(): Generator
     {
-        $rows = [
-            ['Day Book Report'],
-            ["Period: {$this->report['date_from']} to {$this->report['date_to']} | {$this->filtersSummary} | All amounts in OMR"],
-            [''],
-            [
-                'Date',
-                'Voucher No',
-                'Type',
-                'Status',
-                'Narration',
-                'Total Debit (OMR)',
-                'Total Credit (OMR)',
-            ],
+        yield ['Day Book Report'];
+        yield ["Period: {$this->dateFrom} to {$this->dateTo} | {$this->filtersSummary} | All amounts in OMR"];
+        yield [''];
+        yield [
+            'Date',
+            'Voucher No',
+            'Type',
+            'Status',
+            'Narration',
+            'Total Debit (OMR)',
+            'Total Credit (OMR)',
         ];
 
         $this->subtotalRowIndices = [];
         $currentRow = 4;
 
-        foreach ($this->report['days'] as $day) {
-            foreach ($day['entries'] as $entry) {
+        $activeDate = null;
+        $dayDebit = 0.0;
+        $dayCredit = 0.0;
+        $dayCount = 0;
+
+        $streamQuery = (clone $this->query)
+            ->orderBy('journal_date')
+            ->orderBy('journal_id');
+
+        foreach ($streamQuery->lazy(500) as $entry) {
+            $dateStr = $entry->journal_date?->toDateString() ?? '';
+
+            if ($activeDate !== null && $dateStr !== $activeDate) {
                 $currentRow++;
-                $rows[] = [
-                    (string) ($entry['date'] ?? ''),
-                    (string) $entry['voucher_no'],
-                    (string) $entry['type_label'],
-                    (string) $entry['status'],
-                    (string) $entry['narration'],
-                    round((float) $entry['total_debit'], 3),
-                    round((float) $entry['total_credit'], 3),
+                $this->subtotalRowIndices[] = $currentRow;
+                yield [
+                    "Day Subtotal ({$activeDate})",
+                    '',
+                    '',
+                    "{$dayCount} " . ($dayCount === 1 ? 'voucher' : 'vouchers'),
+                    '',
+                    round($dayDebit, 3),
+                    round($dayCredit, 3),
                 ];
+
+                $dayDebit = 0.0;
+                $dayCredit = 0.0;
+                $dayCount = 0;
             }
 
+            $activeDate = $dateStr;
+            $src = strtoupper((string) ($entry->source_type ?: 'MANUAL'));
+            $typeLabel = CashBankDayBookService::SOURCE_LABELS[$src] ?? $src;
+            $statusFlag = $entry->reversed_of_journal_id !== null
+                ? "{$entry->status} (REVERSAL)"
+                : (string) $entry->status;
+            $dr = round((float) $entry->total_debit, 3);
+            $cr = round((float) $entry->total_credit, 3);
+
+            $dayDebit += $dr;
+            $dayCredit += $cr;
+            $dayCount++;
+            $currentRow++;
+
+            yield [
+                $dateStr,
+                (string) ($entry->journal_number ?: ('JV #' . $entry->journal_id)),
+                (string) $typeLabel,
+                $statusFlag,
+                trim((string) ($entry->narration ?? '')) ?: '—',
+                $dr,
+                $cr,
+            ];
+        }
+
+        if ($activeDate !== null) {
             $currentRow++;
             $this->subtotalRowIndices[] = $currentRow;
-            $rows[] = [
-                "Day Subtotal ({$day['date']})",
+            yield [
+                "Day Subtotal ({$activeDate})",
                 '',
                 '',
-                "{$day['count']} " . ($day['count'] === 1 ? 'voucher' : 'vouchers'),
+                "{$dayCount} " . ($dayCount === 1 ? 'voucher' : 'vouchers'),
                 '',
-                round((float) $day['subtotal_debit'], 3),
-                round((float) $day['subtotal_credit'], 3),
+                round($dayDebit, 3),
+                round($dayCredit, 3),
             ];
         }
 
         $currentRow++;
         $this->grandTotalRowIdx = $currentRow;
-        $g = $this->report['grand'];
-        $rows[] = [
+        $totalCount = (int) ($this->grandTotals['count'] ?? 0);
+        yield [
             'Grand Total',
             '',
             '',
-            "{$g['count']} " . ($g['count'] === 1 ? 'voucher' : 'vouchers'),
+            "{$totalCount} " . ($totalCount === 1 ? 'voucher' : 'vouchers'),
             '',
-            round((float) $g['total_debit'], 3),
-            round((float) $g['total_credit'], 3),
+            round((float) ($this->grandTotals['total_debit'] ?? 0), 3),
+            round((float) ($this->grandTotals['total_credit'] ?? 0), 3),
         ];
-
-        return $rows;
     }
 
     public function columnFormats(): array

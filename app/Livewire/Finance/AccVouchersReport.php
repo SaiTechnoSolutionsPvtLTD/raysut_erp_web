@@ -79,7 +79,8 @@ class AccVouchersReport extends Component
             ? 'To Date must be on or after From Date.'
             : null;
 
-        $vouchers = $dateError ? null : $service->accVouchersPaginated($filters, 15);
+        $bounded = $dateError ? null : $service->accVouchersPaginatedBounded($filters, 15);
+        $vouchers = $bounded['paginator'] ?? null;
         $baseCode = $currencyService->getBaseCurrencyCode();
 
         $accountOptions = ChartOfAccount::query()
@@ -106,6 +107,9 @@ class AccVouchersReport extends Component
 
         return view('livewire.finance.acc-vouchers-report', [
             'vouchers' => $vouchers,
+            'totalMatching' => $bounded['total_count'] ?? 0,
+            'isTruncated' => $bounded['is_truncated'] ?? false,
+            'screenLimit' => $bounded['limit'] ?? CashBankDayBookService::MAX_SCREEN_VOUCHERS,
             'dateError' => $dateError,
             'baseCode' => $baseCode,
             'sourceLabels' => CashBankDayBookService::SOURCE_LABELS,

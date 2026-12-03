@@ -342,4 +342,189 @@ class ApLedgerService
             'totals' => $totals,
         ];
     }
+
+    /**
+     * All-suppliers AP Balance Summary (total billed, total paid, overdue, closing balance in OMR).
+     *
+     * @return array{as_of_date: string, rows: Collection, totals: array<string, float|int>}
+     */
+    public function balanceSummary(
+        ?array $branchIds = null,
+        string|DateTimeInterface|null $asOf = null
+    ): array {
+        $asOfDate = $asOf ? Carbon::parse($asOf)->startOfDay() : Carbon::today();
+
+        if ($branchIds === []) {
+            return [
+                'as_of_date' => $asOfDate->format('Y-m-d'),
+                'rows' => collect(),
+                'totals' => [
+                    'billed' => 0.0,
+                    'paid' => 0.0,
+                    'overdue' => 0.0,
+                    'balance' => 0.0,
+                    'bill_count' => 0,
+                    'supplier_count' => 0,
+                ],
+            ];
+        }
+
+        $query = SupplierBill::with('supplier')
+            ->whereNotIn('status', ['VOID', 'DRAFT'])
+            ->whereDate('bill_date', '<=', $asOfDate->toDateString());
+
+        if ($branchIds !== null) {
+            $query->whereIn('branch_id', $branchIds);
+        }
+
+        $grouped = [];
+        foreach ($query->get() as $bill) {
+            $sid = (int) $bill->supplier_id;
+            $base = round((float) $bill->base_amount, 3);
+            $paid = round((float) $bill->paid_amount, 3);
+            $bal = max(0.0, round($base - $paid, 3));
+
+            $dueDate = $bill->due_date
+                ? Carbon::parse($bill->due_date)->startOfDay()
+                : Carbon::parse($bill->bill_date)->startOfDay();
+            $isOverdue = $bal > 0.0005 && $dueDate->lt($asOfDate);
+
+            if (! isset($grouped[$sid])) {
+                $grouped[$sid] = [
+                    'supplier_id' => $sid,
+                    'supplier_code' => $bill->supplier?->supplier_code ?? ("SUP-{$sid}"),
+                    'supplier_name' => $bill->supplier?->supplier_name ?? 'Unknown Supplier',
+                    'currency_code' => strtoupper((string) ($bill->supplier?->currency_code ?: $bill->currency_code ?: 'OMR')),
+                    'bill_count' => 0,
+                    'billed' => 0.0,
+                    'paid' => 0.0,
+                    'overdue' => 0.0,
+                    'balance' => 0.0,
+                ];
+            }
+
+            $grouped[$sid]['bill_count']++;
+            $grouped[$sid]['billed'] = round($grouped[$sid]['billed'] + $base, 3);
+            $grouped[$sid]['paid'] = round($grouped[$sid]['paid'] + $paid, 3);
+            $grouped[$sid]['balance'] = round($grouped[$sid]['balance'] + $bal, 3);
+            if ($isOverdue) {
+                $grouped[$sid]['overdue'] = round($grouped[$sid]['overdue'] + $bal, 3);
+            }
+        }
+
+        $rows = collect(array_values($grouped))
+            ->sort(fn (array $a, array $b) => [$b['balance'], $a['supplier_name']] <=> [$a['balance'], $b['supplier_name']])
+            ->values();
+
+        return [
+            'as_of_date' => $asOfDate->format('Y-m-d'),
+            'rows' => $rows,
+            'totals' => [
+                'billed' => round((float) $rows->sum('billed'), 3),
+                'paid' => round((float) $rows->sum('paid'), 3),
+                'overdue' => round((float) $rows->sum('overdue'), 3),
+                'balance' => round((float) $rows->sum('balance'), 3),
+                'bill_count' => (int) $rows->sum('bill_count'),
+                'supplier_count' => $rows->count(),
+            ],
+        ];
+    }
+
+    /**
+     * Bill-level AP Ageing Detail breakdown with per-bill bucket allocation as of $asOf.
+     *
+     * @return array{as_of_date: string, rows: Collection, totals: array<string, float|int>}
+     */
+    public function ageingDetail(
+        string|DateTimeInterface|null $asOf = null,
+        ?int $supplierId = null,
+        ?array $branchIds = null
+    ): array {
+        $asOfDate = $asOf ? Carbon::parse($asOf)->startOfDay() : Carbon::today();
+
+        if ($branchIds === []) {
+            return [
+                'as_of_date' => $asOfDate->format('Y-m-d'),
+                'rows' => collect(),
+                'totals' => [
+                    'current' => 0.0,
+                    'days_1_30' => 0.0,
+                    'days_31_60' => 0.0,
+                    'days_60_plus' => 0.0,
+                    'total' => 0.0,
+                    'bill_count' => 0,
+                ],
+            ];
+        }
+
+        $query = SupplierBill::with(['supplier', 'branch'])
+            ->whereNotIn('status', ['VOID', 'DRAFT'])
+            ->whereRaw('(base_amount - paid_amount) > 0.0005')
+            ->orderBy('due_date')
+            ->orderBy('bill_id');
+
+        if ($supplierId !== null) {
+            $query->where('supplier_id', $supplierId);
+        }
+
+        if ($branchIds !== null) {
+            $query->whereIn('branch_id', $branchIds);
+        }
+
+        $rows = collect();
+
+        foreach ($query->get() as $bill) {
+            $base = round((float) $bill->base_amount, 3);
+            $paid = round((float) $bill->paid_amount, 3);
+            $balance = round($base - $paid, 3);
+            if ($balance <= 0.0005) {
+                continue;
+            }
+
+            $dueDate = $bill->due_date
+                ? Carbon::parse($bill->due_date)->startOfDay()
+                : Carbon::parse($bill->bill_date)->startOfDay();
+            $daysOverdue = max(0, (int) $dueDate->diffInDays($asOfDate, false));
+
+            $cur = $daysOverdue <= 0 ? $balance : 0.0;
+            $d30 = ($daysOverdue > 0 && $daysOverdue <= 30) ? $balance : 0.0;
+            $d60 = ($daysOverdue > 30 && $daysOverdue <= 60) ? $balance : 0.0;
+            $d60p = $daysOverdue > 60 ? $balance : 0.0;
+
+            $rows->push([
+                'bill_id' => $bill->bill_id,
+                'bill_no' => $bill->bill_no,
+                'supplier_bill_ref' => $bill->supplier_bill_ref,
+                'supplier_id' => (int) $bill->supplier_id,
+                'supplier_code' => $bill->supplier?->supplier_code ?? ('SUP-' . $bill->supplier_id),
+                'supplier_name' => $bill->supplier?->supplier_name ?? 'Unknown Supplier',
+                'branch_name' => $bill->branch?->branch_name ?? '—',
+                'bill_date' => $bill->bill_date?->format('Y-m-d') ?? '',
+                'due_date' => $dueDate->format('Y-m-d'),
+                'days_overdue' => $daysOverdue,
+                'currency_code' => strtoupper((string) ($bill->currency_code ?: 'OMR')),
+                'base_amount' => $base,
+                'paid_amount' => $paid,
+                'current' => $cur,
+                'days_1_30' => $d30,
+                'days_31_60' => $d60,
+                'days_60_plus' => $d60p,
+                'balance' => $balance,
+                'status' => $bill->status,
+            ]);
+        }
+
+        return [
+            'as_of_date' => $asOfDate->format('Y-m-d'),
+            'rows' => $rows->values(),
+            'totals' => [
+                'current' => round((float) $rows->sum('current'), 3),
+                'days_1_30' => round((float) $rows->sum('days_1_30'), 3),
+                'days_31_60' => round((float) $rows->sum('days_31_60'), 3),
+                'days_60_plus' => round((float) $rows->sum('days_60_plus'), 3),
+                'total' => round((float) $rows->sum('balance'), 3),
+                'bill_count' => $rows->count(),
+            ],
+        ];
+    }
 }

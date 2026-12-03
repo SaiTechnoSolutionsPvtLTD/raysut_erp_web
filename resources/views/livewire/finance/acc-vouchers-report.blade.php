@@ -374,6 +374,12 @@
             <span>{{ $dateError }}</span>
         </div>
     @elseif($vouchers)
+        @if(! empty($isTruncated))
+            <div style="padding: .75rem 1rem; border-radius: .75rem; border: 1px solid #fde68a; background: #fffbeb; color: #92400e; font-size: .78rem; font-weight: 600;">
+                Showing first {{ number_format((int) ($screenLimit ?? 2000)) }} of {{ number_format((int) $totalMatching) }}, narrow the filters.
+            </div>
+        @endif
+
         <div class="av-listbar">
             <div>
                 <h3 class="font-heading">Voucher register</h3>

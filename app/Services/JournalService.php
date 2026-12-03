@@ -41,6 +41,10 @@ class JournalService
                 'source_type' => $header['source_type'] ?? 'MANUAL',
                 'source_id' => $header['source_id'] ?? null,
                 'narration' => $header['narration'] ?? null,
+                'reference_no' => $header['reference_no'] ?? null,
+                'payee_name' => $header['payee_name'] ?? null,
+                'cheque_no' => $header['cheque_no'] ?? null,
+                'cheque_date' => ! empty($header['cheque_date']) ? $header['cheque_date'] : null,
                 'status' => 'DRAFT',
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
@@ -99,6 +103,10 @@ class JournalService
                 'source_type' => $header['source_type'] ?? $journal->source_type ?? 'MANUAL',
                 'source_id' => $header['source_id'] ?? $journal->source_id,
                 'narration' => $header['narration'] ?? null,
+                'reference_no' => array_key_exists('reference_no', $header) ? $header['reference_no'] : $journal->reference_no,
+                'payee_name' => array_key_exists('payee_name', $header) ? $header['payee_name'] : $journal->payee_name,
+                'cheque_no' => array_key_exists('cheque_no', $header) ? $header['cheque_no'] : $journal->cheque_no,
+                'cheque_date' => array_key_exists('cheque_date', $header) ? ($header['cheque_date'] ?: null) : $journal->cheque_date,
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
             ]);
@@ -218,7 +226,18 @@ class JournalService
         [$period, $validatedLines, $totalDebit, $totalCredit] = $this->validateEntryData($header, $lines);
 
         return DB::transaction(function () use ($journal, $period, $totalDebit, $totalCredit, $userId) {
-            $journalNumber = $this->sequenceService->generateJournalNumber($journal->branch_id);
+            $prefix = match (strtoupper((string) $journal->source_type)) {
+                'CASH_PAYMENT' => 'CPV',
+                'BANK_PAYMENT' => 'BPV',
+                'CONTRA' => 'CTR',
+                'PETTY_CASH' => 'PCV',
+                'OPENING_BALANCE' => 'OPB',
+                default => 'JV',
+            };
+
+            $journalNumber = $prefix === 'JV'
+                ? $this->sequenceService->generateJournalNumber($journal->branch_id)
+                : $this->sequenceService->generateVoucherNumber($prefix, $journal->branch_id);
 
             $journal->update([
                 'journal_number' => $journalNumber,
@@ -256,14 +275,7 @@ class JournalService
         }
 
         $revDate = $reversalDate ?: now()->format('Y-m-d');
-        $period = FiscalPeriod::where('status', 'OPEN')
-            ->whereDate('start_date', '<=', $revDate)
-            ->whereDate('end_date', '>=', $revDate)
-            ->first();
-
-        if (! $period) {
-            throw new DomainException("No open fiscal period found for reversal date {$revDate}.");
-        }
+        $period = $this->resolveOpenPeriodForDate($revDate, 'reversal ');
 
         $baseCode = $this->currencyService->getBaseCurrencyCode();
 
@@ -333,14 +345,7 @@ class JournalService
         $dateStr = Carbon::parse($date)->format('Y-m-d');
 
         // Validate fiscal period
-        $period = FiscalPeriod::where('status', 'OPEN')
-            ->whereDate('start_date', '<=', $dateStr)
-            ->whereDate('end_date', '>=', $dateStr)
-            ->first();
-
-        if (! $period) {
-            throw new DomainException("No open fiscal period found for date {$dateStr}.");
-        }
+        $period = $this->resolveOpenPeriodForDate($dateStr);
 
         // Validate at least 2 lines
         if (count($lines) < 2) {
@@ -563,5 +568,33 @@ class JournalService
         }
 
         return [$period, $validatedLines, $totalDebit, $totalCredit];
+    }
+
+    /**
+     * Resolve an OPEN fiscal period covering the given date, throwing a clear error if closed or missing.
+     *
+     * @throws DomainException
+     */
+    protected function resolveOpenPeriodForDate(string $dateStr, string $dateLabelPrefix = ''): FiscalPeriod
+    {
+        $period = FiscalPeriod::with('fiscalYear')
+            ->whereDate('start_date', '<=', $dateStr)
+            ->whereDate('end_date', '>=', $dateStr)
+            ->orderByRaw("CASE WHEN UPPER(status) = 'OPEN' THEN 0 ELSE 1 END")
+            ->first();
+
+        if (! $period) {
+            throw new DomainException("No open fiscal period found for {$dateLabelPrefix}date {$dateStr} (no fiscal period covers this date).");
+        }
+
+        if (! $period->isOpen()) {
+            throw new DomainException("No open fiscal period found for {$dateLabelPrefix}date {$dateStr}: period '{$period->period_name}' is {$period->status}.");
+        }
+
+        if ($period->fiscalYear && ! $period->fiscalYear->isOpen()) {
+            throw new DomainException("No open fiscal period found for {$dateLabelPrefix}date {$dateStr}: fiscal year '{$period->fiscalYear->year_name}' is {$period->fiscalYear->status}.");
+        }
+
+        return $period;
     }
 }

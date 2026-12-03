@@ -68,6 +68,16 @@ class DocumentSequenceService
     }
 
     /**
+     * Generate sequential payment/contra voucher number: {CPV|BPV|CTR|PCV}-{BRANCH/HQ}-{YYYY}-{5 digits}.
+     */
+    public function generateVoucherNumber(string $docType, ?int $branchId = null): string
+    {
+        $effectiveBranchId = $branchId ?: (Branch::value('branch_id') ?? 1);
+
+        return $this->generateNumber($effectiveBranchId, strtoupper(trim($docType)));
+    }
+
+    /**
      * Generate sequential online order number: ONL-{YYYY}-{6 digits}.
      */
     public function generateOnlineOrderNumber(?int $branchId = null): string

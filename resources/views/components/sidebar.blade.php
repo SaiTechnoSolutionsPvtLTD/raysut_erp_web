@@ -132,10 +132,16 @@
                 'items' => [
                     ['route' => 'finance.chart-of-accounts', 'match' => ['finance.chart-of-accounts*'], 'label' => 'Chart of Accounts', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z'],
                     ['route' => 'finance.journal-entries', 'match' => ['finance.journal-entries*'], 'label' => 'Journal Entries', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+                    ['route' => 'finance.vouchers', 'match' => ['finance.vouchers*'], 'label' => 'Payment Vouchers', 'module' => 'Finance — Core Accounting', 'icon' => 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z'],
                     ['route' => 'finance.general-ledger', 'match' => ['finance.general-ledger*'], 'label' => 'General Ledger', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
                     ['route' => 'finance.reports.cash-bank-book', 'match' => ['finance.reports.cash-bank-book*'], 'label' => 'Cash & Bank Book', 'module' => 'Finance — Core Accounting', 'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
                     ['route' => 'finance.reports.day-book', 'match' => ['finance.reports.day-book*'], 'label' => 'Day Book', 'module' => 'Finance — Core Accounting', 'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
                     ['route' => 'finance.reports.acc-vouchers', 'match' => ['finance.reports.acc-vouchers*'], 'label' => 'ACC Vouchers', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
+                    ['route' => 'finance.reports.trial-balance', 'match' => ['finance.reports.trial-balance*'], 'label' => 'Trial Balance', 'module' => 'Finance — Core Accounting', 'icon' => 'M3 6h18M3 12h18M3 18h18'],
+                    ['route' => 'finance.reports.gl-enquiry', 'match' => ['finance.reports.gl-enquiry*'], 'label' => 'GL Enquiry', 'module' => 'Finance — Core Accounting', 'icon' => 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'],
+                    ['route' => 'finance.reports.profit-loss', 'match' => ['finance.reports.profit-loss*'], 'label' => 'Profit & Loss', 'module' => 'Finance — Core Accounting', 'icon' => 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6'],
+                    ['route' => 'finance.reports.balance-sheet', 'match' => ['finance.reports.balance-sheet*'], 'label' => 'Balance Sheet', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z'],
+                    ['route' => 'finance.reports.control-account-summary', 'match' => ['finance.reports.control-account-summary*'], 'label' => 'Control Account Summary', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
                 ],
             ],
             [
@@ -170,6 +176,9 @@
                 'suite' => 'accounts',
                 'items' => [
                     ['route' => 'finance.account-mappings', 'match' => ['finance.account-mappings*'], 'label' => 'Account Mapping', 'module' => 'Finance — Core Accounting', 'icon' => 'M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1'],
+                    ['route' => 'finance.fiscal-periods', 'match' => ['finance.fiscal-periods*'], 'label' => 'Fiscal Periods', 'module' => 'Finance — Core Accounting', 'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
+                    ['route' => 'finance.bank-accounts', 'match' => ['finance.bank-accounts*'], 'label' => 'Bank Accounts', 'module' => 'Finance — Core Accounting', 'icon' => 'M3 10h18M5 6l7-3 7 3M4 10v8m4-8v8m4-8v8m4-8v8m4-8v8M3 18h18'],
+                    ['route' => 'finance.opening-balances', 'match' => ['finance.opening-balances*'], 'label' => 'Opening Balances', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
                 ],
             ],
             [

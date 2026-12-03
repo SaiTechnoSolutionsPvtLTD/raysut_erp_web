@@ -54,6 +54,12 @@
         ACCOUNTING VOUCHERS REGISTER ({{ $filters['date_from'] }} to {{ $filters['date_to'] }})
     </div>
 
+    @if(! empty($isTruncated))
+        <div style="margin-bottom: 10px; padding: 6px 10px; background: #fffbeb; border: 1px solid #d97706; color: #92400e; font-size: 10px; font-weight: 700;">
+            Showing first {{ number_format((int) ($screenLimit ?? 2000)) }} of {{ number_format((int) $totalMatching) }}, narrow the filters.
+        </div>
+    @endif
+
     @forelse($vouchers as $voucher)
         @php
             $src = strtoupper((string) ($voucher->source_type ?: 'MANUAL'));

@@ -29,11 +29,14 @@ class AccVouchersPrintController extends Controller
             abort(422, 'To Date must be on or after From Date.');
         }
 
-        $vouchers = $service->accVouchersQuery($filters)->get();
+        $limited = $service->accVouchersLimited($filters);
         $company = $service->resolveWholesaleCompanyHeader();
 
         return view('finance.acc-vouchers-print', [
-            'vouchers' => $vouchers,
+            'vouchers' => $limited['vouchers'],
+            'totalMatching' => $limited['total_count'],
+            'isTruncated' => $limited['is_truncated'],
+            'screenLimit' => $limited['limit'],
             'filters' => $filters,
             'company' => $company,
             'baseCode' => $currencyService->getBaseCurrencyCode(),

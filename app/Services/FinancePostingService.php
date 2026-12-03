@@ -1153,9 +1153,18 @@ class FinancePostingService
 
         foreach ($activeGroups as $group) {
             $taxRate = $this->taxPostingService->resolveTaxRate($group['rate'], $journalDate);
-            $vatAccount = (! $forceZeroRated && $group['vat'] >= 0.0005)
+            $hasPositiveVat = ! $forceZeroRated && $group['vat'] >= 0.0005;
+            $vatAccount = $hasPositiveVat
                 ? $vatResolver->output($taxRate)
                 : null;
+
+            if ($hasPositiveVat && $vatAccount === null) {
+                $rateLabel = rtrim(rtrim(number_format((float) $group['rate'], 3, '.', ''), '0'), '.');
+                if ($rateLabel === '' || $rateLabel === '-0') {
+                    $rateLabel = '0';
+                }
+                throw new DomainException("No output VAT account mapped for rate {$rateLabel}%");
+            }
 
             if ($vatAccount !== null) {
                 if ($group['net'] >= 0.0005) {

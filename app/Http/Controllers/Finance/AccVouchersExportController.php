@@ -10,6 +10,7 @@ use App\Services\CashBankDayBookService;
 use App\Services\CurrencyService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
@@ -22,7 +23,8 @@ class AccVouchersExportController extends Controller
     {
         $this->authorize('viewAny', JournalEntry::class);
 
-        $ctx = $this->buildContext($request, $service, $currencyService);
+        $ctx = $this->parseFilters($request, $currencyService);
+        $limited = $service->accVouchersLimited($ctx['filters']);
         $company = $this->resolveCompanyHeader();
 
         $pdf = Pdf::loadView('finance.pdf.acc-vouchers', [
@@ -33,7 +35,10 @@ class AccVouchersExportController extends Controller
             'asOfDate' => "{$ctx['from']} to {$ctx['to']}",
             'from' => $ctx['from'],
             'to' => $ctx['to'],
-            'vouchers' => $ctx['vouchers'],
+            'vouchers' => $limited['vouchers'],
+            'totalMatching' => $limited['total_count'],
+            'isTruncated' => $limited['is_truncated'],
+            'screenLimit' => $limited['limit'],
             'baseCode' => $ctx['baseCode'],
             'sourceLabels' => CashBankDayBookService::SOURCE_LABELS,
             'typeLabel' => $ctx['typeLabel'],
@@ -55,12 +60,13 @@ class AccVouchersExportController extends Controller
     {
         $this->authorize('viewAny', JournalEntry::class);
 
-        $ctx = $this->buildContext($request, $service, $currencyService);
+        $ctx = $this->parseFilters($request, $currencyService);
+        $query = $service->accVouchersQuery($ctx['filters']);
         $filename = $this->filename($ctx['from'], $ctx['to'], 'xlsx');
 
         return Excel::download(
             new AccVouchersExport(
-                $ctx['vouchers'],
+                $query,
                 $ctx['from'],
                 $ctx['to'],
                 $ctx['baseCode'],
@@ -71,9 +77,9 @@ class AccVouchersExportController extends Controller
     }
 
     /**
-     * @return array{from: string, to: string, filters: array, vouchers: Collection, baseCode: string, typeLabel: string, statusLabel: string, filtersSummary: string}
+     * @return array{from: string, to: string, filters: array, baseCode: string, typeLabel: string, statusLabel: string, filtersSummary: string}
      */
-    protected function buildContext(Request $request, CashBankDayBookService $service, CurrencyService $currencyService): array
+    protected function parseFilters(Request $request, CurrencyService $currencyService): array
     {
         $from = trim((string) $request->query('date_from', '')) ?: Carbon::now()->startOfMonth()->format('Y-m-d');
         $to = trim((string) $request->query('date_to', '')) ?: Carbon::now()->endOfMonth()->format('Y-m-d');
@@ -95,7 +101,6 @@ class AccVouchersExportController extends Controller
             'search' => trim((string) $request->query('search', '')),
         ];
 
-        $vouchers = $service->accVouchersQuery($filters)->get();
         $baseCode = $currencyService->getBaseCurrencyCode();
 
         $typeLabel = $voucherType !== ''
@@ -112,7 +117,6 @@ class AccVouchersExportController extends Controller
             'from' => $from,
             'to' => $to,
             'filters' => $filters,
-            'vouchers' => $vouchers,
             'baseCode' => $baseCode,
             'typeLabel' => $typeLabel,
             'statusLabel' => $statusLabel,

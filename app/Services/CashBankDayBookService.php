@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AccountMapping;
+use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
 use App\Models\Company;
 use App\Models\JournalEntry;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\DB;
 
 class CashBankDayBookService
 {
+    public const MAX_SCREEN_VOUCHERS = 2000;
+
     public const SOURCE_LABELS = [
         'MANUAL' => 'Manual Journal Voucher',
         'SALES_INVOICE' => 'Sales Invoice Posting',
@@ -23,6 +26,11 @@ class CashBankDayBookService
         'LANDED_COST' => 'Landed Cost Posting',
         'SUPPLIER_BILL' => 'Supplier Bill Posting',
         'SUPPLIER_PAYMENT' => 'Supplier Payment',
+        'CASH_PAYMENT' => 'Cash Payment Voucher',
+        'BANK_PAYMENT' => 'Bank Payment Voucher',
+        'CONTRA' => 'Contra Voucher',
+        'PETTY_CASH' => 'Petty Cash Voucher',
+        'OPENING_BALANCE' => 'Opening Balance Voucher',
         'SHIFT_VARIANCE' => 'Shift Variance',
         'REVALUATION' => 'FX Revaluation',
         'REVERSAL' => 'Journal Reversal',
@@ -67,13 +75,34 @@ class CashBankDayBookService
     }
 
     /**
-     * Identify active/posting Bank accounts in ChartOfAccounts via account mappings (BANK)
-     * plus ASSET posting accounts named as bank accounts (1120, 1170, etc.).
+     * Identify active/posting Bank accounts from active bank_accounts rows when any exist,
+     * falling back to AccountMapping (BANK) + heuristic only when bank_accounts is empty.
      *
      * @return Collection<int, ChartOfAccount>
      */
     public function bankAccounts(): Collection
     {
+        if (BankAccount::query()->exists()) {
+            $activeGlIds = BankAccount::query()
+                ->where('is_active', true)
+                ->pluck('gl_account_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (empty($activeGlIds)) {
+                return collect();
+            }
+
+            return ChartOfAccount::query()
+                ->with('accountType')
+                ->posting()
+                ->whereIn('account_id', $activeGlIds)
+                ->orderBy('account_code')
+                ->get();
+        }
+
         $mappedBankIds = AccountMapping::where('mapping_key', 'BANK')->pluck('account_id')->all();
 
         return ChartOfAccount::query()
@@ -271,13 +300,67 @@ class CashBankDayBookService
     }
 
     /**
-     * Build Day Book grouped by journal date with per-day subtotals and grand totals.
+     * Base filtered query for Day Book entries. When $includeCancelled is false, excludes
+     * both REVERSED originals and their linked REVERSAL entries so net Day Book totals stay balanced.
+     */
+    public function dayBookQuery(
+        string $dateFrom,
+        string $dateTo,
+        string $voucherType = '',
+        string $sourceType = '',
+        bool $includeCancelled = false
+    ): Builder {
+        $from = Carbon::parse($dateFrom)->toDateString();
+        $to = Carbon::parse($dateTo)->toDateString();
+
+        return JournalEntry::query()
+            ->whereDate('journal_date', '>=', $from)
+            ->whereDate('journal_date', '<=', $to)
+            ->when($includeCancelled, function (Builder $q) {
+                $q->whereIn('status', ['POSTED', 'REVERSED', 'CANCELLED']);
+            }, function (Builder $q) {
+                $q->where('status', 'POSTED')
+                    ->whereNull('reversed_of_journal_id');
+            })
+            ->when($sourceType !== '', fn (Builder $q) => $q->where('source_type', $sourceType))
+            ->when($voucherType !== '', fn (Builder $q) => $this->applyVoucherCategoryFilter($q, $voucherType));
+    }
+
+    /**
+     * Compute Day Book grand totals over the full range using one SQL aggregate query.
+     *
+     * @return array{count: int, total_debit: float, total_credit: float}
+     */
+    public function dayBookGrandAggregate(
+        string $dateFrom,
+        string $dateTo,
+        string $voucherType = '',
+        string $sourceType = '',
+        bool $includeCancelled = false
+    ): array {
+        $agg = $this->dayBookQuery($dateFrom, $dateTo, $voucherType, $sourceType, $includeCancelled)
+            ->selectRaw('COUNT(*) as total_count, COALESCE(SUM(total_debit), 0) as total_debit, COALESCE(SUM(total_credit), 0) as total_credit')
+            ->first();
+
+        return [
+            'count' => (int) ($agg->total_count ?? 0),
+            'total_debit' => $this->cleanZero(round((float) ($agg->total_debit ?? 0), 3)),
+            'total_credit' => $this->cleanZero(round((float) ($agg->total_credit ?? 0), 3)),
+        ];
+    }
+
+    /**
+     * Build Day Book grouped by journal date (capped for screen/print) with SQL grand totals over full range.
      *
      * @return array{
      *   date_from: string,
      *   date_to: string,
      *   days: Collection<int, array<string, mixed>>,
-     *   grand: array{count: int, total_debit: float, total_credit: float}
+     *   grand: array{count: int, total_debit: float, total_credit: float},
+     *   total_count: int,
+     *   shown_count: int,
+     *   limit: int,
+     *   is_truncated: bool
      * }
      */
     public function dayBook(
@@ -285,22 +368,19 @@ class CashBankDayBookService
         string $dateTo,
         string $voucherType = '',
         string $sourceType = '',
-        bool $includeCancelled = false
+        bool $includeCancelled = false,
+        int $limit = self::MAX_SCREEN_VOUCHERS
     ): array {
         $from = Carbon::parse($dateFrom)->toDateString();
         $to = Carbon::parse($dateTo)->toDateString();
 
-        $statuses = $includeCancelled ? ['POSTED', 'REVERSED', 'CANCELLED'] : ['POSTED'];
+        $grand = $this->dayBookGrandAggregate($from, $to, $voucherType, $sourceType, $includeCancelled);
 
-        $entries = JournalEntry::query()
+        $entries = $this->dayBookQuery($from, $to, $voucherType, $sourceType, $includeCancelled)
             ->with(['branch:branch_id,branch_name', 'creator:user_id,full_name'])
-            ->whereIn('status', $statuses)
-            ->whereDate('journal_date', '>=', $from)
-            ->whereDate('journal_date', '<=', $to)
-            ->when($sourceType !== '', fn (Builder $q) => $q->where('source_type', $sourceType))
-            ->when($voucherType !== '', fn (Builder $q) => $this->applyVoucherCategoryFilter($q, $voucherType))
             ->orderBy('journal_date')
             ->orderBy('journal_id')
+            ->limit($limit)
             ->get();
 
         $days = $entries->groupBy(fn (JournalEntry $e) => $e->journal_date?->toDateString() ?? '')
@@ -313,6 +393,7 @@ class CashBankDayBookService
                     'date_label' => $date !== '' ? Carbon::parse($date)->format('d M Y') : '—',
                     'entries' => $dayEntries->map(function (JournalEntry $e) {
                         $src = strtoupper((string) ($e->source_type ?: 'MANUAL'));
+                        $isReversal = $e->reversed_of_journal_id !== null;
 
                         return [
                             'journal_id' => (int) $e->journal_id,
@@ -322,6 +403,8 @@ class CashBankDayBookService
                             'type_label' => self::SOURCE_LABELS[$src] ?? $src,
                             'status' => $e->status,
                             'is_cancelled' => in_array($e->status, ['REVERSED', 'CANCELLED'], true),
+                            'is_reversal' => $isReversal,
+                            'reversed_of_journal_id' => $e->reversed_of_journal_id ? (int) $e->reversed_of_journal_id : null,
                             'narration' => trim((string) ($e->narration ?? '')) ?: '—',
                             'branch_name' => $e->branch?->branch_name,
                             'created_by' => $e->creator?->full_name,
@@ -340,11 +423,11 @@ class CashBankDayBookService
             'date_from' => $from,
             'date_to' => $to,
             'days' => $days,
-            'grand' => [
-                'count' => $entries->count(),
-                'total_debit' => $this->cleanZero(round((float) $entries->sum('total_debit'), 3)),
-                'total_credit' => $this->cleanZero(round((float) $entries->sum('total_credit'), 3)),
-            ],
+            'grand' => $grand,
+            'total_count' => $grand['count'],
+            'shown_count' => $entries->count(),
+            'limit' => $limit,
+            'is_truncated' => $grand['count'] > $limit,
         ];
     }
 
@@ -382,6 +465,64 @@ class CashBankDayBookService
             })
             ->orderBy('journal_date')
             ->orderBy('journal_id');
+    }
+
+    /**
+     * Paginate ACC_VOUCHERS bounded at most to $maxRows matching records.
+     *
+     * @return array{paginator: LengthAwarePaginator, total_count: int, is_truncated: bool, limit: int}
+     */
+    public function accVouchersPaginatedBounded(array $filters, int $perPage = 15, int $maxRows = self::MAX_SCREEN_VOUCHERS): array
+    {
+        $query = $this->accVouchersQuery($filters);
+        $totalCount = (clone $query)->toBase()->getCountForPagination();
+        $cappedTotal = min($totalCount, $maxRows);
+
+        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $offset = max(0, ($page - 1) * $perPage);
+        $take = $offset < $cappedTotal ? min($perPage, $cappedTotal - $offset) : 0;
+
+        $items = $take > 0
+            ? (clone $query)->offset($offset)->limit($take)->get()
+            : collect();
+
+        $paginator = new LengthAwarePaginator(
+            $items,
+            $cappedTotal,
+            $perPage,
+            $page,
+            [
+                'path' => \Illuminate\Pagination\Paginator::resolveCurrentPath(),
+                'pageName' => 'page',
+            ]
+        );
+
+        return [
+            'paginator' => $paginator,
+            'total_count' => $totalCount,
+            'is_truncated' => $totalCount > $maxRows,
+            'limit' => $maxRows,
+        ];
+    }
+
+    /**
+     * Load at most $limit vouchers for print / PDF rendering.
+     *
+     * @return array{vouchers: Collection, total_count: int, shown_count: int, limit: int, is_truncated: bool}
+     */
+    public function accVouchersLimited(array $filters, int $limit = self::MAX_SCREEN_VOUCHERS): array
+    {
+        $query = $this->accVouchersQuery($filters);
+        $totalCount = (clone $query)->toBase()->getCountForPagination();
+        $vouchers = (clone $query)->limit($limit)->get();
+
+        return [
+            'vouchers' => $vouchers,
+            'total_count' => $totalCount,
+            'shown_count' => $vouchers->count(),
+            'limit' => $limit,
+            'is_truncated' => $totalCount > $limit,
+        ];
     }
 
     public function accVouchersPaginated(array $filters, int $perPage = 15): LengthAwarePaginator

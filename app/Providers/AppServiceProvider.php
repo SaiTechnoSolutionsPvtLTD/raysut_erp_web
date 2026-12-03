@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AccountMapping;
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\ChartOfAccount;
@@ -12,6 +13,7 @@ use App\Models\CustomerPayment;
 use App\Models\DeliveryNote;
 use App\Models\ExchangeRate;
 use App\Models\FacilityType;
+use App\Models\FiscalPeriod;
 use App\Models\JournalEntry;
 use App\Models\OmanPermit;
 use App\Models\PaymentTerm;
@@ -24,6 +26,7 @@ use App\Models\TaxVatRate;
 use App\Models\Uom;
 use App\Models\WholesaleQuotation;
 use App\Policies\AccountMappingPolicy;
+use App\Policies\BankAccountPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CashierShiftPolicy;
 use App\Policies\ChartOfAccountPolicy;
@@ -33,6 +36,7 @@ use App\Policies\CustomerPaymentPolicy;
 use App\Policies\DeliveryNotePolicy;
 use App\Policies\ExchangeRatePolicy;
 use App\Policies\FacilityTypePolicy;
+use App\Policies\FiscalPeriodPolicy;
 use App\Policies\JournalEntryPolicy;
 use App\Policies\OmanPermitPolicy;
 use App\Policies\PaymentTermPolicy;
@@ -105,7 +109,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(\App\Models\Promotion::class, \App\Policies\PromotionPolicy::class);
 
         // Phase 5 Finance Policies
+        Gate::policy(BankAccount::class, BankAccountPolicy::class);
         Gate::policy(ChartOfAccount::class, ChartOfAccountPolicy::class);
+        Gate::policy(FiscalPeriod::class, FiscalPeriodPolicy::class);
         Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
         Gate::policy(ExchangeRate::class, ExchangeRatePolicy::class);
         Gate::policy(Currency::class, CurrencyPolicy::class);

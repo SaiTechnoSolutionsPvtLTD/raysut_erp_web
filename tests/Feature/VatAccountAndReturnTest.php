@@ -16,11 +16,13 @@ use App\Models\ProductCategory;
 use App\Models\ProductPricingTier;
 use App\Models\Role;
 use App\Models\StockBatch;
+use App\Models\TaxAccountMapping;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\DeliveryNoteService;
+use App\Services\FinancePostingService;
 use App\Services\InvoiceService;
 use App\Services\JournalService;
 use App\Services\PosCheckoutService;
@@ -453,8 +455,7 @@ test('vat return aggregates 5% & 0% invoices, POS sale, credit note (negative), 
     $dn0 = $dnService->createAndDispatch($so0->fresh(), [['order_item_id' => $so0->items->first()->item_id, 'quantity' => 5]], ['vehicle_no' => 'OM-VR3', 'driver_name' => 'Said'], $this->admin);
     $invService->postFromDeliveryNote($dn0, $this->admin, ['invoice_date' => '2026-12-03']);
 
-    // 4. POS Sale (5% item): 2 x 21.000 tax-inclusive? Wait: PosCheckoutService treats unit_price 10.000 as net or gross depending on price?
-    // Let's inspect actual created RetailSale totals directly after checkout!
+    // 4. POS Sale (5% item)
     $shift = app(ShiftService::class)->open($this->admin, $this->retailCounter->counter_id, 50.000);
     $posSale = app(PosCheckoutService::class)->checkout(
         $this->admin,
@@ -529,4 +530,62 @@ test('vat return aggregates 5% & 0% invoices, POS sale, credit note (negative), 
             ->and($decoded)->toContain('LEDGER RECONCILIATION')
             ->and($decoded)->toContain(number_format($expected5Vat, 3, '.', ''));
     }
+});
+
+test('VatAccountResolver falls through empty tax_account_mappings row to default VAT account and FinancePostingService throws DomainException when positive VAT has no output account', function () {
+    $unmappedRate = TaxVatRate::create([
+        'tax_name' => 'Custom VAT 15%',
+        'tax_code' => 'VAT15-EMPTY',
+        'tax_type' => 'STANDARD',
+        'rate_percent' => 15.000,
+        'effective_from' => '2026-01-01',
+        'is_active' => true,
+    ]);
+
+    // Mapping row exists with NULL output/input accounts: resolver must fall through to default 2120 / 1150, NOT return null
+    TaxAccountMapping::create([
+        'tax_rate_id' => $unmappedRate->tax_rate_id,
+        'output_account_id' => null,
+        'input_account_id' => null,
+    ]);
+
+    $resolver = app(VatAccountResolver::class);
+    expect($resolver->output($unmappedRate)?->account_id)->toBe($this->accounts['2120'])
+        ->and($resolver->input($unmappedRate)?->account_id)->toBe($this->accounts['1150']);
+
+    // When a group has VAT > 0 and VatAccountResolver resolves no output account, FinancePostingService throws DomainException
+    $nullOutputResolver = new class extends VatAccountResolver {
+        public function output(TaxVatRate $rate): ?ChartOfAccount
+        {
+            return null;
+        }
+    };
+    $this->app->instance(VatAccountResolver::class, $nullOutputResolver);
+
+    $postingService = app(FinancePostingService::class);
+    $method = new ReflectionMethod($postingService, 'buildSalesAndVatCreditLines');
+    $method->setAccessible(true);
+
+    expect(fn () => $method->invoke(
+        $postingService,
+        ['5.000' => ['rate' => 5.0, 'net' => 100.000, 'vat' => 5.000]],
+        'WHOLESALE',
+        '2026-12-03',
+        105.000,
+        'Invoice TEST-GUARD'
+    ))->toThrow(DomainException::class, 'No output VAT account mapped for rate 5%');
+
+    // Zero-rated and exempt groups keep their existing zeroRatedLine behaviour without throwing
+    $zeroLines = $method->invoke(
+        $postingService,
+        ['0.000' => ['rate' => 0.0, 'net' => 100.000, 'vat' => 0.000]],
+        'WHOLESALE',
+        '2026-12-03',
+        100.000,
+        'Invoice TEST-ZERO'
+    );
+
+    expect($zeroLines)->toHaveCount(1)
+        ->and($zeroLines[0]['account_id'])->toBe($this->accounts['4110'])
+        ->and((float) $zeroLines[0]['credit'])->toBe(100.000);
 });

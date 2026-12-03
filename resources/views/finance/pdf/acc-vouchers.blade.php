@@ -22,7 +22,7 @@
             </td>
             <td style="width: 18%;">
                 <span class="meta-lbl">Vouchers</span>
-                <span class="meta-val mono">{{ $vouchers->count() }}</span>
+                <span class="meta-val mono">{{ $totalMatching ?? $vouchers->count() }}</span>
             </td>
             <td style="width: 18%;">
                 <span class="meta-lbl">Total Debit / Credit ({{ $baseCode }})</span>
@@ -30,6 +30,12 @@
             </td>
         </tr>
     </table>
+
+    @if(! empty($isTruncated))
+        <div style="margin-bottom: 8px; padding: 5px 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 8pt; font-weight: bold;">
+            Showing first {{ number_format((int) ($screenLimit ?? 2000)) }} of {{ number_format((int) $totalMatching) }}, narrow the filters.
+        </div>
+    @endif
 
     @forelse($vouchers as $voucher)
         @php

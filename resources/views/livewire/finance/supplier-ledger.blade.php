@@ -82,6 +82,11 @@
         .apl-ghost { display: inline-flex; align-items: center; gap: .35rem; height: 2.4rem; padding: 0 .85rem; border: 1px solid var(--line); border-radius: .6rem; background: #fff; font-size: .75rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .15s ease; }
         .apl-ghost:hover { color: var(--red); border-color: var(--red); }
         .apl-ghost svg { width: .75rem; height: .75rem; }
+        .apl-seg { display: inline-flex; padding: .18rem; gap: .15rem; background: #f1f5f9; border: 1px solid var(--line); border-radius: .6rem; }
+        .apl-seg button { height: 1.95rem; padding: 0 .7rem; border: 0; border-radius: .45rem; background: transparent; font-size: .72rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+        .apl-seg button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+        .apl-act { display: inline-flex; align-items: center; gap: .3rem; height: 1.85rem; padding: 0 .65rem; border: 1px solid var(--line); border-radius: .45rem; background: #fff; font-size: .7rem; font-weight: 700; color: var(--muted); text-decoration: none; cursor: pointer; }
+        .apl-act:hover { color: var(--red); border-color: var(--red); }
 
         .apl-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; animation: apl-rise .4s ease both; }
         @media (max-width: 1120px) { .apl-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -169,6 +174,10 @@
         </div>
 
         <div class="apl-ctrls">
+            <div class="apl-seg">
+                <button type="button" wire:click="setTab('ledger')" class="{{ $tab === 'ledger' ? 'is-on' : '' }}">Supplier Ledger</button>
+                <button type="button" wire:click="setTab('summary')" class="{{ $tab === 'summary' ? 'is-on' : '' }}">Balance Summary</button>
+            </div>
             <div class="apl-pick" @click.outside="open = false">
                 <button type="button" class="apl-pick-btn" :class="open ? 'is-open' : ''"
                         @click="open = !open; if (open) $nextTick(() => $refs.supSearch.focus())">
@@ -222,7 +231,62 @@
         </div>
     </div>
 
-    @if(! $selectedSupplier)
+    @if($tab === 'summary' && $balanceSummary)
+        @php
+            $sumTotals = $balanceSummary['totals'];
+            $sumQuery = array_filter(['type' => 'balance-summary', 'branch_filter' => $branch_filter !== '' ? $branch_filter : null]);
+        @endphp
+        <div class="apl-panel">
+            <div class="apl-panel-head">
+                <div>
+                    <h3 class="font-heading">Supplier balance summary</h3>
+                    <p>All suppliers AP total billed, paid, overdue, and closing payable as of {{ $balanceSummary['as_of_date'] }} (OMR)</p>
+                </div>
+                <div style="display:flex; align-items:center; gap:.45rem;">
+                    <span class="meta">{{ $sumTotals['supplier_count'] }} suppliers</span>
+                    <a href="{{ route('finance.supplier-ledger.print', $sumQuery) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
+                    <a href="{{ route('finance.supplier-ledger.csv', $sumQuery) }}" class="apl-act">Export CSV</a>
+                </div>
+            </div>
+            <div class="apl-scroll">
+                <table class="apl-table">
+                    <thead>
+                        <tr><th>Supplier</th><th>Curr</th><th class="r">Bills</th><th class="r">Total Billed (OMR)</th><th class="r">Total Paid (OMR)</th><th class="r">Overdue (OMR)</th><th class="r">Balance (OMR)</th></tr>
+                    </thead>
+                    <tbody>
+                        @forelse($balanceSummary['rows'] as $row)
+                            <tr>
+                                <td>
+                                    <button type="button" wire:click="selectSupplier({{ $row['supplier_id'] }})" style="border:0;background:none;padding:0;font-weight:700;color:var(--ink);cursor:pointer;text-align:left;">{{ $row['supplier_name'] }}</button>
+                                    <div class="apl-mono" style="font-size:.68rem;color:var(--faint);">{{ $row['supplier_code'] }}</div>
+                                </td>
+                                <td class="apl-mono">{{ $row['currency_code'] }}</td>
+                                <td class="r num">{{ $row['bill_count'] }}</td>
+                                <td class="r num">{{ number_format((float) $row['billed'], 3) }}</td>
+                                <td class="r num dr">{{ number_format((float) $row['paid'], 3) }}</td>
+                                <td class="r num" style="color: {{ $row['overdue'] > 0 ? '#be123c' : 'var(--muted)' }}">{{ number_format((float) $row['overdue'], 3) }}</td>
+                                <td class="r num strong">{{ number_format((float) $row['balance'], 3) }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="7" class="apl-empty-row">No posted supplier activity recorded.</td></tr>
+                        @endforelse
+                    </tbody>
+                    @if($balanceSummary['rows']->isNotEmpty())
+                        <tfoot>
+                            <tr>
+                                <td colspan="2" class="cap">Totals</td>
+                                <td class="r num">{{ $sumTotals['bill_count'] }}</td>
+                                <td class="r num">{{ number_format((float) $sumTotals['billed'], 3) }}</td>
+                                <td class="r num dr">{{ number_format((float) $sumTotals['paid'], 3) }}</td>
+                                <td class="r num">{{ number_format((float) $sumTotals['overdue'], 3) }}</td>
+                                <td class="r num strong">{{ number_format((float) $sumTotals['balance'], 3) }} OMR</td>
+                            </tr>
+                        </tfoot>
+                    @endif
+                </table>
+            </div>
+        </div>
+    @elseif(! $selectedSupplier)
         <div class="apl-browse">
             <div class="apl-browse-head">
                 <div>
@@ -306,13 +370,20 @@
         </div>
 
         {{-- Outstanding bills --}}
+        @php
+            $supQueryBase = array_filter(['supplier_id' => $selectedSupplier->supplier_id, 'branch_filter' => $branch_filter !== '' ? $branch_filter : null]);
+        @endphp
         <div class="apl-panel">
             <div class="apl-panel-head">
                 <div>
                     <h3 class="font-heading">Outstanding bills</h3>
                     <p>Open posted supplier bills with remaining payable balance</p>
                 </div>
-                <span class="meta">{{ $billCount }} {{ \Illuminate\Support\Str::plural('bill', $billCount) }}</span>
+                <div style="display:flex; align-items:center; gap:.45rem;">
+                    <span class="meta">{{ $billCount }} {{ \Illuminate\Support\Str::plural('bill', $billCount) }}</span>
+                    <a href="{{ route('finance.supplier-ledger.print', array_merge($supQueryBase, ['type' => 'bills'])) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
+                    <a href="{{ route('finance.supplier-ledger.csv', array_merge($supQueryBase, ['type' => 'bills'])) }}" class="apl-act">Export CSV</a>
+                </div>
             </div>
 
             <div class="apl-scroll">
@@ -373,7 +444,11 @@
                     <h3 class="font-heading">Account statement</h3>
                     <p>Chronological supplier bills and posted payments with foreign currency and OMR equivalent columns</p>
                 </div>
-                <span class="meta mono">Closing: {{ number_format((float) $statement['closing_balance'], 3) }} OMR</span>
+                <div style="display:flex; align-items:center; gap:.45rem;">
+                    <span class="meta mono">Closing: {{ number_format((float) $statement['closing_balance'], 3) }} OMR</span>
+                    <a href="{{ route('finance.supplier-ledger.print', array_merge($supQueryBase, ['type' => 'statement'])) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
+                    <a href="{{ route('finance.supplier-ledger.csv', array_merge($supQueryBase, ['type' => 'statement'])) }}" class="apl-act">Export CSV</a>
+                </div>
             </div>
 
             <div class="apl-scroll">

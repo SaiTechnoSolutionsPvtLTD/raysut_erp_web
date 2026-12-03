@@ -10,10 +10,14 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ApAgeingReport extends Component
 {
     use AuthorizesRequests;
+
+    #[Url(except: 'summary')]
+    public string $tab = 'summary';
 
     #[Url(except: '')]
     public string $as_of_date = '';
@@ -28,6 +32,10 @@ class ApAgeingReport extends Component
     {
         $this->authorize('viewAny', JournalEntry::class);
 
+        if (! in_array($this->tab, ['summary', 'detail'], true)) {
+            $this->tab = 'summary';
+        }
+
         if ($this->as_of_date === '') {
             $this->as_of_date = Carbon::today()->format('Y-m-d');
         }
@@ -36,6 +44,12 @@ class ApAgeingReport extends Component
         if ($accessible !== null && count($accessible) === 1) {
             $this->branch_filter = (string) $accessible[0];
         }
+    }
+
+    public function setTab(string $tab): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->tab = $tab === 'detail' ? 'detail' : 'summary';
     }
 
     public function selectSupplier(?int $supplierId): void
@@ -86,14 +100,15 @@ class ApAgeingReport extends Component
             ? Supplier::find($this->supplier_id)
             : null;
 
-        $report = $apLedger->ageing(
-            $this->as_of_date !== '' ? $this->as_of_date : Carbon::today(),
-            $this->supplier_id,
-            $branchIds
-        );
+        $asOf = $this->as_of_date !== '' ? $this->as_of_date : Carbon::today();
+        $report = $apLedger->ageing($asOf, $this->supplier_id, $branchIds);
+        $detailReport = $this->tab === 'detail'
+            ? $apLedger->ageingDetail($asOf, $this->supplier_id, $branchIds)
+            : null;
 
         return view('livewire.finance.ap-ageing-report', [
             'report' => $report,
+            'detailReport' => $detailReport,
             'suppliers' => $suppliers,
             'selectedSupplier' => $selectedSupplier,
             'branches' => $branches,

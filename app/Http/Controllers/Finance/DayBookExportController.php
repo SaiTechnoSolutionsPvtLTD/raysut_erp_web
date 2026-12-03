@@ -51,19 +51,33 @@ class DayBookExportController extends Controller
     {
         $this->authorize('viewAny', JournalEntry::class);
 
-        $ctx = $this->buildContext($request, $service);
+        $ctx = $this->parseFilters($request);
+        $query = $service->dayBookQuery(
+            $ctx['from'],
+            $ctx['to'],
+            $ctx['voucherType'],
+            $ctx['sourceFilter'],
+            $ctx['includeCancelled']
+        );
+        $grand = $service->dayBookGrandAggregate(
+            $ctx['from'],
+            $ctx['to'],
+            $ctx['voucherType'],
+            $ctx['sourceFilter'],
+            $ctx['includeCancelled']
+        );
         $filename = $this->filename($ctx, 'xlsx');
 
         return Excel::download(
-            new DayBookExport($ctx['report'], $ctx['filtersSummary']),
+            new DayBookExport($query, $ctx['from'], $ctx['to'], $grand, $ctx['filtersSummary']),
             $filename
         );
     }
 
     /**
-     * @return array{from: string, to: string, report: array, categoryLabel: string, sourceLabel: string, includeCancelled: bool, filtersSummary: string}
+     * @return array{from: string, to: string, voucherType: string, sourceFilter: string, includeCancelled: bool, categoryLabel: string, sourceLabel: string, filtersSummary: string}
      */
-    protected function buildContext(Request $request, CashBankDayBookService $service): array
+    protected function parseFilters(Request $request): array
     {
         $today = Carbon::now()->format('Y-m-d');
         $from = trim((string) $request->query('date_from', '')) ?: $today;
@@ -77,8 +91,6 @@ class DayBookExportController extends Controller
         $sourceFilter = trim((string) $request->query('source_filter', ''));
         $includeCancelled = $request->boolean('include_cancelled');
 
-        $report = $service->dayBook($from, $to, $voucherType, $sourceFilter, $includeCancelled);
-
         $categoryLabel = $voucherType !== ''
             ? (CashBankDayBookService::VOUCHER_CATEGORIES[$voucherType] ?? $voucherType)
             : 'All Categories';
@@ -90,11 +102,36 @@ class DayBookExportController extends Controller
         return [
             'from' => $from,
             'to' => $to,
-            'report' => $report,
+            'voucherType' => $voucherType,
+            'sourceFilter' => $sourceFilter,
+            'includeCancelled' => $includeCancelled,
             'categoryLabel' => $categoryLabel,
             'sourceLabel' => $sourceLabel,
-            'includeCancelled' => $includeCancelled,
             'filtersSummary' => "{$categoryLabel} | {$sourceLabel} | {$statusLabel}",
+        ];
+    }
+
+    /**
+     * @return array{from: string, to: string, report: array, categoryLabel: string, sourceLabel: string, includeCancelled: bool, filtersSummary: string}
+     */
+    protected function buildContext(Request $request, CashBankDayBookService $service): array
+    {
+        $parsed = $this->parseFilters($request);
+
+        return [
+            'from' => $parsed['from'],
+            'to' => $parsed['to'],
+            'report' => $service->dayBook(
+                $parsed['from'],
+                $parsed['to'],
+                $parsed['voucherType'],
+                $parsed['sourceFilter'],
+                $parsed['includeCancelled']
+            ),
+            'categoryLabel' => $parsed['categoryLabel'],
+            'sourceLabel' => $parsed['sourceLabel'],
+            'includeCancelled' => $parsed['includeCancelled'],
+            'filtersSummary' => $parsed['filtersSummary'],
         ];
     }
 

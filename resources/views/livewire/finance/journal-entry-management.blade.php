@@ -97,6 +97,14 @@
                 <option value="REVERSED">Reversed</option>
             </select>
 
+            <!-- Source Filter -->
+            <select wire:model.live="source_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+                <option value="">All Sources</option>
+                @foreach(($sourceLabels ?? []) as $code => $lbl)
+                    <option value="{{ $code }}">{{ $lbl }}</option>
+                @endforeach
+            </select>
+
             <!-- Date From -->
             <input type="date"
                    wire:model.live="date_from"
@@ -110,7 +118,7 @@
                    class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition px-2.5 cursor-pointer">
 
             <!-- Clear Filters Button -->
-            @if($search || $status_filter !== '' || $date_from || $date_to)
+            @if($search || $status_filter !== '' || $source_filter !== '' || $date_from || $date_to)
                 <button wire:click="clearFilters" type="button" class="h-9 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 text-xs font-medium rounded-xl transition flex items-center space-x-1 cursor-pointer shrink-0" title="Clear filters">
                     <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     <span>Clear</span>
@@ -168,7 +176,7 @@
                             </td>
                             <td class="py-3 px-4 whitespace-nowrap">
                                 <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider {{ $j->source_type === 'REVERSAL' ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-slate-100 text-slate-700 border border-slate-200' }}">
-                                    {{ $j->source_type ?? 'MANUAL' }}
+                                    {{ ($sourceLabels[$j->source_type ?? 'MANUAL'] ?? ($j->source_type ?? 'MANUAL')) }}
                                 </span>
                             </td>
                             <td class="py-3 px-4 max-w-xs truncate text-slate-600" title="{{ $j->narration }}">
@@ -605,7 +613,7 @@
                         </div>
                         <div>
                             <span class="text-slate-400 block text-[11px]">Source</span>
-                            <span class="font-semibold text-slate-800">{{ $viewJournal->source_type ?? 'MANUAL' }}</span>
+                            <span class="font-semibold text-slate-800">{{ ($sourceLabels[$viewJournal->source_type ?? 'MANUAL'] ?? ($viewJournal->source_type ?? 'MANUAL')) }}</span>
                         </div>
                         <div class="col-span-2 md:col-span-4 border-t border-slate-200/60 pt-2">
                             <span class="text-slate-400 block text-[11px]">Narration</span>

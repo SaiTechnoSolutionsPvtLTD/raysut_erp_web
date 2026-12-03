@@ -404,6 +404,66 @@ test('DayBook shows day subtotals & grand totals, excludes reversed vouchers by 
     ]));
     $dbExcel->assertOk();
     expect((string) $dbExcel->headers->get('content-disposition'))->toContain('day_book_20261201_20261203.xlsx');
+
+    // Same-day reversal: when include_cancelled = false BOTH REVERSED original and REVERSAL entry are hidden;
+    // when include_cancelled = true BOTH appear with flags.
+    $sameDayOrig = $journalService->createDraft([
+        'journal_date' => '2026-12-02',
+        'branch_id' => $this->branch->branch_id,
+        'source_type' => 'MANUAL',
+        'narration' => 'Same-Day Mistakes Entry',
+    ], [
+        ['account_id' => $expId, 'currency_code' => 'OMR', 'debit' => 500.000, 'credit' => 0.0],
+        ['account_id' => $cashId, 'currency_code' => 'OMR', 'debit' => 0.0, 'credit' => 500.000],
+    ], $this->admin->user_id);
+    $sameDayOrig = $journalService->post($sameDayOrig, $this->admin->user_id);
+    $sameDayReversal = $journalService->reverse($sameDayOrig, $this->admin->user_id, '2026-12-02', 'Same day correction');
+
+    // include_cancelled = false: neither sameDayOrig nor sameDayReversal appears; grand total remains 350.000
+    Livewire::actingAs($this->admin)
+        ->test(DayBook::class)
+        ->set('date_from', '2026-12-01')
+        ->set('date_to', '2026-12-03')
+        ->set('include_cancelled', false)
+        ->assertDontSee($sameDayOrig->journal_number)
+        ->assertDontSee($sameDayReversal->journal_number)
+        ->assertViewHas('report', function (array $report) {
+            $day2 = collect($report['days'])->firstWhere('date', '2026-12-02');
+
+            return $day2 !== null
+                && (int) $day2['count'] === 1
+                && abs((float) $day2['subtotal_debit'] - 250.000) < 0.001
+                && abs((float) $report['grand']['total_debit'] - 350.000) < 0.001;
+        });
+
+    // include_cancelled = true: BOTH sameDayOrig (REVERSED) and sameDayReversal (REVERSAL flag) appear
+    Livewire::actingAs($this->admin)
+        ->test(DayBook::class)
+        ->set('date_from', '2026-12-01')
+        ->set('date_to', '2026-12-03')
+        ->set('include_cancelled', true)
+        ->assertSee($sameDayOrig->journal_number)
+        ->assertSee($sameDayReversal->journal_number)
+        ->assertSee('REVERSAL')
+        ->assertViewHas('report', function (array $report) use ($sameDayOrig, $sameDayReversal) {
+            $day2 = collect($report['days'])->firstWhere('date', '2026-12-02');
+            $entries = $day2 ? collect($day2['entries']) : collect();
+            $origRow = $entries->firstWhere('journal_id', $sameDayOrig->journal_id);
+            $revRow = $entries->firstWhere('journal_id', $sameDayReversal->journal_id);
+
+            return $origRow !== null
+                && $origRow['is_cancelled'] === true
+                && $revRow !== null
+                && $revRow['is_reversal'] === true
+                && abs((float) $report['grand']['total_debit'] - 2349.000) < 0.001;
+        });
+
+    // SQL grand aggregate over full range & truncation limit notice
+    $limitedReport = app(\App\Services\CashBankDayBookService::class)->dayBook('2026-12-01', '2026-12-03', '', '', false, 1);
+    expect($limitedReport['is_truncated'])->toBeTrue()
+        ->and($limitedReport['shown_count'])->toBe(1)
+        ->and($limitedReport['total_count'])->toBe(2)
+        ->and(abs((float) $limitedReport['grand']['total_debit'] - 350.000) < 0.001)->toBeTrue();
 });
 
 test('AccVouchersReport renders balanced voucher lines with foreign currency details, filters, and exports PDF & Excel', function () {

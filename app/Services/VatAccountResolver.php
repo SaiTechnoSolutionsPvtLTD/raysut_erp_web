@@ -47,11 +47,7 @@ class VatAccountResolver
         }
 
         $rateMapping = TaxAccountMapping::where('tax_rate_id', $rate->tax_rate_id)->first();
-        if ($rateMapping !== null) {
-            if (! $rateMapping->{$column}) {
-                return null;
-            }
-
+        if ($rateMapping !== null && ! empty($rateMapping->{$column})) {
             return $this->validateAccount((int) $rateMapping->{$column}, $direction, $rate);
         }
 
