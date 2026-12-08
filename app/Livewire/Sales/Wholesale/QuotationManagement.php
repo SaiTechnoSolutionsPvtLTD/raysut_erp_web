@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WholesaleQuotation;
 use App\Services\QuotationService;
+use App\Services\StockAvailabilityService;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -228,11 +229,51 @@ class QuotationManagement extends Component
             'uom_code' => '',
             'breakdown_formatted' => '',
             'available_units' => [],
+            'available_stock' => null,
+            'is_stock_item' => true,
             'line_subtotal' => 0.0,
             'line_vat' => 0.0,
             'line_total' => 0.0,
         ];
         $this->recalculateTotals();
+    }
+
+    protected function getAvailableStockForProduct(int $productId): float
+    {
+        $totals = app(StockAvailabilityService::class)->sellableTotals([$productId]);
+        return (float) ($totals[$productId] ?? 0.0);
+    }
+
+    protected function validateLineStock(int $index): bool
+    {
+        if (! isset($this->items[$index])) {
+            return true;
+        }
+
+        $row = $this->items[$index];
+        $productId = (int) ($row['product_id'] ?? 0);
+        $isStockItem = (bool) ($row['is_stock_item'] ?? true);
+
+        if (! $productId || ! $isStockItem) {
+            $this->resetErrorBag(["items.{$index}.entered_quantity", "items.{$index}.quantity"]);
+            return true;
+        }
+
+        $available = (float) ($row['available_stock'] ?? $this->getAvailableStockForProduct($productId));
+        $baseQty = (float) ($row['quantity'] ?? 0);
+        $baseCode = ! empty($row['uom_code']) ? $row['uom_code'] : 'PCS';
+
+        if ($baseQty > $available) {
+            $availStr = rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.');
+            $reqStr = rtrim(rtrim(number_format($baseQty, 3, '.', ''), '0'), '.');
+            $msg = "Requested quantity ({$reqStr} {$baseCode}) exceeds available stock ({$availStr} {$baseCode}).";
+            $this->addError("items.{$index}.entered_quantity", $msg);
+            $this->addError("items.{$index}.quantity", $msg);
+            return false;
+        }
+
+        $this->resetErrorBag(["items.{$index}.entered_quantity", "items.{$index}.quantity"]);
+        return true;
     }
 
     public function removeItem(int $index): void
@@ -309,6 +350,8 @@ class QuotationManagement extends Component
                 'uom_code' => '',
                 'breakdown_formatted' => '',
                 'available_units' => [],
+                'available_stock' => null,
+                'is_stock_item' => true,
                 'line_subtotal' => 0.0,
                 'line_vat' => 0.0,
                 'line_total' => 0.0,
@@ -381,8 +424,13 @@ class QuotationManagement extends Component
 
             $bd = $uomService->breakdown($baseQty, $product);
             $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+            $this->items[$index]['is_stock_item'] = (bool) ($product->is_stock_item ?? true);
+            $this->items[$index]['available_stock'] = $this->items[$index]['is_stock_item']
+                ? $this->getAvailableStockForProduct((int) $product->product_id)
+                : null;
 
             $this->calculateLine($index);
+            $this->validateLineStock($index);
         }
     }
 
@@ -464,6 +512,7 @@ class QuotationManagement extends Component
                     $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
 
                     $this->calculateLine($index);
+                    $this->validateLineStock($index);
                 }
             } elseif ($field === 'entered_quantity') {
                 $productId = (int) ($this->items[$index]['product_id'] ?? 0);
@@ -490,6 +539,7 @@ class QuotationManagement extends Component
                 }
 
                 $this->calculateLine($index);
+                $this->validateLineStock($index);
             } elseif ($field === 'entered_unit_price') {
                 $price = (float) $value;
                 $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
@@ -534,6 +584,7 @@ class QuotationManagement extends Component
                     $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
                 }
                 $this->calculateLine($index);
+                $this->validateLineStock($index);
             } elseif ($field === 'vat_rate') {
                 $this->calculateLine($index);
             }
@@ -627,6 +678,8 @@ class QuotationManagement extends Component
             $this->isEdit = true;
 
             $uomService = app(\App\Services\UomConversionService::class);
+            $itemProductIds = $quotation->items->pluck('product_id')->unique()->filter()->values()->all();
+            $sellableMap = app(StockAvailabilityService::class)->sellableTotals($itemProductIds);
             $this->items = [];
             foreach ($quotation->items as $item) {
                 $product = $item->product;
@@ -655,6 +708,8 @@ class QuotationManagement extends Component
                     'uom_code' => $item->uom?->uom_code ?? $item->product?->uom?->uom_code ?? 'PCS',
                     'breakdown_formatted' => $bd['formatted'] ?? '',
                     'available_units' => $units,
+                    'is_stock_item' => (bool) ($product?->is_stock_item ?? true),
+                    'available_stock' => ($product?->is_stock_item ?? true) ? (float) ($sellableMap[$item->product_id] ?? 0.0) : null,
                     'line_subtotal' => (float) $item->line_total - (float) $item->vat_amount,
                     'line_vat' => (float) $item->vat_amount,
                     'line_total' => (float) $item->line_total,
@@ -676,6 +731,47 @@ class QuotationManagement extends Component
     public function saveQuotation(QuotationService $quotationService): void
     {
         $this->validate();
+
+        // Enforce available stock on save using the shared StockAvailabilityService
+        $productIds = collect($this->items)->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $productsById = Product::with('uom')->whereIn('product_id', $productIds)->get()->keyBy('product_id');
+        $sellableTotals = app(StockAvailabilityService::class)->sellableTotals($productIds);
+
+        $requestedByProduct = [];
+        $hasStockError = false;
+        foreach ($this->items as $idx => $row) {
+            $pid = (int) ($row['product_id'] ?? 0);
+            $prod = $productsById->get($pid);
+            if (! $pid || ! $prod || ! ($prod->is_stock_item ?? true)) {
+                continue;
+            }
+
+            $factor = (float) ($row['conversion_factor'] ?? 1.0);
+            if ($factor <= 0) {
+                $factor = 1.0;
+            }
+            $baseQty = isset($row['entered_quantity'])
+                ? (int) round((float) $row['entered_quantity'] * $factor)
+                : (int) round((float) ($row['quantity'] ?? 0));
+
+            $available = (float) ($sellableTotals[$pid] ?? 0.0);
+            $this->items[$idx]['available_stock'] = $available;
+            $requestedByProduct[$pid] = ($requestedByProduct[$pid] ?? 0) + $baseQty;
+
+            if ($baseQty > $available || $requestedByProduct[$pid] > $available) {
+                $baseCode = $prod->uom?->uom_code ?? ($row['uom_code'] ?: 'PCS');
+                $availStr = rtrim(rtrim(number_format($available, 3, '.', ''), '0'), '.');
+                $reqStr = rtrim(rtrim(number_format((float) $requestedByProduct[$pid], 3, '.', ''), '0'), '.');
+                $msg = "Insufficient stock: requested {$reqStr} {$baseCode}, available {$availStr} {$baseCode}.";
+                $this->addError("items.{$idx}.entered_quantity", $msg);
+                $this->addError("items.{$idx}.quantity", $msg);
+                $hasStockError = true;
+            }
+        }
+
+        if ($hasStockError) {
+            return;
+        }
 
         try {
             $user = auth()->user();

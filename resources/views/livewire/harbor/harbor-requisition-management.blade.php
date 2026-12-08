@@ -183,7 +183,7 @@
              style="display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999; padding: 1.5rem;">
 
             <!-- Modal shell: centered, fixed max size -->
-            <div @click.away="$wire.closeModal()"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200"
                  style="display: flex; flex-direction: column; width: 100%; max-width: 64rem; max-height: 90vh; margin: auto; overflow: hidden;">
 
@@ -381,7 +381,7 @@
              class="flex items-center justify-center bg-slate-900/60 backdrop-blur-xs"
              style="display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000; padding: 1.5rem;">
 
-            <div @click.away="$wire.set('showRejectModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="width: 100%; max-width: 28rem; margin: auto;">
                 <div class="flex items-center gap-3 text-rose-600">

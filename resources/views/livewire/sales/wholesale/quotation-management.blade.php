@@ -300,7 +300,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-            <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showConvertModal && !$wire.showRejectModal && !confirmDialog.show) { open = false; $wire.closeModal(); }"
+            <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col"
                  style="max-width: 1180px; max-height: 90vh;">
                 
@@ -477,6 +477,23 @@
                                                                      :options="$productOptions"
                                                                      placeholder="Select Product..."
                                                                      class="w-full h-8" />
+                                                @if(!empty($row['product_id']))
+                                                    @php
+                                                        $availStock = $row['available_stock'] ?? null;
+                                                        $isStockItem = (bool)($row['is_stock_item'] ?? true);
+                                                        $rowBaseQty = (float)($row['quantity'] ?? 0);
+                                                        $overStock = $isStockItem && $availStock !== null && $rowBaseQty > (float)$availStock;
+                                                    @endphp
+                                                    <div class="mt-1 flex items-center gap-1.5 text-[10px] font-mono">
+                                                        @if(!$isStockItem)
+                                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Non-Stock Item</span>
+                                                        @elseif($availStock !== null)
+                                                            <span class="px-1.5 py-0.5 rounded font-semibold {{ $overStock || (float)$availStock <= 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
+                                                                Avail: {{ rtrim(rtrim(number_format((float)$availStock, 3, '.', ''), '0'), '.') }} {{ $baseUomCode }}
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                @endif
                                                 @error("items.{$idx}.product_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
@@ -498,7 +515,7 @@
 
                                             <!-- Entered Qty -->
                                             <td class="px-2 py-2 text-right">
-                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $idx }}.entered_quantity" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="1">
+                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $idx }}.entered_quantity" class="w-full text-right font-mono rounded-xl border {{ ($row['is_stock_item'] ?? true) && ($row['available_stock'] ?? null) !== null && (float)($row['quantity'] ?? 0) > (float)$row['available_stock'] ? 'border-rose-300 bg-rose-50' : 'border-slate-200' }} focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="1">
                                                 @error("items.{$idx}.entered_quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
@@ -643,7 +660,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="if (!confirmDialog.busy) confirmDialog.show = false"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">
@@ -697,7 +714,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showConvertModal', false)"
+            <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="max-width: 448px;">
                 <div class="flex items-center space-x-3">
@@ -742,7 +759,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showRejectModal', false)"
+            <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="max-width: 448px;">
                 <div class="flex items-center space-x-3">
@@ -783,7 +800,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

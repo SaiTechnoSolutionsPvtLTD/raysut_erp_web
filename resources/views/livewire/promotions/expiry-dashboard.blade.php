@@ -1,6 +1,6 @@
-<div x-data="{ showSettings: false, showActionModal: @entangle('showActionModal') }" class="space-y-6">
+<div x-data="{ showSettings: false, showActionModal: @entangle('showActionModal') }" class="space-y-3">
     <!-- Header Banner -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80">
         <div>
             <h1 class="font-heading font-bold text-xl text-slate-900 leading-tight">Near-Expiry Alerts &amp; Expiry Management</h1>
             <p class="text-[11px] text-slate-500 mt-0.5">FEFO stock risk monitoring, threshold settings, and mitigation action plans</p>
@@ -54,9 +54,9 @@
     @endif
 
     <!-- KPI Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <!-- Expired -->
-        <div class="p-4 rounded-xl bg-white border border-red-200 shadow-xs flex items-center justify-between">
+        <div class="p-3 rounded-xl bg-white border border-red-200 shadow-xs flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-red-600 uppercase tracking-wider">Expired Batches</p>
                 <p class="text-2xl font-bold font-mono text-slate-900 mt-1">{{ $summary['expired_count'] ?? 0 }}</p>
@@ -68,7 +68,7 @@
         </div>
 
         <!-- Critical -->
-        <div class="p-4 rounded-xl bg-white border border-amber-200 shadow-xs flex items-center justify-between">
+        <div class="p-3 rounded-xl bg-white border border-amber-200 shadow-xs flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-amber-600 uppercase tracking-wider">Critical (&le; {{ $critical_days }}d)</p>
                 <p class="text-2xl font-bold font-mono text-slate-900 mt-1">{{ $summary['critical_count'] ?? 0 }}</p>
@@ -80,7 +80,7 @@
         </div>
 
         <!-- Warning -->
-        <div class="p-4 rounded-xl bg-white border border-yellow-200 shadow-xs flex items-center justify-between">
+        <div class="p-3 rounded-xl bg-white border border-yellow-200 shadow-xs flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-yellow-600 uppercase tracking-wider">Warning (&le; {{ $warning_days }}d)</p>
                 <p class="text-2xl font-bold font-mono text-slate-900 mt-1">{{ $summary['warning_count'] ?? 0 }}</p>
@@ -92,7 +92,7 @@
         </div>
 
         <!-- Total Value at Risk -->
-        <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-between">
+        <div class="p-3 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center justify-between">
             <div>
                 <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Value at Risk</p>
                 <p class="text-2xl font-bold font-mono text-rmsc-red mt-1">OMR {{ number_format((float) ($summary['value_at_risk'] ?? 0), 3) }}</p>
@@ -105,15 +105,22 @@
     </div>
 
     <!-- Filters Bar -->
-    <div class="p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center gap-2.5">
+    <div class="p-2.5 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center gap-2">
         <!-- Search -->
-        <div class="relative w-48">
-            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search batch, SKU, product..." class="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-200 bg-slate-50 text-xs focus:bg-white focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red">
-            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        <div class="relative flex-1 min-w-[200px]">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 z-10">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search batch, SKU, product..." style="padding-left: 2.5rem !important;" class="w-full h-9 !pl-10 pr-8 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition">
+            @if($search)
+                <button wire:click="$set('search', '')" type="button" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer" title="Clear search">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            @endif
         </div>
 
         <!-- Branch -->
-        <select wire:model.live="branch_id" class="h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 px-2.5 focus:bg-white focus:border-rmsc-red">
+        <select wire:model.live="branch_id" style="max-width: 170px;" class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate shrink-0">
             <option value="">All Branches</option>
             @foreach($branches as $b)
                 <option value="{{ $b->branch_id }}">{{ $b->branch_name }}</option>
@@ -121,7 +128,7 @@
         </select>
 
         <!-- Warehouse -->
-        <select wire:model.live="warehouse_id" class="h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 px-2.5 focus:bg-white focus:border-rmsc-red">
+        <select wire:model.live="warehouse_id" style="max-width: 170px;" class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate shrink-0">
             <option value="">All Warehouses</option>
             @foreach($warehouses as $w)
                 <option value="{{ $w->warehouse_id }}">{{ $w->warehouse_name }}</option>
@@ -129,7 +136,7 @@
         </select>
 
         <!-- Category -->
-        <select wire:model.live="category_id" class="h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 px-2.5 focus:bg-white focus:border-rmsc-red">
+        <select wire:model.live="category_id" style="max-width: 170px;" class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate shrink-0">
             <option value="">All Categories</option>
             @foreach($categories as $cat)
                 <option value="{{ $cat->category_id }}">{{ $cat->category_name }}</option>
@@ -137,7 +144,7 @@
         </select>
 
         <!-- Brand -->
-        <select wire:model.live="brand_id" class="h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 px-2.5 focus:bg-white focus:border-rmsc-red">
+        <select wire:model.live="brand_id" style="max-width: 160px;" class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate shrink-0">
             <option value="">All Brands</option>
             @foreach($brands as $br)
                 <option value="{{ $br->brand_id }}">{{ $br->brand_name }}</option>
@@ -145,7 +152,7 @@
         </select>
 
         <!-- Status -->
-        <select wire:model.live="status" class="h-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 px-2.5 focus:bg-white focus:border-rmsc-red">
+        <select wire:model.live="status" style="max-width: 150px;" class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate shrink-0">
             <option value="">All Statuses</option>
             <option value="EXPIRED">Expired</option>
             <option value="CRITICAL">Critical</option>
@@ -155,7 +162,7 @@
         </select>
 
         @if($search || $branch_id || $warehouse_id || $category_id || $brand_id || $status)
-            <button wire:click="clearFilters" type="button" class="h-8 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-lg transition flex items-center space-x-1 cursor-pointer">
+            <button wire:click="clearFilters" type="button" class="h-9 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 hover:text-slate-900 text-xs font-medium rounded-xl transition flex items-center space-x-1 cursor-pointer shrink-0">
                 <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 <span>Clear</span>
             </button>
@@ -283,7 +290,7 @@
 
     <!-- Plan Action Modal -->
     <div x-show="showActionModal" style="display: none;" class="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" @click="$wire.closePlanActionModal()"></div>
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
 
         <div class="flex min-h-screen items-center justify-center p-4">
             <div class="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 text-left overflow-hidden border border-slate-200">

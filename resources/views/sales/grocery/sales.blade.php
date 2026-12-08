@@ -143,35 +143,37 @@
             @endif
 
             <!-- Supervisor Void Modal -->
-            <div x-show="showVoidModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-                <div @click.away="showVoidModal = false" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-                    <h3 class="text-lg font-bold text-slate-900">Void Grocery Sale</h3>
-                    <p class="text-sm text-slate-500 mt-1">Receipt <span class="font-mono font-bold text-slate-800" x-text="voidReceiptNo"></span></p>
-                    <p class="text-xs text-amber-600 bg-amber-50 p-2.5 rounded-lg border border-amber-200 mt-3 font-semibold">
-                        This action will immediately return deducted goods to the grocery warehouse and mark this sale as VOIDED.
-                    </p>
+            <template x-teleport="body">
+                <div x-show="showVoidModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" style="display: none;">
+                    <div class="bg-white rounded-2xl max-w-md w-full mx-auto p-6 shadow-xl border border-slate-200 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                        <h3 class="text-lg font-bold text-slate-900">Void Grocery Sale</h3>
+                        <p class="text-sm text-slate-500 mt-1">Receipt <span class="font-mono font-bold text-slate-800" x-text="voidReceiptNo"></span></p>
+                        <p class="text-xs text-amber-600 bg-amber-50 p-2.5 rounded-lg border border-amber-200 mt-3 font-semibold">
+                            This action will immediately return deducted goods to the grocery warehouse and mark this sale as VOIDED.
+                        </p>
 
-                    <form :action="voidAction" method="POST" class="mt-4" @submit="isSubmitting = true">
-                        @csrf
-                        <div class="space-y-3">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 uppercase">Reason for Void</label>
-                                <textarea name="reason" x-model="voidReason" required rows="2" placeholder="e.g. Customer cancelled item or cashier mis-ring..." class="w-full mt-1 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-500"></textarea>
+                        <form :action="voidAction" method="POST" class="mt-4" @submit="isSubmitting = true">
+                            @csrf
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 uppercase">Reason for Void</label>
+                                    <textarea name="reason" x-model="voidReason" required rows="2" placeholder="e.g. Customer cancelled item or cashier mis-ring..." class="w-full mt-1 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-rose-500"></textarea>
+                                </div>
                             </div>
-                        </div>
 
-                        <div class="mt-5 flex items-center justify-end gap-2.5">
-                            <button type="button" @click="showVoidModal = false" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
-                                Cancel
-                            </button>
-                            <button type="submit" :disabled="!voidReason || isSubmitting" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition disabled:opacity-50">
-                                <span x-show="!isSubmitting">Confirm Void Sale</span>
-                                <span x-show="isSubmitting">Processing...</span>
-                            </button>
-                        </div>
-                    </form>
+                            <div class="mt-5 flex items-center justify-end gap-2.5">
+                                <button type="button" @click="showVoidModal = false" class="h-9 px-4 inline-flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition">
+                                    Cancel
+                                </button>
+                                <button type="submit" :disabled="!voidReason || isSubmitting" class="h-9 px-4 inline-flex items-center justify-center bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition disabled:opacity-50">
+                                    <span x-show="!isSubmitting">Confirm Void Sale</span>
+                                    <span x-show="isSubmitting">Processing...</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
-            </div>
+            </template>
         </div>
     </div>
 </x-app-layout>

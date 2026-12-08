@@ -72,7 +72,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="open = false; $wire.set('isModalOpen', false)" 
+            <div 
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative"
                  style="max-width: 672px;">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
@@ -137,7 +137,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="deleteOpen = false; $wire.set('isDeleteModalOpen', false)" 
+            <div 
                  class="bg-white rounded-2xl w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all p-6 text-center mx-auto"
                  style="max-width: 440px;">
                 

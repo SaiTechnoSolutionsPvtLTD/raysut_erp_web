@@ -1,0 +1,98 @@
+/* Global modal alignment & overflow protection */
+.fixed.inset-0.flex.items-center:not(.justify-end):not(.lg\:hidden),
+.fixed.inset-0:not(.lg\:hidden) > .flex.items-center.justify-center {
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 1rem !important;
+}
+.fixed.inset-0.flex.items-center:not(.justify-end):not(.lg\:hidden) > div:not(.fixed),
+.fixed.inset-0:not(.lg\:hidden) > .flex.items-center.justify-center > div:not(.fixed) {
+    margin: auto !important;
+    max-height: calc(100vh - 2rem) !important;
+    max-height: calc(100dvh - 2rem) !important;
+}
+.fixed.inset-0.flex.items-center:not(.justify-end):not(.lg\:hidden) > div:not(.fixed):not(:has(.overflow-y-auto)),
+.fixed.inset-0:not(.lg\:hidden) > .flex.items-center.justify-center > div:not(.fixed):not(:has(.overflow-y-auto)) {
+    overflow-y: auto;
+}
+.jm-overlay, .coa-overlay, .fp-modal, .fxd-modal {
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 1rem !important;
+}
+.jm-overlay > *, .coa-overlay > *, .fp-modal > *, .fxd-modal > * {
+    margin: auto !important;
+    max-height: calc(100vh - 2rem) !important;
+    max-height: calc(100dvh - 2rem) !important;
+}
+
+/* Global compact 100vh single-screen layout (POS terminals excluded) */
+@media (min-width: 1024px) {
+    html:not(:has(.pos-shell)),
+    body:not(:has(.pos-shell)) {
+        height: 100vh !important;
+        height: 100dvh !important;
+        overflow: hidden !important;
+    }
+    body:not(:has(.pos-shell)) > div {
+        height: 100vh !important;
+        height: 100dvh !important;
+    }
+    body:not(:has(.pos-shell)) main {
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        padding: 0.75rem 1.25rem !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) {
+        overflow: hidden !important;
+    }
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) > div,
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) > div > div:first-child {
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.625rem !important;
+    }
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) > div > div:first-child > :not(.fixed) {
+        margin-top: 0 !important;
+        flex-shrink: 0;
+    }
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) > div > div:first-child > div:not(.fixed):has(> .overflow-x-auto) {
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        flex-shrink: 1 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+    body:not(:has(.pos-shell)) main:has(> div > div > div:not(.fixed):has(> .overflow-x-auto)):not(:has(div:not(.fixed):has(> .overflow-x-auto) ~ div:not(.fixed):has(> .overflow-x-auto))) > div > div:first-child > div:not(.fixed):has(> .overflow-x-auto) > .overflow-x-auto {
+        flex: 1 1 0% !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: auto !important;
+    }
+    body:not(:has(.pos-shell)) main .space-y-6 > :not([hidden]):not(.fixed) ~ :not([hidden]):not(.fixed) {
+        margin-top: 0.75rem !important;
+    }
+    body:not(:has(.pos-shell)) main .space-y-5 > :not([hidden]):not(.fixed) ~ :not([hidden]):not(.fixed) {
+        margin-top: 0.625rem !important;
+    }
+    body:not(:has(.pos-shell)) main h1 {
+        font-size: 1.125rem !important;
+        line-height: 1.35 !important;
+    }
+    body:not(:has(.pos-shell)) main .pb-4.border-b {
+        padding-bottom: 0.625rem !important;
+    }
+    body:not(:has(.pos-shell)) main .p-4.border-t {
+        padding: 0.5rem 0.75rem !important;
+    }
+}
+select.h-8, select.h-9 {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    line-height: normal !important;
+}

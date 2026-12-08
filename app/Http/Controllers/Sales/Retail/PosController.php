@@ -236,20 +236,24 @@ class PosController extends Controller
         $this->authorize('create', RetailSale::class);
 
         $validated = $request->validate([
-            'customer_name' => 'required|string|max:255',
-            'phone' => 'nullable|string|max:50',
+            'customer_name' => 'required|string|max:150',
+            'phone' => 'nullable|string|max:30',
+        ], [
+            'customer_name.required' => 'Customer full name is required.',
+            'customer_name.max' => 'Customer full name must not exceed 150 characters.',
+            'phone.max' => 'Phone number must not exceed 30 characters.',
         ]);
 
         $code = 'CUST-RET-' . strtoupper(\Illuminate\Support\Str::random(6));
 
         $customer = \App\Models\Customer::create([
             'customer_code' => $code,
-            'customer_name' => $validated['customer_name'],
-            'phone' => $validated['phone'] ?? null,
+            'customer_name' => trim($validated['customer_name']),
+            'phone' => ! empty($validated['phone']) ? trim($validated['phone']) : null,
             'customer_type' => 'RETAIL',
-            'customer_segment' => 'STANDARD',
+            'customer_segment' => 'RETAIL',
             'credit_limit' => 0,
-            'credit_status' => 'APPROVED',
+            'credit_status' => 'ACTIVE',
             'is_active' => true,
         ]);
 
@@ -618,10 +622,20 @@ class PosController extends Controller
             'buyer_name' => 'nullable|string|max:150',
             'buyer_vat_no' => 'nullable|string|max:30',
         ], [
+            'cart.required' => 'Please add at least one product to the cart.',
+            'cart.min' => 'Please add at least one product to the cart.',
+            'cart.*.product_id.exists' => 'Selected product could not be found.',
             'cart.*.quantity.integer' => 'Quantity must be a whole number.',
             'cart.*.quantity.min' => 'Quantity must be at least 1.',
             'cart.*.entered_quantity.integer' => 'Quantity must be a whole number.',
             'cart.*.entered_quantity.min' => 'Quantity must be at least 1.',
+            'payment.method.required' => 'Please select a payment method.',
+            'payment.method.in' => 'Payment method must be Cash, Card, or Split.',
+            'payment.cash_amount.numeric' => 'Cash amount must be a valid number.',
+            'payment.cash_amount.min' => 'Cash amount cannot be negative.',
+            'payment.card_amount.numeric' => 'Card amount must be a valid number.',
+            'payment.card_amount.min' => 'Card amount cannot be negative.',
+            'payment.card_reference.max' => 'Card approval reference must not exceed 100 characters.',
         ]);
 
         $user = auth()->user();

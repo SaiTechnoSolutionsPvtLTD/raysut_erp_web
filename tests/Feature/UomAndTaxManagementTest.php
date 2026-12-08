@@ -277,7 +277,7 @@ test('blocks deleting tax rate assigned to products and offers deactivation', fu
     Livewire::actingAs($this->admin)
         ->test(TaxVatManagement::class)
         ->call('deactivateTax', $vat5->tax_rate_id)
-        ->assertSessionHas('message');
+        ->assertDispatched('notify');
 
     expect($vat5->fresh()->is_active)->toBeFalse();
 });
@@ -358,7 +358,7 @@ test('can set a tax rate as system default and toggle tax active status', functi
     Livewire::actingAs($this->admin)
         ->test(TaxVatManagement::class)
         ->call('setAsDefault', $zeroVat->tax_rate_id)
-        ->assertSessionHas('message');
+        ->assertDispatched('notify');
 
     expect($zeroVat->fresh()->is_default)->toBeTrue();
     expect($zeroVat->fresh()->is_active)->toBeTrue();
@@ -368,7 +368,7 @@ test('can set a tax rate as system default and toggle tax active status', functi
     Livewire::actingAs($this->admin)
         ->test(TaxVatManagement::class)
         ->call('toggleTaxStatus', $zeroVat->tax_rate_id)
-        ->assertSessionHas('message');
+        ->assertDispatched('notify');
 
     expect($zeroVat->fresh()->is_active)->toBeFalse();
     expect($zeroVat->fresh()->is_default)->toBeFalse();

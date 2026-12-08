@@ -198,7 +198,7 @@
     <!-- Create Duty-Paid Conversion Modal -->
     @if ($showCreateModal)
         @php
-            $selectedStock = $bonded_batch_id ? collect($availableBatches)->firstWhere('batch_id', $bonded_batch_id) : null;
+            $selectedStock = $bonded_batch_id ? collect($availableBatches)->firstWhere('batch_id', (int) $bonded_batch_id) : null;
             $selectedAvail = $selectedStock ? (float) $selectedStock->quantity_available : null;
             $totalDuty = (float) $quantity_converted * (float) $duty_amount_per_unit;
             $overQty = $selectedAvail !== null && (float) $quantity_converted > $selectedAvail;
@@ -261,7 +261,7 @@
                                         <option value="">{{ $bonded_warehouse_id ? 'Select bonded batch...' : 'Select a warehouse first' }}</option>
                                         @foreach ($availableBatches as $stock)
                                             <option value="{{ $stock->batch_id }}">
-                                                {{ $stock->batch?->batch_number }} | {{ $stock->product?->product_name }} (Avail: {{ (float) $stock->quantity_available }})
+                                                {{ $stock->batch?->product?->product_name ?? $stock->product?->product_name ?? 'N/A' }} | Batch: {{ $stock->batch?->batch_number }} | Exp: {{ $stock->batch?->expiry_date ? $stock->batch->expiry_date->format('d M Y') : 'N/A' }} | Avail: {{ rtrim(rtrim(number_format((float) $stock->quantity_available, 3, '.', ''), '0'), '.') }}
                                             </option>
                                         @endforeach
                                     </select>

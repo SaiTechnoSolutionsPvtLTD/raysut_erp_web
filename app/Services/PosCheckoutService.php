@@ -380,39 +380,62 @@ class PosCheckoutService
 
             if ($method === 'CASH') {
                 $cashAmount = (float) ($payment['cash_amount'] ?? $payment['amount'] ?? 0);
-                if ($cashAmount < $grandTotal) {
-                    throw new Exception(sprintf(
-                        "Insufficient cash tendered! Grand total: OMR %.3f, Cash tendered: OMR %.3f",
-                        $grandTotal,
-                        $cashAmount
-                    ));
+                if ($cashAmount < 0) {
+                    throw ValidationException::withMessages([
+                        'payment.cash_amount' => ['Cash tendered cannot be negative.'],
+                    ]);
                 }
-                $changeGiven = round($cashAmount - $grandTotal, 3);
+                if (round($cashAmount, 3) < round($grandTotal, 3)) {
+                    throw ValidationException::withMessages([
+                        'payment.cash_amount' => [sprintf(
+                            "Insufficient cash tendered! Grand total: OMR %.3f, Cash tendered: OMR %.3f",
+                            $grandTotal,
+                            $cashAmount
+                        )],
+                    ]);
+                }
+                $changeGiven = round(max(0, $cashAmount - $grandTotal), 3);
             } elseif ($method === 'CARD') {
                 $cardAmount = (float) ($payment['card_amount'] ?? $payment['amount'] ?? 0);
                 if (abs($cardAmount - $grandTotal) > 0.001) {
-                    throw new Exception(sprintf(
-                        "Card payment must exactly match grand total of OMR %.3f. Tendered: OMR %.3f",
-                        $grandTotal,
-                        $cardAmount
-                    ));
+                    throw ValidationException::withMessages([
+                        'payment.card_amount' => [sprintf(
+                            "Card payment must exactly match grand total of OMR %.3f. Tendered: OMR %.3f",
+                            $grandTotal,
+                            $cardAmount
+                        )],
+                    ]);
                 }
                 $changeGiven = 0.000;
             } elseif ($method === 'SPLIT') {
                 $cashAmount = (float) ($payment['cash_amount'] ?? 0);
                 $cardAmount = (float) ($payment['card_amount'] ?? 0);
+                if ($cashAmount < 0) {
+                    throw ValidationException::withMessages([
+                        'payment.cash_amount' => ['Cash amount cannot be negative.'],
+                    ]);
+                }
+                if ($cardAmount < 0) {
+                    throw ValidationException::withMessages([
+                        'payment.card_amount' => ['Card amount cannot be negative.'],
+                    ]);
+                }
                 $totalPaid = $cashAmount + $cardAmount;
 
-                if ($totalPaid < $grandTotal) {
-                    throw new Exception(sprintf(
-                        "Split payment underpaid! Grand total: OMR %.3f, Total Tendered: OMR %.3f",
-                        $grandTotal,
-                        $totalPaid
-                    ));
+                if (round($totalPaid, 3) < round($grandTotal, 3)) {
+                    throw ValidationException::withMessages([
+                        'payment.cash_amount' => [sprintf(
+                            "Split payment underpaid! Grand total: OMR %.3f, Total Tendered: OMR %.3f",
+                            $grandTotal,
+                            $totalPaid
+                        )],
+                    ]);
                 }
-                $changeGiven = round($totalPaid - $grandTotal, 3);
+                $changeGiven = round(max(0, $totalPaid - $grandTotal), 3);
             } else {
-                throw new Exception("Unsupported payment method '{$method}'. Must be CASH, CARD, or SPLIT.");
+                throw ValidationException::withMessages([
+                    'payment.method' => ["Unsupported payment method '{$method}'. Must be CASH, CARD, or SPLIT."],
+                ]);
             }
 
             // Generate sequential receipt_no

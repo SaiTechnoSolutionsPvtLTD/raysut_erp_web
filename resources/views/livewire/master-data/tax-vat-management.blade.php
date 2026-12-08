@@ -105,16 +105,7 @@
         </div>
     </div>
 
-    <!-- Page-level Flash Alerts -->
-    @if(session()->has('message'))
-        <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                <span>{{ session('message') }}</span>
-            </div>
-            <button type="button" @click="$el.parentElement.remove()" class="text-emerald-500 hover:text-emerald-700 cursor-pointer">&times;</button>
-        </div>
-    @endif
+    <!-- Page-level Error Alert -->
     @if(session()->has('error'))
         <div class="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-rmsc-red flex items-center justify-between">
             <div class="flex items-center space-x-2">
@@ -341,7 +332,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-            <div @click.away="open = false"
+            <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col"
                  style="max-width: 540px; max-height: 90vh;">
 
@@ -538,7 +529,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="if (!confirmDialog.busy) confirmDialog.show = false"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">
@@ -606,7 +597,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showDeleteModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

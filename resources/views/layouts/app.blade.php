@@ -29,6 +29,8 @@
                 -moz-appearance: textfield; 
             }
         </style>
+        <link rel="stylesheet" href="{{ asset('css/app-shell.css') }}?v={{ filemtime(public_path('css/app-shell.css')) }}">
+        <script src="{{ asset('js/app-shell.js') }}?v={{ filemtime(public_path('js/app-shell.js')) }}"></script>
     </head>
     <body class="h-full font-sans antialiased bg-slate-50 text-slate-800 overflow-hidden" x-data="{ mobileSidebarOpen: false }">
         <div class="h-full flex flex-col lg:flex-row overflow-hidden">
@@ -85,6 +87,7 @@
                     }
                 }
             });
+
         </script>
     </body>
 </html>

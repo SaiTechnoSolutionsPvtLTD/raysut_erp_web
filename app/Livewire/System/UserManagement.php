@@ -21,7 +21,7 @@ class UserManagement extends Component
     public string $preferred_language = 'EN';
     public bool $is_active = true;
 
-    public array $selectedRoleIds = [];
+    public ?int $selectedRoleId = null;
     public array $selectedBranchIds = [];
 
     // Delete Modal Properties
@@ -35,7 +35,7 @@ class UserManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to CREATE user accounts.');
         }
 
-        $this->reset(['editingUserId', 'username', 'full_name', 'email', 'password', 'selectedRoleIds', 'selectedBranchIds']);
+        $this->reset(['editingUserId', 'username', 'full_name', 'email', 'password', 'selectedRoleId', 'selectedBranchIds']);
         $firstBranch = Branch::first();
         $this->default_branch_id = $firstBranch?->branch_id;
         $this->is_active = true;
@@ -58,7 +58,7 @@ class UserManagement extends Component
         $this->preferred_language = $user->preferred_language;
         $this->is_active = (bool)$user->is_active;
 
-        $this->selectedRoleIds = $user->roles->pluck('role_id')->toArray();
+        $this->selectedRoleId = $user->roles->first()?->role_id;
         $this->selectedBranchIds = $user->branches->pluck('branch_id')->toArray();
 
         $this->isModalOpen = true;
@@ -77,6 +77,7 @@ class UserManagement extends Component
             'email' => 'nullable|email|max:150',
             'default_branch_id' => 'nullable|exists:branches,branch_id',
             'preferred_language' => 'required|in:EN,AR',
+            'selectedRoleId' => 'required|integer|exists:roles,role_id',
             'is_active' => 'boolean',
         ];
 
@@ -84,7 +85,10 @@ class UserManagement extends Component
             $rules['password'] = 'required|string|min:6';
         }
 
-        $this->validate($rules);
+        $this->validate($rules, [
+            'selectedRoleId.required' => 'Please select a role for this user.',
+            'selectedRoleId.exists' => 'The selected role does not exist.',
+        ]);
 
         if ($this->editingUserId) {
             $user = User::findOrFail($this->editingUserId);
@@ -108,8 +112,8 @@ class UserManagement extends Component
         $user->fill($userData);
         $user->save();
 
-        // Sync Roles & Branch Access
-        $user->roles()->sync($this->selectedRoleIds);
+        // Sync Single Role & Branch Access
+        $user->roles()->sync($this->selectedRoleId ? [$this->selectedRoleId] : []);
         $user->branches()->sync($this->selectedBranchIds);
 
         session()->flash('message', 'User ' . ($this->editingUserId ? 'updated' : 'created') . ' successfully.');

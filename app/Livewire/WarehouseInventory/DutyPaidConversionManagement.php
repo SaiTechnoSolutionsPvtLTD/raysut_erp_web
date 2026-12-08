@@ -70,12 +70,13 @@ class DutyPaidConversionManagement extends Component
         // Available Bonded Batches in selected Bonded Warehouse
         $availableBatches = collect();
         if ($this->bonded_warehouse_id) {
-            $availableBatches = WarehouseStock::with(['batch.product', 'warehouse'])
-                ->where('warehouse_id', $this->bonded_warehouse_id)
+            $availableBatches = WarehouseStock::with(['batch.product', 'product', 'warehouse'])
+                ->where('warehouse_id', (int) $this->bonded_warehouse_id)
                 ->where('quantity_available', '>', 0)
                 ->whereHas('batch', function($q) {
                     $q->where('duty_status', 'DUTY_FREE_BONDED');
                 })
+                ->orderBy('stock_id', 'desc')
                 ->get();
         }
 
@@ -90,15 +91,34 @@ class DutyPaidConversionManagement extends Component
     public function openCreateModal()
     {
         $this->reset(['bonded_warehouse_id', 'destination_warehouse_id', 'bonded_batch_id', 'quantity_converted', 'bayan_declaration_no', 'duty_amount_per_unit', 'notes']);
-        
-        $firstBonded = Warehouse::where('warehouse_type', 'DUTY_FREE_BONDED')->first();
-        $firstMain = Warehouse::where('warehouse_type', 'MAIN')->first();
 
-        if ($firstBonded) $this->bonded_warehouse_id = $firstBonded->warehouse_id;
-        if ($firstMain) $this->destination_warehouse_id = $firstMain->warehouse_id;
+        $bondedWithStockIds = WarehouseStock::where('quantity_available', '>', 0)
+            ->whereHas('batch', fn ($q) => $q->where('duty_status', 'DUTY_FREE_BONDED'))
+            ->pluck('warehouse_id')
+            ->unique()
+            ->all();
+
+        $firstBonded = Warehouse::where('warehouse_type', 'DUTY_FREE_BONDED')
+            ->where('is_active', true)
+            ->when(!empty($bondedWithStockIds), fn ($q) => $q->whereIn('warehouse_id', $bondedWithStockIds))
+            ->first()
+            ?? Warehouse::where('warehouse_type', 'DUTY_FREE_BONDED')->where('is_active', true)->first();
+
+        $firstMain = Warehouse::where('warehouse_type', 'MAIN')->where('is_active', true)->first();
+
+        if ($firstBonded) $this->bonded_warehouse_id = (string) $firstBonded->warehouse_id;
+        if ($firstMain) $this->destination_warehouse_id = (string) $firstMain->warehouse_id;
 
         $this->bayan_declaration_no = 'BAYAN-DP-' . date('Y') . '-' . rand(10000, 99999);
         $this->showCreateModal = true;
+    }
+
+    public function updatedBondedWarehouseId(): void
+    {
+        $this->bonded_batch_id = '';
+        $this->quantity_converted = 1.0;
+        $this->duty_amount_per_unit = 0.0;
+        $this->resetErrorBag(['bonded_batch_id', 'quantity_converted']);
     }
 
     public function updatedBondedBatchId($batchId)

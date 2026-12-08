@@ -110,6 +110,21 @@ beforeEach(function () {
         'effective_from' => '2026-01-01',
     ]);
 
+    $initBatch = StockBatch::create([
+        'batch_number' => 'BATCH-CARTON-INIT',
+        'product_id' => $this->product->product_id,
+        'manufacture_date' => '2025-01-01',
+        'expiry_date' => '2028-01-01',
+        'duty_status' => 'DUTY_PAID',
+    ]);
+
+    app(\App\Services\StockLedgerService::class)->recordIntake(
+        $this->warehouse->warehouse_id,
+        $this->product->product_id,
+        $initBatch->batch_id,
+        100
+    );
+
     $this->customer = Customer::create([
         'customer_code' => 'CUST-WH-CARTON',
         'customer_name' => 'Luxury Hotel Resort',

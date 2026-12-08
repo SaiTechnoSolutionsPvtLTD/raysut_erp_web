@@ -1,7 +1,7 @@
 <x-app-layout>
 <link rel="stylesheet" href="{{ asset('css/pos-terminal.css') }}?v={{ file_exists(public_path('css/pos-terminal.css')) ? filemtime(public_path('css/pos-terminal.css')) : time() }}">
 <x-slot name="header">
-<div class="flex flex-wrap items-center justify-between gap-3 w-full">
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
     <div class="flex items-center gap-3 shrink-0">
         <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
@@ -14,7 +14,7 @@
             <p class="text-xs text-slate-500">Calculated Oman VAT &bull; Dynamic Oman VAT &bull; Grocery Items &bull; Tax Invoices</p>
         </div>
     </div>
-    <div class="flex items-center flex-wrap gap-x-3 gap-y-2 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs z-10 min-w-0 max-w-full lg:ml-auto">
+    <div class="flex items-center flex-wrap gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs z-10 shrink-0">
         @if(isset($saleWarehouse) && $saleWarehouse)
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200 min-w-0 max-w-full sm:max-w-[320px]" title="Stock location: {{ $saleWarehouse->warehouse_name }} ({{ $saleWarehouse->warehouse_code }})">
                 <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
@@ -34,7 +34,7 @@
             @if(isset($counter) && $counter)
                 <span class="text-xs text-slate-600 whitespace-nowrap">Counter <strong class="text-slate-800 font-mono">{{ $counter->counter_code }}</strong></span>
             @endif
-            <a href="{{ route('shifts.index') }}" class="px-3 py-1 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap bg-emerald-600 hover:bg-emerald-700">+ Open Shift</a>
+            <a href="{{ route('shifts.index') }}" class="inline-flex items-center gap-1 h-7 px-3 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap shrink-0 leading-none bg-emerald-600 hover:bg-emerald-700">+ Open Shift</a>
         @endif
     </div>
 </div>
@@ -78,7 +78,7 @@ class="pos-root">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
-                <button type="button" @click="openStockModal()" class="pos-btn" style="height:48px; padding:0 14px; border-radius:14px; border:1px solid var(--pos-line); background:#fff; color:#334155; font-size:12.5px; font-weight:700; display:inline-flex; align-items:center; gap:6px; flex-shrink:0; cursor:pointer;" title="Check stock across all locations (F6)">
+                <button type="button" @click="openStockModal()" class="pos-btn pos-check-stock-btn" title="Check stock across all locations (F6)">
                     <svg style="width:16px; height:16px; color:#64748B;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
                     <span>Check stock</span>
                     <span class="pos-kbd" style="font-size:10px; padding:2px 5px; background:#F1F5F9; border-radius:4px; color:#64748B;">F6</span>
@@ -344,10 +344,10 @@ class="pos-root">
                     </button>
                 </div>
             </template>
-            <template x-if="item.is_stock_item !== false && item.stock !== undefined && item.qty > item.stock">
+            <template x-if="getLineError(item)">
                 <div style="grid-column:1/-1; font-size:11px; font-weight:700; color:#BE123C; margin-top:2px; display:flex; align-items:center; gap:4px;">
                     <svg style="width:13px; height:13px; flex-shrink:0;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <span x-text="'Cannot exceed available stock (' + item.stock + ')'"></span>
+                    <span x-text="getLineError(item)"></span>
                 </div>
             </template>
         </div>
@@ -407,7 +407,7 @@ class="pos-root">
 <!-- Quick Add Customer Modal -->
 <template x-teleport="body">
 <div x-show="showNewCustomerModal" x-cloak class="pos-overlay" style="display:none; z-index:9999;">
-    <div @click.away="showNewCustomerModal = false" class="pos-modal" style="max-width:400px; padding:20px;">
+    <div class="pos-modal" style="max-width:400px; padding:20px;">
         <div class="pos-modal-head" style="margin-bottom:12px;">
             <div>
                 <h3 style="font-size:15px; font-weight:800; color:#0F172A;">+ New Grocery Customer</h3>
@@ -423,11 +423,13 @@ class="pos-root">
         <div class="pos-col-12">
             <div>
                 <label style="font-size:11px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Full Name *</label>
-                <input type="text" x-model="newCustomerForm.name" placeholder="Customer Name" class="pos-input" style="width:100%; height:36px; padding:0 10px; font-size:12.5px; border-radius:8px;">
+                <input type="text" x-model="newCustomerForm.name" @input="delete newCustomerFieldErrors.customer_name; newCustomerError = null" @keydown.enter.prevent="submitQuickCustomer()" placeholder="Customer Name" class="pos-input" :class="newCustomerFieldErrors.customer_name ? 'is-bad' : ''" style="width:100%; height:36px; padding:0 10px; font-size:12.5px; border-radius:8px;">
+                <p x-show="newCustomerFieldErrors.customer_name" class="pos-err-msg" x-text="newCustomerFieldErrors.customer_name"></p>
             </div>
             <div>
                 <label style="font-size:11px; font-weight:700; color:#475569; display:block; margin-bottom:4px;">Phone Number (Optional)</label>
-                <input type="text" x-model="newCustomerForm.phone" placeholder="+968 9123 4567" class="pos-input" style="width:100%; height:36px; padding:0 10px; font-size:12.5px; border-radius:8px;">
+                <input type="text" x-model="newCustomerForm.phone" @input="delete newCustomerFieldErrors.phone; newCustomerError = null" @keydown.enter.prevent="submitQuickCustomer()" placeholder="+968 9123 4567" class="pos-input" :class="newCustomerFieldErrors.phone ? 'is-bad' : ''" style="width:100%; height:36px; padding:0 10px; font-size:12.5px; border-radius:8px;">
+                <p x-show="newCustomerFieldErrors.phone" class="pos-err-msg" x-text="newCustomerFieldErrors.phone"></p>
             </div>
         </div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:20px;">
@@ -443,7 +445,7 @@ class="pos-root">
 <!-- Payment Modal -->
 <template x-teleport="body">
 <div x-show="showPaymentModal" x-cloak class="pos-overlay" style="display:none; z-index:9999;">
-    <div @click.away="showPaymentModal = false" class="pos-modal" style="max-width:500px;">
+    <div class="pos-modal" style="max-width:500px;">
         <div class="pos-modal-head">
             <div>
                 <h3 style="font-size:15px;font-weight:800;color:#0F172A;">Checkout & Payment</h3>
@@ -457,7 +459,7 @@ class="pos-root">
             <div x-show="checkoutError" class="pos-alert pos-alert-bad" x-text="checkoutError"></div>
 
             <!-- Optional B2B Buyer Tax Invoice Details -->
-            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:12px; margin-bottom:14px;">
+            <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:12px;">
                 <div style="font-size:11px; font-weight:800; color:#334155; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
                     <svg style="width:14px; height:14px; color:#059669;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <span>B2B Buyer Tax Invoice Details (Optional)</span>
@@ -475,18 +477,19 @@ class="pos-root">
             </div>
 
             <div class="pos-method">
-                <button type="button" @click="paymentMethod = 'CASH'" :class="paymentMethod === 'CASH' ? 'is-active' : ''">Cash</button>
-                <button type="button" @click="paymentMethod = 'CARD'" :class="paymentMethod === 'CARD' ? 'is-active' : ''">Card</button>
-                <button type="button" @click="paymentMethod = 'SPLIT'" :class="paymentMethod === 'SPLIT' ? 'is-active' : ''">Split</button>
+                <button type="button" @click="setPaymentMethod('CASH')" :class="paymentMethod === 'CASH' ? 'is-active' : ''">Cash</button>
+                <button type="button" @click="setPaymentMethod('CARD')" :class="paymentMethod === 'CARD' ? 'is-active' : ''">Card</button>
+                <button type="button" @click="setPaymentMethod('SPLIT')" :class="paymentMethod === 'SPLIT' ? 'is-active' : ''">Split</button>
             </div>
             <div x-show="paymentMethod === 'CASH'" style="display:flex;flex-direction:column;gap:12px;">
                 <div>
                     <label class="pos-label">Cash Tendered (OMR) *</label>
-                    <input type="number" step="0.001" x-model.number="cashTendered" class="pos-input pos-mono" style="height:46px;font-size:16px;font-weight:800;">
+                    <input type="number" step="0.001" min="0" x-model.number="cashTendered" @input="delete paymentFieldErrors['payment.cash_amount']" class="pos-input pos-mono" :class="cashPaymentError ? 'is-bad' : ''" style="height:46px;font-size:16px;font-weight:800;">
+                    <p x-show="cashPaymentError" class="pos-err-msg" x-text="cashPaymentError"></p>
                 </div>
                 <div class="pos-box">
                     <span class="pos-muted-600">Change due</span>
-                    <strong class="pos-mono" style="font-size:16px;" :style="changeDue >= 0 ? 'color:#047857;' : 'color:#BE123C;'" x-text="'OMR ' + Math.max(0, changeDue).toFixed(3)"></strong>
+                    <strong class="pos-mono" style="font-size:16px;" :style="changeDue >= -0.0005 ? 'color:#047857;' : 'color:#BE123C;'" x-text="'OMR ' + Math.max(0, changeDue).toFixed(3)"></strong>
                 </div>
             </div>
             <div x-show="paymentMethod === 'CARD'" style="display:flex;flex-direction:column;gap:12px;">
@@ -496,27 +499,32 @@ class="pos-root">
                 </div>
                 <div>
                     <label class="pos-label">Card Approval Reference</label>
-                    <input type="text" x-model="cardRefInput" placeholder="e.g. TXN-109283" class="pos-input pos-mono">
+                    <input type="text" x-model="cardRefInput" @input="delete paymentFieldErrors['payment.card_reference']" placeholder="e.g. TXN-109283" class="pos-input pos-mono" :class="cardRefError ? 'is-bad' : ''">
+                    <p x-show="cardRefError" class="pos-err-msg" x-text="cardRefError"></p>
                 </div>
             </div>
             <div x-show="paymentMethod === 'SPLIT'" style="display:flex;flex-direction:column;gap:12px;">
                 <div class="pos-form-grid">
                     <div>
                         <label class="pos-label">Cash (OMR) *</label>
-                        <input type="number" step="0.001" x-model.number="cashTendered" class="pos-input pos-mono" style="font-weight:800;">
+                        <input type="number" step="0.001" min="0" x-model.number="cashTendered" @input="delete paymentFieldErrors['payment.cash_amount']" class="pos-input pos-mono" :class="(splitCashError || splitTotalError) ? 'is-bad' : ''" style="font-weight:800;">
+                        <p x-show="splitCashError" class="pos-err-msg" x-text="splitCashError"></p>
                     </div>
                     <div>
                         <label class="pos-label">Card (OMR) *</label>
-                        <input type="number" step="0.001" x-model.number="cardTendered" class="pos-input pos-mono" style="font-weight:800;">
+                        <input type="number" step="0.001" min="0" x-model.number="cardTendered" @input="delete paymentFieldErrors['payment.card_amount']" class="pos-input pos-mono" :class="(splitCardError || splitTotalError) ? 'is-bad' : ''" style="font-weight:800;">
+                        <p x-show="splitCardError" class="pos-err-msg" x-text="splitCardError"></p>
                     </div>
                 </div>
+                <p x-show="splitTotalError" class="pos-err-msg" style="margin-top:-4px;" x-text="splitTotalError"></p>
                 <div>
                     <label class="pos-label">Card Approval Reference</label>
-                    <input type="text" x-model="cardRefInput" placeholder="e.g. TXN-109283" class="pos-input pos-mono">
+                    <input type="text" x-model="cardRefInput" @input="delete paymentFieldErrors['payment.card_reference']" placeholder="e.g. TXN-109283" class="pos-input pos-mono" :class="cardRefError ? 'is-bad' : ''">
+                    <p x-show="cardRefError" class="pos-err-msg" x-text="cardRefError"></p>
                 </div>
                 <div class="pos-box">
                     <span class="pos-muted-600">Split total paid</span>
-                    <strong class="pos-mono" style="font-size:15px;" :style="(cashTendered + cardTendered) >= grandTotal ? 'color:#047857;' : 'color:#BE123C;'" x-text="'OMR ' + (cashTendered + cardTendered).toFixed(3)"></strong>
+                    <strong class="pos-mono" style="font-size:15px;" :style="!splitTotalError ? 'color:#047857;' : 'color:#BE123C;'" x-text="'OMR ' + (Number(cashTendered || 0) + Number(cardTendered || 0)).toFixed(3)"></strong>
                 </div>
             </div>
         </div>
@@ -533,7 +541,7 @@ class="pos-root">
 <!-- Multi-Location Stock Modal (F6) -->
 <template x-teleport="body">
 <div x-show="showStockModal" x-cloak class="pos-overlay" style="display:none; z-index:9999;">
-    <div @click.away="showStockModal = false" class="pos-modal" style="max-width:760px; max-height:85vh; display:flex; flex-direction:column;">
+    <div class="pos-modal" style="max-width:760px; max-height:85vh; display:flex; flex-direction:column;">
         <div class="pos-modal-head" style="flex-shrink:0;">
             <div>
                 <h3 style="font-size:15px; font-weight:800; color:#0F172A; display:flex; align-items:center; gap:8px;">
@@ -549,9 +557,9 @@ class="pos-root">
         <div class="pos-modal-body" style="flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:14px;">
             <div style="flex-shrink:0;">
                 <label class="pos-label">Search Product (Name, SKU, or Barcode)</label>
-                <div class="pos-scan">
+                <div class="pos-scan pos-stock-modal-scan">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    <input type="text" x-ref="stockSearchInput" x-model="stockSearchQuery" @input="onStockSearchInput()" placeholder="Search grocery product by name, SKU or barcode (auto-search)..." class="pos-input" style="height:42px; border-radius:12px; padding-left:42px; padding-right:36px; background:#fff;">
+                    <input type="text" x-ref="stockSearchInput" x-model="stockSearchQuery" @input="onStockSearchInput()" placeholder="Search grocery product by name, SKU or barcode (auto-search)..." class="pos-input">
                     <button type="button" x-show="stockSearchQuery" @click="stockSearchQuery = ''; stockModalProduct = null; stockLocations = []; onStockSearchInput()" class="pos-scan-clear" title="Clear">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
@@ -560,11 +568,11 @@ class="pos-root">
                     <div class="pos-stock-results">
                         <template x-for="p in stockFilteredProducts" :key="p.id">
                             <button type="button" @click="selectStockProduct(p)" class="pos-stock-result">
-                                <div class="min-w-0">
-                                    <div style="font-size:12.5px; font-weight:700; color:#0F172A;" x-text="p.name"></div>
-                                    <div class="pos-mono" style="font-size:10.5px; color:#64748B;" x-text="p.sku + (p.barcode ? ' • ' + p.barcode : '')"></div>
+                                <div class="pos-stock-result-info">
+                                    <div class="pos-stock-result-name" x-text="p.name"></div>
+                                    <div class="pos-stock-result-meta" x-text="p.sku + (p.barcode ? ' • ' + p.barcode : '')"></div>
                                 </div>
-                                <span style="flex:none; font-size:11px; font-weight:700; color:#047857;" x-text="'Stock: ' + (p.stock || 0)"></span>
+                                <span class="pos-stock-result-badge" x-text="'Stock: ' + (p.stock || 0)"></span>
                             </button>
                         </template>
                     </div>

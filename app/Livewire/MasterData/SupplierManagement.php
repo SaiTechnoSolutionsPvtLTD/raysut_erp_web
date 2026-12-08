@@ -2,8 +2,10 @@
 
 namespace App\Livewire\MasterData;
 
+use App\Models\Currency;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -170,6 +172,7 @@ class SupplierManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to CREATE suppliers.');
         }
 
+        $this->resetValidation();
         $this->reset([
             'supplier_id', 'supplier_name', 'country', 'custom_country_name', 'isCustomCountry', 'import_license_no'
         ]);
@@ -187,6 +190,7 @@ class SupplierManagement extends Component
             abort(403, 'Unauthorized action: You do not have permission to EDIT suppliers.');
         }
 
+        $this->resetValidation();
         $supplier = Supplier::findOrFail($id);
         $this->supplier_id = $supplier->supplier_id;
         $this->supplier_code = $supplier->supplier_code;
@@ -214,32 +218,75 @@ class SupplierManagement extends Component
             $this->supplier_code = $this->generateSupplierCode();
         }
 
-        $finalCountry = $this->country;
-        if ($this->country === 'ADD_NEW' || $this->isCustomCountry) {
-            $this->validate(['custom_country_name' => 'required|string|max:60']);
-            $finalCountry = trim($this->custom_country_name);
-        }
-        $this->country = $finalCountry;
+        $isCustom = ($this->country === 'ADD_NEW' || $this->isCustomCountry);
+        $this->supplier_code = strtoupper(trim((string) $this->supplier_code));
+        $this->supplier_name = trim((string) $this->supplier_name);
+        $this->currency_code = strtoupper(trim((string) $this->currency_code));
+        $trimmedLicense = trim((string) ($this->import_license_no ?? ''));
+        $this->import_license_no = $trimmedLicense === '' ? null : $trimmedLicense;
 
-        $this->validate([
-            'supplier_code' => 'required|string|max:20|unique:suppliers,supplier_code,' . ($this->supplier_id ?? 'NULL') . ',supplier_id',
-            'supplier_name' => 'required|string|max:150',
-            'country' => 'required|string|max:60',
-            'currency_code' => 'required|string|size:3',
-            'payment_terms_days' => 'required|integer|min:0|max:365',
-            'import_license_no' => 'nullable|string|max:50',
-            'is_active' => 'boolean',
+        if ($isCustom) {
+            $this->custom_country_name = trim((string) $this->custom_country_name);
+        } else {
+            $this->country = trim((string) ($this->country ?? ''));
+        }
+
+        $rules = [
+            'supplier_code' => [
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('suppliers', 'supplier_code')->ignore($this->supplier_id, 'supplier_id'),
+            ],
+            'supplier_name' => ['required', 'string', 'max:150'],
+            'country' => $isCustom ? ['required', 'string', 'max:60'] : ['required', 'string', 'max:60'],
+            'currency_code' => [
+                'required',
+                'string',
+                'size:3',
+                Rule::exists('currencies', 'currency_code')->where('is_active', true),
+            ],
+            'payment_terms_days' => ['required', 'integer', 'min:0', 'max:365'],
+            'import_license_no' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('suppliers', 'import_license_no')->ignore($this->supplier_id, 'supplier_id'),
+            ],
+            'is_active' => ['boolean'],
+        ];
+
+        if ($isCustom) {
+            $rules['custom_country_name'] = ['required', 'string', 'max:60'];
+        }
+
+        $this->validate($rules, [
+            'supplier_code.required' => 'Supplier code is required.',
+            'supplier_code.unique' => 'This supplier code is already in use.',
+            'supplier_name.required' => 'Supplier name is required.',
+            'country.required' => 'Country of origin is required.',
+            'custom_country_name.required' => 'Please enter the new country name.',
+            'currency_code.required' => 'Please select a billing currency.',
+            'currency_code.exists' => 'Selected currency is invalid or inactive.',
+            'payment_terms_days.required' => 'Payment terms (days) are required.',
+            'payment_terms_days.integer' => 'Payment terms must be a whole number of days.',
+            'payment_terms_days.min' => 'Payment terms cannot be negative.',
+            'payment_terms_days.max' => 'Payment terms cannot exceed 365 days.',
+            'import_license_no.unique' => 'This import license number is already assigned to another supplier.',
         ]);
+
+        $finalCountry = $isCustom ? $this->custom_country_name : $this->country;
+        $this->country = $finalCountry;
 
         Supplier::updateOrCreate(
             ['supplier_id' => $this->supplier_id],
             [
                 'supplier_code' => $this->supplier_code,
-                'supplier_name' => trim($this->supplier_name),
-                'country' => trim($this->country),
-                'currency_code' => strtoupper(trim($this->currency_code)),
+                'supplier_name' => $this->supplier_name,
+                'country' => $finalCountry,
+                'currency_code' => $this->currency_code,
                 'payment_terms_days' => (int)$this->payment_terms_days,
-                'import_license_no' => $this->import_license_no ? trim($this->import_license_no) : null,
+                'import_license_no' => $this->import_license_no,
                 'is_active' => $this->is_active,
             ]
         );
@@ -320,10 +367,16 @@ class SupplierManagement extends Component
         $allCountries = array_unique(array_merge($defaultCountries, $existingCountries));
         sort($allCountries);
 
+        $currencies = Currency::active()
+            ->orderByDesc('is_base')
+            ->orderBy('currency_code')
+            ->get(['currency_code', 'currency_name', 'symbol']);
+
         return view('livewire.master-data.supplier-management', [
             'suppliers' => $query->orderBy('supplier_id', 'desc')->paginate(10),
             'countries' => $existingCountries,
             'allCountries' => array_values($allCountries),
+            'currencies' => $currencies,
         ])->layout('layouts.app');
     }
 }

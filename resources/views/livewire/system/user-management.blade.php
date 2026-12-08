@@ -96,7 +96,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="open = false; $wire.set('isModalOpen', false)" 
+            <div 
                  class="bg-white rounded-2xl max-w-xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative"
                  style="max-width: 576px;">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
@@ -161,17 +161,16 @@
                         </div>
                     </div>
 
-                    <!-- Roles Selection -->
+                    <!-- Role Selection (Single Role) -->
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">Assign System Roles</label>
-                        <div class="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Assign System Role *</label>
+                        <select wire:model="selectedRoleId" class="min-w-0 w-full rounded-xl border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm pl-3 pr-9 truncate">
+                            <option value="">-- Select Role --</option>
                             @foreach($roles as $r)
-                                <label class="inline-flex items-center text-xs text-slate-800 font-medium cursor-pointer">
-                                    <input type="checkbox" wire:model="selectedRoleIds" value="{{ $r->role_id }}" class="rounded border-slate-300 text-rmsc-red focus:ring-rmsc-red mr-2">
-                                    {{ $r->role_name }}
-                                </label>
+                                <option value="{{ $r->role_id }}">{{ $r->role_name }}</option>
                             @endforeach
-                        </div>
+                        </select>
+                        @error('selectedRoleId') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <!-- Branch Access Selection -->
@@ -214,7 +213,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="deleteOpen = false; $wire.set('isDeleteModalOpen', false)" 
+            <div 
                  class="bg-white rounded-2xl w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all p-6 text-center mx-auto"
                  style="max-width: 440px;">
                 

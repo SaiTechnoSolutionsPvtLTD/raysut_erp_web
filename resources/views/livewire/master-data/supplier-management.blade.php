@@ -148,7 +148,7 @@
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
             {{-- FIX: removed overflow-hidden from the modal card so the country dropdown is not clipped --}}
-            <div @click.away="if (!$wire.showItemDeleteModal) { open = false; $wire.set('showModal', false); }" 
+            <div 
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative"
                  style="max-width: 672px;">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
@@ -260,7 +260,21 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Billing Currency Code *</label>
-                            <input type="text" wire:model.blur="currency_code" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-mono uppercase font-bold text-slate-800" placeholder="e.g. OMR, USD, EUR, GBP">
+                            @php
+                                $currencyOptions = $currencies->map(fn ($cur) => [
+                                    'id' => $cur->currency_code,
+                                    'label' => $cur->currency_code . ' — ' . $cur->currency_name,
+                                    'sublabel' => $cur->symbol,
+                                ])->values()->all();
+                            @endphp
+                            <x-searchable-select
+                                wire:model="currency_code"
+                                :options="$currencyOptions"
+                                :clearable="false"
+                                placeholder="Select Currency..."
+                                empty-text="No matching currencies"
+                                class="w-full h-10 rounded-xl"
+                            />
                             @error('currency_code') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -307,7 +321,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)" 
+            <div 
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

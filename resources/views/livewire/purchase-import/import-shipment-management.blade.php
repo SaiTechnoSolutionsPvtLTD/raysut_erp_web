@@ -279,7 +279,7 @@
 
                                                 <!-- Advance Stage Quick Action -->
                                                 @if($s->stage !== 'RECEIVED' && auth()->user()?->hasPermission('Purchase & Import', 'EDIT'))
-                                                <button type="button" wire:click="advanceStage({{ $s->shipment_id }})" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition active:scale-95 cursor-pointer" title="Advance to Next Stage">
+                                                <button type="button" wire:click="advanceStage({{ $s->shipment_id }})" wire:confirm="Advance shipment '{{ addslashes($s->shipment_ref) }}' to the next customs stage?" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition active:scale-95 cursor-pointer" title="Advance to Next Stage">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
                                                 </button>
                                                 @endif
@@ -337,7 +337,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-            <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showViewModal) { openModal = false; $wire.set('showModal', false); }" 
+            <div 
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative max-h-[calc(100vh-5rem)] flex flex-col my-auto"
                  style="max-width: 672px; max-height: calc(100vh - 5rem);">
                 
@@ -539,7 +539,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-            <div @click.away="openView = false; $wire.closeViewModal()" 
+            <div 
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative max-h-[calc(100vh-5rem)] flex flex-col my-auto"
                  style="max-width: 672px; max-height: calc(100vh - 5rem);">
                 
@@ -750,7 +750,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)" 
+            <div 
                  class="bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

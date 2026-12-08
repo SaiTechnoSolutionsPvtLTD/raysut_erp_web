@@ -229,7 +229,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center px-4"
              style="display: none; padding-top: 2.5rem; padding-bottom: 2.5rem;">
-            <div @click.away="$wire.closeDetailModal()"
+            <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative overflow-hidden flex flex-col"
                  style="max-width: 620px; max-height: calc(100vh - 5rem);">
                 <!-- Header -->

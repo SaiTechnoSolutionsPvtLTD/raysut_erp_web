@@ -56,11 +56,12 @@ class StockTransfers extends Component
             if (request()->has('batch_id')) {
                 $this->items[0]['batch_id'] = (string) request('batch_id');
             } elseif (request()->has('product_id')) {
-                $batch = StockBatch::where('product_id', request('product_id'))
-                    ->where('warehouse_id', request('source_warehouse_id'))
+                $stock = WarehouseStock::where('product_id', request('product_id'))
+                    ->when(request('source_warehouse_id'), fn($q) => $q->where('warehouse_id', request('source_warehouse_id')))
+                    ->where('quantity_available', '>', 0)
                     ->first();
-                if ($batch) {
-                    $this->items[0]['batch_id'] = (string) $batch->batch_id;
+                if ($stock && $stock->batch_id) {
+                    $this->items[0]['batch_id'] = (string) $stock->batch_id;
                 }
             }
             if (request()->has('quantity')) {

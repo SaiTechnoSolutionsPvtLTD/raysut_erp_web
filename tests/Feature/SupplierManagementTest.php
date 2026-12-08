@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\MasterData\SupplierManagement;
+use App\Models\Currency;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -59,6 +60,10 @@ class SupplierManagementTest extends TestCase
 
     public function test_supplier_saves_with_auto_selected_currency(): void
     {
+        Currency::firstOrCreate(
+            ['currency_code' => 'JPY'],
+            ['currency_name' => 'Japanese Yen', 'symbol' => '¥', 'decimal_places' => 0, 'is_base' => false, 'is_active' => true]
+        );
         $user = User::where('email', 'admin@rmsc.om')->firstOrFail();
 
         Livewire::actingAs($user)

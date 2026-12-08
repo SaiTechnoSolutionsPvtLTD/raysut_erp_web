@@ -212,7 +212,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-            <div @click.away="if (!$wire.showItemDeleteModal) { open = false; $wire.closeModal(); }"
+            <div
                  class="bg-white rounded-2xl max-w-5xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]"
                  style="max-width: 1024px; max-height: 90vh;">
                 
@@ -372,7 +372,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

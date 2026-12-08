@@ -31,7 +31,7 @@ class FacilityTypeManagement extends Component
     public string $type_name = '';
     public string $applies_to = 'BRANCH';
     public bool $is_active = true;
-    public int $sort_order = 0;
+    public int|string|null $sort_order = 0;
 
     #[Locked]
     public bool $is_system = false;
@@ -200,6 +200,7 @@ class FacilityTypeManagement extends Component
             $this->authorize('create', FacilityType::class);
         }
 
+        $this->sort_order = ($this->sort_order === '' || $this->sort_order === null) ? 0 : (int) $this->sort_order;
         $data = $this->validate();
         $data['type_code'] = $this->type_code;
         $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
@@ -358,7 +359,7 @@ class FacilityTypeManagement extends Component
             ->when($this->status_filter === 'active', fn ($q) => $q->where('is_active', true))
             ->when($this->status_filter === 'inactive', fn ($q) => $q->where('is_active', false))
             ->orderBy('sort_order')
-            ->orderBy('type_code')
+            ->orderBy('type_name')
             ->paginate(10);
 
         return view('livewire.system.facility-type-management', compact('facilityTypes'))

@@ -178,14 +178,49 @@
                                     $breakdowns = $locationBreakdowns[$prod->product_id] ?? [];
                                     $whWithStock = collect($breakdowns)->filter(fn($l) => !empty($l['warehouse_id']) && (((float)($l['available'] ?? 0)) > 0 || ((float)($l['sellable_available'] ?? 0)) > 0));
                                 @endphp
-                                <div x-data="{ openBreakdown: false }" class="relative">
+                                <div x-data="{
+                                        openBreakdown: false,
+                                        panelStyle: '',
+                                        toggleBreakdown() {
+                                            if (this.openBreakdown) { this.openBreakdown = false; return; }
+                                            this.openBreakdown = true;
+                                            this.$nextTick(() => this.positionPanel());
+                                        },
+                                        positionPanel() {
+                                            if (!this.openBreakdown || !this.$refs.trigger) return;
+                                            const rect = this.$refs.trigger.getBoundingClientRect();
+                                            const width = Math.min(288, window.innerWidth - 16);
+                                            // Anchor to open leftwards from trigger while staying inside viewport
+                                            let left = rect.right - width;
+                                            if (left < 8) left = Math.min(rect.left, window.innerWidth - width - 8);
+                                            if (left < 8) left = 8;
+                                            if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+                                            const spaceBelow = window.innerHeight - rect.bottom;
+                                            const spaceAbove = rect.top;
+                                            const openUp = spaceBelow < 220 && spaceAbove > spaceBelow;
+                                            const maxH = Math.max(120, Math.min(240, (openUp ? spaceAbove : spaceBelow) - 12));
+                                            let pos = `position: fixed; z-index: 9999; width: ${width}px; left: ${Math.round(left)}px; max-height: ${Math.round(maxH)}px;`;
+                                            if (openUp) {
+                                                pos += ` bottom: ${Math.round(window.innerHeight - rect.top + 4)}px; top: auto;`;
+                                            } else {
+                                                pos += ` top: ${Math.round(rect.bottom + 4)}px; bottom: auto;`;
+                                            }
+                                            this.panelStyle = pos;
+                                        }
+                                     }"
+                                     @scroll.window.capture="openBreakdown = false"
+                                     @resize.window="if (openBreakdown) positionPanel()"
+                                     @keydown.escape.window="openBreakdown = false"
+                                     @click.window="if (openBreakdown && !$refs.trigger?.contains($event.target) && !$refs.panel?.contains($event.target)) openBreakdown = false"
+                                     class="relative">
                                     <div class="flex items-center gap-1.5">
                                         <span class="{{ $prod->is_active ? 'font-bold text-slate-900' : 'font-semibold text-slate-400' }}" title="{{ $prod->is_active ? 'Total sellable across warehouses' : 'Product is Inactive' }}">
                                             {{ number_format($totAvail, 0) }}
                                         </span>
                                         @if($whWithStock->isNotEmpty())
-                                            <button type="button" 
-                                                    @click="openBreakdown = !openBreakdown" 
+                                            <button type="button"
+                                                    x-ref="trigger"
+                                                    @click.stop="toggleBreakdown()"
                                                     class="text-slate-400 hover:text-slate-700 p-0.5 rounded cursor-pointer"
                                                     title="View warehouse breakdown">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -198,28 +233,31 @@
 
                                     @if($whWithStock->isNotEmpty())
                                         <!-- Warehouse Breakdown Popover -->
-                                        <div x-show="openBreakdown" 
-                                             @click.outside="openBreakdown = false"
-                                             x-cloak
-                                             class="absolute left-0 top-full mt-1 z-30 w-72 bg-white rounded-xl shadow-lg border border-slate-200 p-2.5 text-xs text-left">
-                                            <div class="font-bold text-slate-800 text-[11px] mb-1.5 pb-1 border-b border-slate-100 flex items-center justify-between">
-                                                <span>Stock by Warehouse</span>
-                                                <span class="text-[10px] text-slate-400 font-normal">{{ $prod->baseUom?->uom_code ?? 'Units' }}</span>
-                                            </div>
-                                            <div class="space-y-1.5 max-h-48 overflow-y-auto">
-                                                @foreach($whWithStock as $loc)
-                                                    <div class="flex items-center justify-between py-0.5 text-[11px]">
-                                                        <div>
-                                                            <div class="font-semibold text-slate-800">{{ $loc['warehouse_name'] }}</div>
-                                                            <div class="text-[9px] text-slate-400 uppercase font-mono">{{ str_replace('_', ' ', $loc['warehouse_type']) }}</div>
+                                        <template x-teleport="body">
+                                            <div x-show="openBreakdown"
+                                                 x-ref="panel"
+                                                 x-cloak
+                                                 :style="panelStyle"
+                                                 class="bg-white rounded-xl shadow-xl border border-slate-200 p-2.5 text-xs text-left flex flex-col overflow-hidden">
+                                                <div class="font-bold text-slate-800 text-[11px] mb-1.5 pb-1 border-b border-slate-100 flex items-center justify-between shrink-0">
+                                                    <span>Stock by Warehouse</span>
+                                                    <span class="text-[10px] text-slate-400 font-normal">{{ $prod->baseUom?->uom_code ?? 'Units' }}</span>
+                                                </div>
+                                                <div class="space-y-1.5 overflow-y-auto flex-1 min-h-0">
+                                                    @foreach($whWithStock as $loc)
+                                                        <div class="flex items-center justify-between py-0.5 text-[11px]">
+                                                            <div>
+                                                                <div class="font-semibold text-slate-800">{{ $loc['warehouse_name'] }}</div>
+                                                                <div class="text-[9px] text-slate-400 uppercase font-mono">{{ str_replace('_', ' ', $loc['warehouse_type']) }}</div>
+                                                            </div>
+                                                            <div class="text-right">
+                                                                <x-qty-display :product="$prod" :base-qty="(int) round((float) ($loc['sellable_available'] > 0 ? $loc['sellable_available'] : $loc['available']))" :compact="true" />
+                                                            </div>
                                                         </div>
-                                                        <div class="text-right">
-                                                            <x-qty-display :product="$prod" :base-qty="(int) round((float) ($loc['sellable_available'] > 0 ? $loc['sellable_available'] : $loc['available']))" :compact="true" />
-                                                        </div>
-                                                    </div>
-                                                @endforeach
+                                                    @endforeach
+                                                </div>
                                             </div>
-                                        </div>
+                                        </template>
                                     @endif
                                 </div>
                             </td>
@@ -303,9 +341,8 @@
              x-transition:leave-end="opacity-0"
              style="display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgba(15, 23, 42, 0.6);">
 
-            <!-- Centering wrapper (click on backdrop closes) -->
-            <div @click.self="if (!$wire.showItemDeleteModal) { open = false; $wire.set('showModal', false); }"
-                 style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1rem; box-sizing: border-box;">
+            <!-- Centering wrapper -->
+            <div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1rem; box-sizing: border-box;">
 
                 <!-- Modal panel: fixed max width, header/footer pinned, body scrolls -->
                 <div class="bg-white rounded-2xl shadow-2xl border border-slate-200"
@@ -437,8 +474,8 @@
                                 </div>
                             </div>
 
-                            <!-- Row 8: Pack Size & Reorder Level -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Row 8: Pack Size, Reorder Level & Opening Stock (on create) -->
+                            <div class="grid grid-cols-1 {{ !$isEdit ? 'sm:grid-cols-3' : 'sm:grid-cols-2' }} gap-4">
                                 <div>
                                     <label class="{{ $lbl }}">Pack Size</label>
                                     <input type="text" wire:model.blur="pack_size" placeholder="e.g. 12x750ml" class="{{ $inp }}">
@@ -447,6 +484,13 @@
                                     <label class="{{ $lbl }}">Reorder Level</label>
                                     <input type="number" step="1" min="0" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.blur="reorder_level" class="{{ $inp }} font-mono" placeholder="0">
                                 </div>
+                                @if(!$isEdit)
+                                    <div>
+                                        <label class="{{ $lbl }}">Opening Stock Qty</label>
+                                        <input type="number" step="any" min="0" wire:model.blur="opening_stock" class="{{ $inp }} font-mono" placeholder="0">
+                                        @error('opening_stock') <span class="text-xs text-rose-500 mt-1 block">{{ $message }}</span> @enderror
+                                    </div>
+                                @endif
                             </div>
 
                             <!-- Row 9: Customs Duty Rate & Packing Charge -->
@@ -513,8 +557,7 @@
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0"
              style="display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 60; background: rgba(15, 23, 42, 0.6);">
-            <div @click.self="$wire.set('showItemDeleteModal', false)"
-                 style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1rem; box-sizing: border-box;">
+            <div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 1rem; box-sizing: border-box;">
                 <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
                      style="width: 100%; max-width: 400px;">
                     <div class="p-6 text-center">

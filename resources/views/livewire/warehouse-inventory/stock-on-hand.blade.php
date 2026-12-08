@@ -234,7 +234,7 @@
                                         <!-- Valuation -->
                                         <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap hidden xl:table-cell">
                                             @php
-                                                $unitCost = (float) ($stock->batch?->unit_cost ?? 0);
+                                                $unitCost = (float) ($stock->batch?->cost_per_unit ?? 0);
                                                 $valuation = $unitCost * (float) $stock->quantity_on_hand;
                                             @endphp
                                             OMR {{ number_format($valuation, 3) }}
@@ -250,7 +250,7 @@
 
                                                 <!-- Transfer to POS shop shortcut button -->
                                                 @if(isset($defaultPosWarehouse) && $defaultPosWarehouse && $stock->warehouse_id !== $defaultPosWarehouse->warehouse_id && (float) $stock->quantity_available > 0)
-                                                    <a href="{{ route('transfers', ['source_warehouse_id' => $stock->warehouse_id, 'destination_warehouse_id' => $defaultPosWarehouse->warehouse_id, 'product_id' => $stock->product_id, 'batch_id' => $stock->batch_id]) }}"
+                                                    <a href="{{ route('warehouse-inventory.transfers', ['source_warehouse_id' => $stock->warehouse_id, 'destination_warehouse_id' => $defaultPosWarehouse->warehouse_id, 'product_id' => $stock->product_id, 'batch_id' => $stock->batch_id]) }}"
                                                        class="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition inline-flex items-center gap-1"
                                                        title="Transfer stock to POS shop ({{ $defaultPosWarehouse->warehouse_name }})">
                                                         <span>Transfer to POS shop</span>
@@ -299,7 +299,7 @@
 
     <!-- VIEW DETAILS MODAL -->
     <div x-cloak x-show="openView" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0">
-        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl mx-auto overflow-hidden flex flex-col max-h-[90vh]" style="max-width: 672px; max-height: 90vh;" @click.away="openView = false; $wire.closeViewModal()">
+        <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl mx-auto overflow-hidden flex flex-col max-h-[90vh]" style="max-width: 672px; max-height: 90vh;">
             <!-- Modal Header -->
             <div class="px-6 py-4 bg-slate-50/50 border-b border-slate-100 flex items-center justify-between shrink-0">
                 <div class="flex items-center space-x-3">
@@ -390,12 +390,12 @@
                     <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between">
                         <div>
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Financial Valuation</span>
-                            <p class="text-xs text-slate-500 font-medium mt-0.5">Unit Cost: OMR {{ number_format((float)($selectedStockDetails->batch?->unit_cost ?? 0), 3) }}</p>
+                            <p class="text-xs text-slate-500 font-medium mt-0.5">Unit Cost: OMR {{ number_format((float)($selectedStockDetails->batch?->cost_per_unit ?? 0), 3) }}</p>
                         </div>
                         <div class="text-right">
                             <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total Batch Value</span>
                             <span class="font-heading font-extrabold text-xl text-rmsc-red">
-                                OMR {{ number_format(((float)($selectedStockDetails->batch?->unit_cost ?? 0)) * ((float)$selectedStockDetails->quantity_on_hand), 3) }}
+                                OMR {{ number_format(((float)($selectedStockDetails->batch?->cost_per_unit ?? 0)) * ((float)$selectedStockDetails->quantity_on_hand), 3) }}
                             </span>
                         </div>
                     </div>
@@ -438,7 +438,7 @@
          x-transition:leave-end="opacity-0 scale-95" 
          class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
          style="display: none;">
-        <div @click.away="openAction = false" 
+        <div 
              class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg mx-auto overflow-hidden transform transition-all relative flex flex-col min-h-0"
              style="max-width: 512px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
             <!-- Modal Header -->

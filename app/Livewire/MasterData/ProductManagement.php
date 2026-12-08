@@ -11,8 +11,13 @@ use App\Models\ProductGroup;
 use App\Models\ProductPricingTier;
 use App\Models\ProductSubGroup;
 use App\Models\ProductType;
+use App\Models\StockBatch;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
+use App\Models\Warehouse;
+use App\Services\PosCheckoutService;
+use App\Services\StockLedgerService;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -50,6 +55,7 @@ class ProductManagement extends Component
     public $pack_size;
     public $origin_country_code;
     public $unit_price = '';
+    public $opening_stock = '';
     public $reorder_level = 0;
     public $is_duty_free_eligible = false;
     public $customs_duty_rate_percent = '0.000';
@@ -200,6 +206,7 @@ class ProductManagement extends Component
             'pack_size' => 'nullable|string|max:50',
             'origin_country_code' => 'nullable|string|max:10',
             'unit_price' => 'nullable|numeric|min:0',
+            'opening_stock' => 'nullable|numeric|min:0',
             'reorder_level' => 'required|integer|min:0',
             'is_duty_free_eligible' => 'boolean',
             'customs_duty_rate_percent' => 'nullable|numeric|min:0|max:1000',
@@ -223,7 +230,7 @@ class ProductManagement extends Component
             'product_id', 'barcode', 'product_name', 'alt_name', 'cat_id', 'brd_id', 
             'modal_group_id', 'modal_sub_group_id', 'modal_product_type_id', 'modal_agency_id',
             'base_uom_id', 'default_uom_id', 'tax_rate_id', 'hs_code', 'pack_size', 
-            'origin_country_code', 'unit_price', 'reorder_level', 
+            'origin_country_code', 'unit_price', 'opening_stock', 'reorder_level', 
             'customs_duty_rate_percent', 'packing_charge_per_carton',
             'is_duty_free_eligible', 'is_stock_item', 'has_expiry', 'is_permit_required',
             'custom_category_name', 'isCustomCategory', 
@@ -272,6 +279,7 @@ class ProductManagement extends Component
         $this->origin_country_code = $product->origin_country_code;
         $retailTier = $product->pricingTiers->firstWhere('price_tier', 'RETAIL');
         $this->unit_price = $retailTier ? $retailTier->unit_price : '';
+        $this->opening_stock = '';
         $this->reorder_level = $this->toWholeNumber($product->reorder_level);
         $this->is_duty_free_eligible = (bool) $product->is_duty_free_eligible;
         $this->customs_duty_rate_percent = number_format((float)($product->customs_duty_rate_percent ?? 0), 3, '.', '');
@@ -362,46 +370,90 @@ class ProductManagement extends Component
 
         $this->validate();
 
-        $prodObj = Product::updateOrCreate(
-            ['product_id' => $this->product_id],
-            [
-                'sku_code' => $this->sku_code,
-                'barcode' => $this->barcode,
-                'product_name' => $this->product_name,
-                'alt_name' => $this->alt_name ?: null,
-                'category_id' => $finalCatId,
-                'brand_id' => $finalBrdId,
-                'group_id' => $this->modal_group_id ?: null,
-                'sub_group_id' => $this->modal_sub_group_id ?: null,
-                'product_type_id' => $this->modal_product_type_id ?: null,
-                'agency_id' => $this->modal_agency_id ?: null,
-                'base_uom_id' => $finalUomId,
-                'default_uom_id' => $this->default_uom_id ?: null,
-                'tax_rate_id' => $finalTaxId,
-                'hs_code' => $this->hs_code,
-                'pack_size' => $this->pack_size,
-                'origin_country_code' => $this->origin_country_code ?: null,
-                'reorder_level' => $this->reorder_level,
-                'is_duty_free_eligible' => (bool)$this->is_duty_free_eligible,
-                'customs_duty_rate_percent' => is_numeric($this->customs_duty_rate_percent) ? (float)$this->customs_duty_rate_percent : 0,
-                'packing_charge_per_carton' => is_numeric($this->packing_charge_per_carton) ? (float)$this->packing_charge_per_carton : 0,
-                'is_stock_item' => (bool)$this->is_stock_item,
-                'has_expiry' => (bool)$this->has_expiry,
-                'is_permit_required' => (bool)$this->is_permit_required,
-                'is_active' => (bool)$this->is_active,
-            ]
-        );
+        $wasEdit = (bool) $this->product_id;
+        $hasOpeningStock = ! $wasEdit
+            && $this->opening_stock !== null
+            && $this->opening_stock !== ''
+            && (float) $this->opening_stock > 0;
 
-        if ($this->unit_price !== null && $this->unit_price !== '') {
-            ProductPricingTier::updateOrCreate(
-                ['product_id' => $prodObj->product_id, 'price_tier' => 'RETAIL'],
+        $openingWarehouse = null;
+        if ($hasOpeningStock) {
+            $openingWarehouse = app(PosCheckoutService::class)->resolveSaleWarehouse()
+                ?? Warehouse::where('is_active', true)->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')->orderBy('warehouse_id')->first()
+                ?? Warehouse::where('is_active', true)->orderBy('warehouse_id')->first();
+
+            if (! $openingWarehouse) {
+                $this->addError('opening_stock', 'No active warehouse is configured to receive opening stock.');
+                return;
+            }
+        }
+
+        DB::transaction(function () use ($finalCatId, $finalBrdId, $finalUomId, $finalTaxId, $hasOpeningStock, $openingWarehouse) {
+            $prodObj = Product::updateOrCreate(
+                ['product_id' => $this->product_id],
                 [
-                    'min_quantity' => 1,
-                    'unit_price' => (float)$this->unit_price,
-                    'effective_from' => now()->toDateString(),
+                    'sku_code' => $this->sku_code,
+                    'barcode' => $this->barcode,
+                    'product_name' => $this->product_name,
+                    'alt_name' => $this->alt_name ?: null,
+                    'category_id' => $finalCatId,
+                    'brand_id' => $finalBrdId,
+                    'group_id' => $this->modal_group_id ?: null,
+                    'sub_group_id' => $this->modal_sub_group_id ?: null,
+                    'product_type_id' => $this->modal_product_type_id ?: null,
+                    'agency_id' => $this->modal_agency_id ?: null,
+                    'base_uom_id' => $finalUomId,
+                    'default_uom_id' => $this->default_uom_id ?: null,
+                    'tax_rate_id' => $finalTaxId,
+                    'hs_code' => $this->hs_code,
+                    'pack_size' => $this->pack_size,
+                    'origin_country_code' => $this->origin_country_code ?: null,
+                    'reorder_level' => $this->reorder_level,
+                    'is_duty_free_eligible' => (bool)$this->is_duty_free_eligible,
+                    'customs_duty_rate_percent' => is_numeric($this->customs_duty_rate_percent) ? (float)$this->customs_duty_rate_percent : 0,
+                    'packing_charge_per_carton' => is_numeric($this->packing_charge_per_carton) ? (float)$this->packing_charge_per_carton : 0,
+                    'is_stock_item' => (bool)$this->is_stock_item,
+                    'has_expiry' => (bool)$this->has_expiry,
+                    'is_permit_required' => (bool)$this->is_permit_required,
+                    'is_active' => (bool)$this->is_active,
                 ]
             );
-        }
+
+            if ($this->unit_price !== null && $this->unit_price !== '') {
+                ProductPricingTier::updateOrCreate(
+                    ['product_id' => $prodObj->product_id, 'price_tier' => 'RETAIL'],
+                    [
+                        'min_quantity' => 1,
+                        'unit_price' => (float)$this->unit_price,
+                        'effective_from' => now()->toDateString(),
+                    ]
+                );
+            }
+
+            if ($hasOpeningStock && $openingWarehouse) {
+                $dutyStatus = ($openingWarehouse->warehouse_type === 'DUTY_FREE_BONDED') ? 'DUTY_FREE_BONDED' : 'DUTY_PAID';
+                $batch = StockBatch::create([
+                    'batch_number' => 'OPEN-' . $prodObj->sku_code,
+                    'product_id' => $prodObj->product_id,
+                    'duty_status' => $dutyStatus,
+                ]);
+
+                app(StockLedgerService::class)->recordIntake(
+                    warehouseId: (int) $openingWarehouse->warehouse_id,
+                    productId: (int) $prodObj->product_id,
+                    batchId: (int) $batch->batch_id,
+                    quantity: (float) $this->opening_stock,
+                    meta: [
+                        'branch_id' => $openingWarehouse->branch_id ?? 1,
+                        'movement_type' => 'OPENING_BALANCE',
+                        'reference_type' => 'opening_balance',
+                        'reference_id' => (int) $prodObj->product_id,
+                        'reference_no' => 'OPEN-' . $prodObj->sku_code,
+                        'notes' => 'Opening stock entered on product creation',
+                    ]
+                );
+            }
+        });
 
         session()->flash('message', $this->isEdit ? 'Product updated successfully.' : 'Product created successfully.');
         $this->dispatch('notify', type: 'success', title: 'Product Saved', message: 'Product ' . ($this->isEdit ? 'updated' : 'created') . ' successfully.');

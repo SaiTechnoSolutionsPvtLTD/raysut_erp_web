@@ -297,6 +297,13 @@ class StockAdjustments extends Component
             ? StockBatch::with('product')->select(['batch_id', 'batch_number', 'product_id'])->orderBy('batch_id', 'desc')->get()
             : collect([]);
 
+        $batchOptions = $availableBatches->map(fn ($batch) => [
+            'id' => (string) $batch->batch_id,
+            'label' => $batch->batch_number . ' | ' . ($batch->product?->product_name ?? 'Unknown Product'),
+            'sublabel' => $batch->product?->sku_code ? 'SKU: ' . $batch->product->sku_code : null,
+            'keywords' => trim($batch->batch_number . ' ' . ($batch->product?->sku_code ?? '') . ' ' . ($batch->product?->product_name ?? '')),
+        ])->values()->all();
+
         $selectedAdjustmentDetails = ($this->showViewModal && $this->view_adjustment_id)
             ? StockAdjustment::with(['warehouse', 'approver', 'items.batch.product.uom'])->find($this->view_adjustment_id)
             : null;
@@ -311,6 +318,7 @@ class StockAdjustments extends Component
             ],
             'warehouses' => $warehouses,
             'availableBatches' => $availableBatches,
+            'batchOptions' => $batchOptions,
             'selectedAdjustmentDetails' => $selectedAdjustmentDetails,
         ])->layout('layouts.app');
     }

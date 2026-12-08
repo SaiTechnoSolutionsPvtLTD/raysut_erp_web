@@ -233,7 +233,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="open = false; $wire.closeModal()"
+            <div
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="max-width: 672px;">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -304,7 +304,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showPaymentModal', false)"
+            <div
                  class="bg-white rounded-2xl max-w-lg w-full mx-auto shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="max-width: 512px;">
                 <div class="flex items-center space-x-3 pb-3 border-b border-slate-100">
@@ -371,7 +371,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showVoidModal', false)"
+            <div
                  class="bg-white rounded-2xl max-w-md w-full mx-auto shadow-2xl border border-slate-200 p-6 space-y-4"
                  style="max-width: 448px;">
                 <div class="flex items-center space-x-3 pb-2">

@@ -1,4 +1,4 @@
-<div x-data="{ openModal: @entangle('showModal'), openView: @entangle('showViewModal') }" x-effect="document.body.style.overflow = (openModal || openView) ? 'hidden' : ''">
+<div x-data="{ openModal: @entangle('showModal'), openView: @entangle('showViewModal'), openDelete: @entangle('showDeleteModal') }" x-effect="document.body.style.overflow = (openModal || openView || openDelete) ? 'hidden' : ''">
     @php
         $productOptions = $products->map(fn($p) => [
             'id' => $p->product_id,
@@ -254,6 +254,13 @@
                                                 <button wire:click="openEditModal({{ $b->batch_id }})" class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition cursor-pointer" title="Edit Batch Dates & Duty Status">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                                 </button>
+
+                                                <!-- Delete Button -->
+                                                @can('delete', $b)
+                                                <button type="button" wire:click="confirmDeleteBatch({{ $b->batch_id }})" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer" title="Delete Stock Batch">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                                </button>
+                                                @endcan
                                             </div>
                                         </td>
                                     </tr>
@@ -294,7 +301,7 @@
          x-transition:leave-end="opacity-0 scale-95" 
          class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
          style="display: none;">
-        <div @click.away="openModal = false; $wire.closeModal()" 
+        <div 
              class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg mx-auto overflow-hidden transform transition-all relative flex flex-col min-h-0"
              style="max-width: 512px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
             <!-- Modal Header -->
@@ -402,7 +409,7 @@
          x-transition:leave-end="opacity-0 scale-95" 
          class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
          style="display: none;">
-        <div @click.away="openView = false; $wire.closeViewModal()" 
+        <div 
              class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl mx-auto overflow-hidden transform transition-all relative flex flex-col min-h-0"
              style="max-width: 672px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
             <!-- Modal Header -->
@@ -554,4 +561,34 @@
             </div>
         </div>
     </div>
+
+    <!-- Batch Delete Confirmation Modal -->
+    <template x-teleport="body">
+        <div x-show="openDelete"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             @keydown.escape.window="openDelete = false; $wire.set('showDeleteModal', false)"
+             class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
+                 style="max-width: 400px;">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    </div>
+                    <h3 class="font-heading text-base font-bold text-slate-900 mb-1">Delete Stock Batch?</h3>
+                    <p class="text-xs text-slate-500 mb-6">Are you sure you want to delete batch <span class="font-mono font-bold text-slate-800">"{{ $batchToDeleteNumber }}"</span>? This action cannot be undone.</p>
+
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" @click="openDelete = false; $wire.set('showDeleteModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
+                        <button type="button" wire:click="executeDeleteBatch" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer">Delete Batch</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
 </div>

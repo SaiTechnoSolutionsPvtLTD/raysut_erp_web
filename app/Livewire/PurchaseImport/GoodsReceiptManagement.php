@@ -727,7 +727,7 @@ class GoodsReceiptManagement extends Component
             $summaryMsg .= ' Stock alerts: ' . implode(' | ', $levelNotes);
         }
 
-        session()->flash('message', $summaryMsg);
+        $this->dispatch('notify', type: 'success', title: $this->isEdit ? 'GRN Updated' : 'GRN Posted', message: $summaryMsg);
         $this->showModal = false;
     }
 
@@ -807,7 +807,7 @@ class GoodsReceiptManagement extends Component
             ]
         );
 
-        session()->flash('message', "GRN voucher deleted and PO balance restored.");
+        $this->dispatch('notify', type: 'success', title: 'GRN Deleted', message: 'GRN voucher deleted and PO balance restored.');
     }
 
     public function render()

@@ -243,8 +243,22 @@ class GroceryPosController extends PosController
             'buyer_name' => 'nullable|string|max:150',
             'buyer_vat_no' => 'nullable|string|max:30',
         ], [
+            'cart.required' => 'Please add at least one product to the cart.',
+            'cart.min' => 'Please add at least one product to the cart.',
+            'cart.*.product_id.exists' => 'Selected product could not be found.',
             'cart.*.quantity.integer' => 'Quantity must be a whole number.',
             'cart.*.quantity.min' => 'Quantity must be at least 1.',
+            'cart.*.entered_quantity.integer' => 'Quantity must be a whole number.',
+            'cart.*.entered_quantity.min' => 'Quantity must be at least 1.',
+            'payment.method.required' => 'Please select a payment method.',
+            'payment.method.in' => 'Payment method must be Cash, Card, or Split.',
+            'payment.cash_amount.numeric' => 'Cash amount must be a valid number.',
+            'payment.cash_amount.min' => 'Cash amount cannot be negative.',
+            'payment.card_amount.numeric' => 'Card amount must be a valid number.',
+            'payment.card_amount.min' => 'Card amount cannot be negative.',
+            'payment.card_reference.max' => 'Card approval reference must not exceed 100 characters.',
+            'buyer_name.max' => 'Buyer name must not exceed 150 characters.',
+            'buyer_vat_no.max' => 'Buyer VAT number must not exceed 30 characters.',
         ]);
 
         $user = auth()->user();
@@ -303,6 +317,12 @@ class GroceryPosController extends PosController
                 'grand_total' => (float) $sale->grand_total,
                 'change_given' => (float) $sale->change_given,
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'errors' => $e->errors(),
+            ], 422);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,

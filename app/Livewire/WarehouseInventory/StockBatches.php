@@ -2,16 +2,29 @@
 
 namespace App\Livewire\WarehouseInventory;
 
+use App\Models\AuditLog;
+use App\Models\DeliveryNoteItem;
+use App\Models\DutyPaidConversionItem;
+use App\Models\GoodsReceiptItem;
 use App\Models\Product;
+use App\Models\RetailSaleItem;
+use App\Models\SalesInvoiceItem;
+use App\Models\SalesOrderItem;
+use App\Models\StockAdjustmentItem;
 use App\Models\StockBatch;
+use App\Models\StockLedger;
+use App\Models\StockTransferItem;
+use App\Models\WarehouseStock;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class StockBatches extends Component
 {
-    use WithPagination;
+    use AuthorizesRequests, WithPagination;
 
     // Filter properties
     public string $search = '';
@@ -27,6 +40,11 @@ class StockBatches extends Component
     // View Details Modal State
     public bool $showViewModal = false;
     public ?int $view_batch_id = null;
+
+    // Delete Confirmation Modal State
+    public bool $showDeleteModal = false;
+    public ?int $batchToDeleteId = null;
+    public string $batchToDeleteNumber = '';
 
     // Form fields
     public string $batch_number = '';
@@ -159,6 +177,93 @@ class StockBatches extends Component
     {
         $this->showViewModal = false;
         $this->view_batch_id = null;
+    }
+
+    public function confirmDeleteBatch(int $batchId): void
+    {
+        $batch = StockBatch::findOrFail($batchId);
+        $this->authorize('delete', $batch);
+
+        $this->batchToDeleteId = $batch->batch_id;
+        $this->batchToDeleteNumber = (string) $batch->batch_number;
+        $this->showDeleteModal = true;
+    }
+
+    public function executeDeleteBatch(): void
+    {
+        if (! $this->batchToDeleteId) {
+            return;
+        }
+
+        $batch = StockBatch::find($this->batchToDeleteId);
+        $this->showDeleteModal = false;
+
+        if (! $batch) {
+            $this->reset(['batchToDeleteId', 'batchToDeleteNumber']);
+            return;
+        }
+
+        $this->authorize('delete', $batch);
+
+        $reasons = [];
+        if (StockLedger::where('batch_id', $batch->batch_id)->exists()) {
+            $reasons[] = 'stock movements';
+        }
+        if (
+            RetailSaleItem::where('batch_id', $batch->batch_id)->exists()
+            || SalesOrderItem::where('batch_id', $batch->batch_id)->exists()
+            || DeliveryNoteItem::where('batch_id', $batch->batch_id)->exists()
+            || SalesInvoiceItem::where('batch_id', $batch->batch_id)->exists()
+        ) {
+            $reasons[] = 'sales transactions';
+        }
+        if (
+            DutyPaidConversionItem::where('batch_id', $batch->batch_id)->exists()
+            || StockTransferItem::where('batch_id', $batch->batch_id)->exists()
+            || StockAdjustmentItem::where('batch_id', $batch->batch_id)->exists()
+            || GoodsReceiptItem::where('batch_id', $batch->batch_id)->exists()
+        ) {
+            $reasons[] = 'warehouse documents';
+        }
+        if (
+            WarehouseStock::where('batch_id', $batch->batch_id)
+                ->where(fn ($q) => $q->where('quantity_on_hand', '>', 0)->orWhere('quantity_reserved', '>', 0))
+                ->exists()
+        ) {
+            $reasons[] = 'on-hand warehouse stock';
+        }
+
+        if (! empty($reasons)) {
+            $this->dispatch(
+                'notify',
+                type: 'error',
+                title: 'Cannot Delete Batch',
+                message: "Cannot delete batch '{$batch->batch_number}' because it has recorded " . implode(', ', $reasons) . '.'
+            );
+            $this->reset(['batchToDeleteId', 'batchToDeleteNumber']);
+            return;
+        }
+
+        $batchId = $batch->batch_id;
+        $batchNumber = $batch->batch_number;
+
+        DB::transaction(function () use ($batch) {
+            WarehouseStock::where('batch_id', $batch->batch_id)->delete();
+            $batch->delete();
+        });
+
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'module_name' => 'Warehouse & Inventory',
+            'action' => 'DELETE',
+            'record_table' => 'stock_batches',
+            'record_id' => $batchId,
+            'details_json' => ['batch_number' => $batchNumber],
+            'ip_address' => request()->ip(),
+        ]);
+
+        $this->reset(['batchToDeleteId', 'batchToDeleteNumber']);
+        $this->dispatch('notify', type: 'success', title: 'Batch Deleted', message: "Stock batch '{$batchNumber}' deleted successfully.");
     }
 
     public function render()

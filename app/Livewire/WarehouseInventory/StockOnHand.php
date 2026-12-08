@@ -143,16 +143,18 @@ class StockOnHand extends Component
         $stocks = WarehouseStock::with(['warehouse', 'product.category', 'product.uom', 'batch.sourceGrn'])
             ->when($this->search, function ($q) {
                 $s = '%' . $this->search . '%';
-                return $q->whereHas('product', function ($pq) use ($s) {
-                    $pq->where('product_name', 'like', $s)
-                        ->orWhere('sku_code', 'like', $s)
-                        ->orWhereHas('category', function ($cq) use ($s) {
-                            $cq->where('category_name', 'like', $s);
-                        });
-                })->orWhereHas('batch', function ($bq) use ($s) {
-                    $bq->where('batch_number', 'like', $s);
-                })->orWhereHas('warehouse', function ($wq) use ($s) {
-                    $wq->where('warehouse_name', 'like', $s)->orWhere('warehouse_code', 'like', $s);
+                return $q->where(function ($sq) use ($s) {
+                    $sq->whereHas('product', function ($pq) use ($s) {
+                        $pq->where('product_name', 'like', $s)
+                            ->orWhere('sku_code', 'like', $s)
+                            ->orWhereHas('category', function ($cq) use ($s) {
+                                $cq->where('category_name', 'like', $s);
+                            });
+                    })->orWhereHas('batch', function ($bq) use ($s) {
+                        $bq->where('batch_number', 'like', $s);
+                    })->orWhereHas('warehouse', function ($wq) use ($s) {
+                        $wq->where('warehouse_name', 'like', $s)->orWhere('warehouse_code', 'like', $s);
+                    });
                 });
             })
             ->when($this->warehouse_id, function ($q) {

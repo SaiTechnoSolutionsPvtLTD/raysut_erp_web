@@ -264,8 +264,8 @@ class TaxVatManagement extends Component
         });
 
         $this->showModal = false;
-        session()->flash('message', $isEdit ? "Tax rate '{$this->tax_name}' updated successfully." : "Tax rate '{$this->tax_name}' created successfully.");
-        $this->dispatch('toast', message: $isEdit ? 'Tax rate updated successfully.' : 'Tax rate created successfully.', type: 'success');
+        $msg = $isEdit ? "Tax rate '{$this->tax_name}' updated successfully." : "Tax rate '{$this->tax_name}' created successfully.";
+        $this->dispatch('notify', type: 'success', title: $isEdit ? 'Tax Rate Updated' : 'Tax Rate Created', message: $msg);
     }
 
     public function confirmDeleteTax(int $id): void
@@ -292,7 +292,7 @@ class TaxVatManagement extends Component
         if ($tax->products_count > 0) {
             $this->showDeleteModal = false;
             session()->flash('error', "Cannot delete tax rate '{$tax->tax_name}' because it is assigned to {$tax->products_count} existing product(s). You can deactivate it instead.");
-            $this->dispatch('toast', message: "Cannot delete tax rate '{$tax->tax_name}'. It is in use.", type: 'error');
+            $this->dispatch('notify', type: 'error', title: 'Cannot Delete Tax Rate', message: "Cannot delete tax rate '{$tax->tax_name}' because it is assigned to {$tax->products_count} product(s).");
             return;
         }
 
@@ -312,8 +312,7 @@ class TaxVatManagement extends Component
         $this->showDeleteModal = false;
         $this->taxToDeleteId = null;
 
-        session()->flash('message', "Tax rate '{$name}' was successfully deleted.");
-        $this->dispatch('toast', message: "Tax rate '{$name}' deleted successfully.", type: 'warning');
+        $this->dispatch('notify', type: 'success', title: 'Tax Rate Deleted', message: "Tax rate '{$name}' deleted successfully.");
     }
 
     public function deactivateTax(int $id): void
@@ -341,8 +340,7 @@ class TaxVatManagement extends Component
         $this->showDeleteModal = false;
         $this->taxToDeleteId = null;
 
-        session()->flash('message', "Tax rate '{$tax->tax_name}' has been deactivated.");
-        $this->dispatch('toast', message: "Tax rate '{$tax->tax_name}' deactivated.", type: 'success');
+        $this->dispatch('notify', type: 'success', title: 'Tax Rate Deactivated', message: "Tax rate '{$tax->tax_name}' has been deactivated.");
     }
 
     public function toggleTaxStatus(int $id): void
@@ -369,7 +367,7 @@ class TaxVatManagement extends Component
         ]);
 
         $statusText = $newActive ? 'activated' : 'deactivated';
-        session()->flash('message', "Tax rate '{$tax->tax_name}' {$statusText}.");
+        $this->dispatch('notify', type: 'success', title: $newActive ? 'Tax Rate Activated' : 'Tax Rate Deactivated', message: "Tax rate '{$tax->tax_name}' {$statusText}.");
     }
 
     public function setAsDefault(int $id): void
@@ -394,8 +392,7 @@ class TaxVatManagement extends Component
             ]);
         });
 
-        session()->flash('message', 'Tax rate has been set as the system default.');
-        $this->dispatch('toast', message: 'Default tax rate updated.', type: 'success');
+        $this->dispatch('notify', type: 'success', title: 'Default Tax Rate Updated', message: 'Tax rate has been set as the system default.');
     }
 
     public function clearFilters(): void

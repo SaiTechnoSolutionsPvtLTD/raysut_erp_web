@@ -391,7 +391,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 pt-10 sm:pt-14 pb-8 sm:pb-12"
              style="display: none;">
-            <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showViewModal) { openModal = false; $wire.set('showModal', false); }" 
+            <div 
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative max-h-[90vh] flex flex-col my-auto"
                  style="max-width: 960px; max-height: 90vh;">
                 
@@ -833,7 +833,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 pt-10 sm:pt-14 pb-8 sm:pb-12"
              style="display: none;">
-            <div @click.away="openView = false; $wire.closeViewModal()" 
+            <div 
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative max-h-[90vh] flex flex-col my-auto"
                  style="max-width: 860px; max-height: 90vh;">
                 @if($selectedPoDetails)
@@ -1106,7 +1106,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)" 
+            <div 
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

@@ -155,7 +155,11 @@
                                         : 'bg-slate-100 text-slate-600 border border-slate-200';
                                 @endphp
                                 @if(auth()->user()?->hasPermission('Branch & Shift Operations', 'EDIT'))
-                                    <button type="button" wire:click="toggleStatus({{ $cnt->counter_id }})" title="Click to toggle status" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer {{ $statusClasses }}">
+                                    <button type="button"
+                                            wire:click="toggleStatus({{ $cnt->counter_id }})"
+                                            @if(! $cnt->is_active) wire:confirm="Activate POS Counter '{{ addslashes($cnt->counter_name) }}'?" @endif
+                                            title="Click to toggle status"
+                                            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer {{ $statusClasses }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ $cnt->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
                                         {{ $cnt->is_active ? 'Active' : 'Inactive' }}
                                     </button>
@@ -207,7 +211,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="if (!$wire.showItemDeleteModal) { open = false; $wire.set('showModal', false); }" 
+            <div 
                  class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative"
                  style="max-width: 672px;">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
@@ -328,7 +332,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)" 
+            <div 
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

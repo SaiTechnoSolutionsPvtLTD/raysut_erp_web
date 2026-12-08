@@ -24,19 +24,6 @@
         </div>
     </div>
 
-    <!-- Alert Notifications -->
-    @if(session()->has('message'))
-        <div class="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800 flex items-center justify-between shadow-xs">
-            <div class="flex items-center space-x-2">
-                <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span>{{ session('message') }}</span>
-            </div>
-            <button type="button" onclick="this.parentElement.remove()" class="text-emerald-600 hover:text-emerald-800 cursor-pointer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-        </div>
-    @endif
-
     <!-- Metric Summary Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- Metric 1: Total GRNs -->
@@ -275,7 +262,7 @@
              class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
              {{-- Fixed-height card: header + footer stay pinned, only the body scrolls (scrollbar on the right) --}}
-             <div @click.away="if (!$wire.showItemDeleteModal && !$wire.showViewModal) { openModal = false; $wire.set('showModal', false); }" 
+             <div 
                   class="bg-white rounded-2xl max-w-5xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
                   style="max-width: 1024px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
                 
@@ -564,7 +551,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
-             <div @click.away="openView = false; $wire.closeViewModal()" 
+             <div 
                   class="bg-white rounded-2xl max-w-4xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden transform transition-all relative flex flex-col min-h-0"
                   style="max-width: 900px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
                 
@@ -729,7 +716,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showItemDeleteModal', false)" 
+            <div 
                  class="bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">

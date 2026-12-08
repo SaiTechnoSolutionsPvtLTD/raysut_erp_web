@@ -1,6 +1,6 @@
-<div class="space-y-6">
+<div class="space-y-3">
     <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-4">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200/80 pb-3">
         <div>
             <h1 class="font-heading font-bold text-xl text-slate-900 leading-tight">Master Data Lookups</h1>
             <p class="text-xs text-slate-500 mt-0.5">Manage classification codes, product categories, groups, agencies, and operational terms</p>
@@ -60,19 +60,27 @@
     </div>
 
     <!-- Filter & Search Toolbar -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="relative flex-1 max-w-md">
-            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-            </svg>
+    <div class="flex flex-wrap items-center justify-between gap-2.5 bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div class="relative flex-1 min-w-[200px] max-w-md">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 z-10">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+            </div>
             <input type="text"
                    wire:model.live.debounce.300ms="search"
                    placeholder="Search by code or name..."
-                   class="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition" />
+                   style="padding-left: 2.5rem !important;"
+                   class="w-full h-9 !pl-10 pr-8 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition" />
+            @if($search)
+                <button wire:click="$set('search', '')" type="button" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer" title="Clear search">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            @endif
         </div>
-        <div class="flex items-center space-x-2">
+        <div class="flex items-center gap-2 shrink-0">
             <select wire:model.live="statusFilter"
-                    class="text-xs rounded-xl border border-slate-200 py-1.5 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition">
+                    class="h-9 py-0 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-9 cursor-pointer truncate">
                 <option value="">All Statuses</option>
                 <option value="active">Active Only</option>
                 <option value="inactive">Inactive Only</option>
@@ -185,8 +193,7 @@
          class="fixed inset-0 z-50 overflow-y-auto"
          style="display: none;"
          x-cloak>
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-             @click="open = false; $wire.set('showModal', false)"></div>
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
 
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="relative w-full max-w-xl rounded-2xl bg-white shadow-2xl transition-all border border-slate-200">
@@ -255,7 +262,7 @@
                                                 class="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition">
                                             <option value="">None / Default</option>
                                             @foreach($taxRates as $tr)
-                                                <option value="{{ $tr->tax_code }}">{{ $tr->tax_code }} ({{ $tr->tax_name }} - {{ $tr->tax_rate }}%)</option>
+                                                <option value="{{ $tr->tax_code }}">{{ $tr->tax_code }} ({{ $tr->tax_name }} - {{ $tr->rate_percent }}%)</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -346,8 +353,7 @@
          class="fixed inset-0 z-50 overflow-y-auto"
          style="display: none;"
          x-cloak>
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-             @click="open = false; $wire.set('showDeleteModal', false)"></div>
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
 
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="relative w-full max-w-md rounded-2xl bg-white shadow-2xl transition-all border border-slate-200 p-6 space-y-4">

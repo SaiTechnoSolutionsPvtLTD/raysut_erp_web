@@ -277,7 +277,7 @@
          x-transition:leave-end="opacity-0 scale-95" 
          class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
          style="display: none;">
-        <div @click.away="openModal = false; $wire.closeModal()" 
+        <div 
              class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg mx-auto overflow-hidden transform transition-all relative flex flex-col min-h-0"
              style="max-width: 512px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
             <!-- Modal Header -->
@@ -361,18 +361,17 @@
                                     @php
                                         $variance = (float)($item['variance_quantity'] ?? 0);
                                     @endphp
-                                    <div class="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5">
+                                    <div wire:key="stock-adjustment-item-{{ $index }}" class="p-3 bg-white border border-slate-200 rounded-xl space-y-2.5">
                                         <!-- Batch Selection -->
                                         <div>
                                             <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stock Batch *</label>
-                                            <select wire:model.live="items.{{ $index }}.batch_id" class="min-w-0 w-full h-9 pl-3 pr-9 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rmsc-red/10 focus:border-rmsc-red text-slate-800 font-medium transition cursor-pointer truncate">
-                                                <option value="">-- Select Batch to Count --</option>
-                                                @foreach($availableBatches as $batch)
-                                                    <option value="{{ $batch->batch_id }}">
-                                                        {{ $batch->batch_number }} | {{ $batch->product?->product_name }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
+                                            <x-searchable-select
+                                                wire:model.live="items.{{ $index }}.batch_id"
+                                                :options="$batchOptions"
+                                                placeholder="-- Select Batch to Count --"
+                                                empty-text="No matching stock batches"
+                                                class="w-full h-9 rounded-lg bg-slate-50"
+                                            />
                                             @error("items.{$index}.batch_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                         </div>
 
@@ -441,7 +440,7 @@
          x-transition:leave-end="opacity-0 scale-95" 
          class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
          style="display: none;">
-        <div @click.away="openView = false; $wire.closeViewModal()" 
+        <div 
              class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl mx-auto overflow-hidden transform transition-all relative flex flex-col min-h-0"
              style="max-width: 576px; max-height: calc(100vh - 3rem); max-height: calc(100dvh - 3rem);">
             

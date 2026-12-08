@@ -29,6 +29,7 @@
                 newCustomerForm: { name: '', phone: '' },
                 newCustomerSubmitting: false,
                 newCustomerError: null,
+                newCustomerFieldErrors: {},
 
                 // Promotions Preview State
                 appliedPromotions: [],
@@ -111,6 +112,8 @@
                 cardRefInput: '',
                 isSubmittingCheckout: false,
                 checkoutError: null,
+                paymentFieldErrors: {},
+                permitFieldErrors: {},
 
                 init() {
                     // Task 1: Focus scanner input on load
@@ -595,18 +598,34 @@
                 openNewCustomerModal() {
                     this.newCustomerForm = { name: '', phone: '' };
                     this.newCustomerError = null;
+                    this.newCustomerFieldErrors = {};
+                    this.newCustomerSubmitting = false;
                     this.showNewCustomerModal = true;
                 },
 
                 async submitQuickCustomer() {
                     const name = (this.newCustomerForm.name || '').trim();
+                    const phone = (this.newCustomerForm.phone || '').trim();
+                    const fieldErrors = {};
+
                     if (!name) {
-                        this.newCustomerError = 'Customer name is required.';
+                        fieldErrors.customer_name = 'Customer full name is required.';
+                    } else if (name.length > 150) {
+                        fieldErrors.customer_name = 'Customer full name must not exceed 150 characters.';
+                    }
+                    if (phone.length > 30) {
+                        fieldErrors.phone = 'Phone number must not exceed 30 characters.';
+                    }
+
+                    if (Object.keys(fieldErrors).length > 0) {
+                        this.newCustomerFieldErrors = fieldErrors;
+                        this.newCustomerError = Object.values(fieldErrors)[0];
                         return;
                     }
 
                     this.newCustomerSubmitting = true;
                     this.newCustomerError = null;
+                    this.newCustomerFieldErrors = {};
                     try {
                         const res = await fetch(this.customerQuickCreateUrl, {
                             method: 'POST',
@@ -618,7 +637,7 @@
                             },
                             body: JSON.stringify({
                                 customer_name: name,
-                                phone: (this.newCustomerForm.phone || '').trim() || null
+                                phone: phone || null
                             })
                         });
 
@@ -631,8 +650,17 @@
                                 phone: data.customer.phone
                             };
                             this.showNewCustomerModal = false;
+                            this.newCustomerError = null;
+                            this.newCustomerFieldErrors = {};
                             this.triggerToast(`Customer ${data.customer.customer_name} created & selected`, 'success');
                         } else {
+                            if (data.errors && typeof data.errors === 'object') {
+                                const mapped = {};
+                                Object.entries(data.errors).forEach(([k, v]) => {
+                                    mapped[k] = Array.isArray(v) ? v[0] : String(v);
+                                });
+                                this.newCustomerFieldErrors = mapped;
+                            }
                             this.newCustomerError = data.error || data.message || 'Failed to create customer.';
                         }
                     } catch (e) {
@@ -855,6 +883,13 @@
                     this.freeLines = [];
                     this.lineDiscounts = {};
                     this.promoDiscountTotal = 0;
+                    clearTimeout(this.barcodeErrorTimer);
+                    this.barcodeError = null;
+                    this.checkoutError = null;
+                    this.paymentFieldErrors = {};
+                    this.permitFieldErrors = {};
+                    this.newCustomerError = null;
+                    this.newCustomerFieldErrors = {};
                     this.focusBarcodeInput(true);
                 },
 
@@ -1038,12 +1073,30 @@
                     const cid = (this.permitForm.civil_id || '').trim();
                     const name = (this.permitForm.holder_name || '').trim();
                     const rem = this.permitForm.remaining_amount;
-                    if (!cid || !name || rem === '' || rem === null || rem === undefined) return false;
+                    if (!cid || !/^\d{6,12}$/.test(cid) || !name || rem === '' || rem === null || rem === undefined) return false;
+                    if (isNaN(Number(rem)) || Number(rem) < 0) return false;
                     if (!this.permitForm.attested) return false;
                     if (this.isQuotaExceeded) return false;
                     if (this.isPermitExpired) return false;
                     if (this.isPermitDateInvalid) return false;
                     return true;
+                },
+
+                getPermitFieldError(field) {
+                    if (this.permitFieldErrors && this.permitFieldErrors[field]) {
+                        return this.permitFieldErrors[field];
+                    }
+                    if (field === 'civil_id') {
+                        const cid = (this.permitForm.civil_id || '').trim();
+                        if (cid && !/^\d{6,12}$/.test(cid)) return 'Civil ID must be 6 to 12 digits.';
+                    }
+                    if (field === 'remaining_amount') {
+                        const rem = this.permitForm.remaining_amount;
+                        if (rem !== '' && rem !== null && (isNaN(Number(rem)) || Number(rem) < 0)) {
+                            return 'Remaining quota must be a non-negative amount.';
+                        }
+                    }
+                    return null;
                 },
 
                 get permitState() {
@@ -1058,9 +1111,24 @@
                     return c ? '••••' + c.slice(-4) : '';
                 },
 
-                // Task 2: Block checkout if any CAN line has empty or zero quantity
+                getLineError(item) {
+                    const eq = Number(item.entered_qty ?? item.qty ?? 0);
+                    if (!eq || !Number.isInteger(eq) || eq < 1) {
+                        return 'Quantity must be a whole number of at least 1.';
+                    }
+                    if (item.is_stock_item !== false && item.stock !== undefined && this.getItemQty(item) > Number(item.stock)) {
+                        return 'Cannot exceed available stock (' + item.stock + ')';
+                    }
+                    return null;
+                },
+
+                // Task 2: Block checkout if any CAN or other line has empty, zero or non-integer quantity
                 get hasInvalidCanQty() {
-                    return this.cart.some(item => item.uom_code === 'CAN' && (!item.qty || parseInt(item.qty, 10) < 1));
+                    return this.cart.some(item => {
+                        const eq = Number(item.entered_qty ?? item.qty ?? 0);
+                        if (item.uom_code === 'CAN' && (!item.qty || parseInt(item.qty, 10) < 1)) return true;
+                        return !eq || !Number.isInteger(eq) || eq < 1;
+                    });
                 },
 
                 get hasExceededStock() {
@@ -1084,6 +1152,11 @@
                 },
 
                 markFieldEdited(fieldName) {
+                    if (this.permitFieldErrors && this.permitFieldErrors[fieldName]) {
+                        const next = { ...this.permitFieldErrors };
+                        delete next[fieldName];
+                        this.permitFieldErrors = next;
+                    }
                     if (this.screenshotToken && this.initialExtracted[fieldName] !== undefined) {
                         const current = String(this.permitForm[fieldName] ?? '').trim();
                         const initial = String(this.initialExtracted[fieldName] ?? '').trim();
@@ -1296,6 +1369,19 @@
                     this.showPermitModal = false;
                 },
 
+                setPaymentMethod(method) {
+                    this.paymentMethod = method;
+                    this.checkoutError = null;
+                    this.paymentFieldErrors = {};
+                    if (method === 'CASH') {
+                        this.cashTendered = Number(this.grandTotal.toFixed(3));
+                        this.cardTendered = 0;
+                    } else if (method === 'CARD') {
+                        this.cashTendered = 0;
+                        this.cardTendered = Number(this.grandTotal.toFixed(3));
+                    }
+                },
+
                 openPaymentModal() {
                     if (!this.canProceedToPayment) {
                         if (this.permitState === 'REQUIRED') this.showPermitModal = true;
@@ -1305,22 +1391,79 @@
                     this.cashTendered = Number(this.grandTotal.toFixed(3));
                     this.cardTendered = 0;
                     this.checkoutError = null;
+                    this.paymentFieldErrors = {};
                     this.showPaymentModal = true;
                 },
 
                 get changeDue() {
-                    return this.cashTendered - this.grandTotal;
+                    const cash = Number(this.cashTendered);
+                    return (isNaN(cash) ? 0 : cash) - this.grandTotal;
+                },
+
+                get cashPaymentError() {
+                    if (this.paymentFieldErrors['payment.cash_amount']) return this.paymentFieldErrors['payment.cash_amount'];
+                    if (this.paymentMethod !== 'CASH') return null;
+                    if (this.cashTendered === '' || this.cashTendered === null || isNaN(Number(this.cashTendered))) {
+                        return 'Cash tendered is required.';
+                    }
+                    const cash = Number(this.cashTendered);
+                    if (cash < 0) return 'Cash amount cannot be negative.';
+                    if (Math.round(cash * 1000) < Math.round(this.grandTotal * 1000)) {
+                        return 'Cash tendered must be at least OMR ' + this.grandTotal.toFixed(3) + '.';
+                    }
+                    return null;
+                },
+
+                get splitCashError() {
+                    if (this.paymentFieldErrors['payment.cash_amount']) return this.paymentFieldErrors['payment.cash_amount'];
+                    if (this.paymentMethod !== 'SPLIT') return null;
+                    if (this.cashTendered !== '' && this.cashTendered !== null && (isNaN(Number(this.cashTendered)) || Number(this.cashTendered) < 0)) {
+                        return 'Cash amount cannot be negative.';
+                    }
+                    return null;
+                },
+
+                get splitCardError() {
+                    if (this.paymentFieldErrors['payment.card_amount']) return this.paymentFieldErrors['payment.card_amount'];
+                    if (this.paymentMethod !== 'SPLIT') return null;
+                    if (this.cardTendered !== '' && this.cardTendered !== null && (isNaN(Number(this.cardTendered)) || Number(this.cardTendered) < 0)) {
+                        return 'Card amount cannot be negative.';
+                    }
+                    return null;
+                },
+
+                get splitTotalError() {
+                    if (this.paymentMethod !== 'SPLIT' || this.splitCashError || this.splitCardError) return null;
+                    const cash = Number(this.cashTendered || 0);
+                    const card = Number(this.cardTendered || 0);
+                    if (Math.round((cash + card) * 1000) < Math.round(this.grandTotal * 1000)) {
+                        return 'Combined Cash + Card must be at least OMR ' + this.grandTotal.toFixed(3) + '.';
+                    }
+                    return null;
+                },
+
+                get cardRefError() {
+                    if (this.paymentFieldErrors['payment.card_reference']) return this.paymentFieldErrors['payment.card_reference'];
+                    if ((this.cardRefInput || '').length > 100) return 'Card approval reference must not exceed 100 characters.';
+                    return null;
                 },
 
                 get isTenderValid() {
+                    if (this.cardRefError) return false;
+                    const dueFils = Math.round(this.grandTotal * 1000);
                     if (this.paymentMethod === 'CASH') {
-                        return this.cashTendered >= (this.grandTotal - 0.001);
+                        if (this.cashTendered === '' || this.cashTendered === null || isNaN(Number(this.cashTendered))) return false;
+                        const cash = Number(this.cashTendered);
+                        return cash >= 0 && Math.round(cash * 1000) >= dueFils;
                     }
                     if (this.paymentMethod === 'CARD') {
                         return true;
                     }
                     if (this.paymentMethod === 'SPLIT') {
-                        return (this.cashTendered + this.cardTendered) >= (this.grandTotal - 0.001);
+                        const cash = Number(this.cashTendered === '' || this.cashTendered === null ? 0 : this.cashTendered);
+                        const card = Number(this.cardTendered === '' || this.cardTendered === null ? 0 : this.cardTendered);
+                        if (isNaN(cash) || isNaN(card) || cash < 0 || card < 0) return false;
+                        return Math.round((cash + card) * 1000) >= dueFils;
                     }
                     return false;
                 },
@@ -1330,6 +1473,11 @@
 
                     this.isSubmittingCheckout = true;
                     this.checkoutError = null;
+                    this.paymentFieldErrors = {};
+                    this.permitFieldErrors = {};
+
+                    const cashVal = Number(this.cashTendered || 0);
+                    const cardVal = Number(this.cardTendered || 0);
 
                     // Checkout payload sends quantity as whole number, entered units, and customer ID
                     const payload = {
@@ -1345,9 +1493,9 @@
                         customer_id: this.selectedCustomer?.id || null,
                         payment: {
                             method: this.paymentMethod,
-                            cash_amount: this.paymentMethod === 'CARD' ? 0 : this.cashTendered,
-                            card_amount: this.paymentMethod === 'CASH' ? 0 : (this.paymentMethod === 'CARD' ? this.grandTotal : this.cardTendered),
-                            card_reference: this.cardRefInput || null,
+                            cash_amount: this.paymentMethod === 'CARD' ? 0 : (isNaN(cashVal) ? 0 : cashVal),
+                            card_amount: this.paymentMethod === 'CASH' ? 0 : (this.paymentMethod === 'CARD' ? Number(this.grandTotal.toFixed(3)) : (isNaN(cardVal) ? 0 : cardVal)),
+                            card_reference: (this.cardRefInput || '').trim() || null,
                         },
                         counter_id: this.counterId,
                         sale_channel: this.isGrocery ? 'GROCERY' : 'RETAIL',
@@ -1409,6 +1557,20 @@
                                 window.location.href = data.receipt_url;
                             }
                         } else {
+                            if (data.errors && typeof data.errors === 'object') {
+                                const payErrs = {};
+                                const permitErrs = {};
+                                Object.entries(data.errors).forEach(([k, v]) => {
+                                    const msg = Array.isArray(v) ? v[0] : String(v);
+                                    if (k.startsWith('payment.')) {
+                                        payErrs[k] = msg;
+                                    } else {
+                                        permitErrs[k] = msg;
+                                    }
+                                });
+                                this.paymentFieldErrors = payErrs;
+                                this.permitFieldErrors = permitErrs;
+                            }
                             this.checkoutError = 'Checkout failed: ' + (data.error || (data.errors ? Object.values(data.errors).flat().join(' ') : 'Unknown error.'));
                             this.isSubmittingCheckout = false;
                         }

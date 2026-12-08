@@ -203,7 +203,7 @@
          aria-modal="true">
 
             <!-- Modal shell: centered, fixed max size -->
-            <div @click.away="$wire.closeModal()"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200"
                  style="display: flex; flex-direction: column; width: 100%; max-width: 56rem; max-height: 90vh; margin: auto; overflow: hidden;">
 
@@ -598,7 +598,7 @@
          style="display: none; z-index: 9999;"
          role="dialog"
          aria-modal="true">
-        <div @click.away="$wire.set('showDeleteModal', false)"
+        <div
              class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
              style="max-width: 400px;">
             <div class="p-6 text-center">

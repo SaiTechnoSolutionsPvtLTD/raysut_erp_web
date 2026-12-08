@@ -17,6 +17,7 @@ use App\Models\TaxVatRate;
 use App\Support\MasterData\MasterDefinition;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -140,8 +141,8 @@ class LookupMasterManagement extends Component
         $codeField = $def->getNaturalKey();
         $nameField = $this->getNameFieldFor($this->activeMasterType);
 
-        $this->form['code'] = $record->{$codeField};
-        $this->form['name'] = $record->{$nameField};
+        $this->form['code'] = (string) ($record->{$codeField} ?? '');
+        $this->form['name'] = (string) ($record->{$nameField} ?? '');
         $this->form['is_active'] = (bool) $record->is_active;
 
         if ($this->activeMasterType === 'categories') {
@@ -179,31 +180,43 @@ class LookupMasterManagement extends Component
         $formattedCode = $def->formatCode($this->form['code']);
         $this->form['code'] = $formattedCode;
 
-        // Validation rules
+        // Validation rules (categories.category_code is nullable for legacy/seeded categories on edit)
+        $allowEmptyCode = ($this->activeMasterType === 'categories' && $this->isEdit);
         $rules = [
-            'form.code' => 'required|string|max:50',
+            'form.code' => $allowEmptyCode ? 'nullable|string|max:50' : 'required|string|max:50',
             'form.name' => 'required|string|max:255',
             'form.is_active' => 'boolean',
         ];
 
         $this->validate($rules);
 
+        $codeValue = $formattedCode !== '' ? $formattedCode : null;
+
         // Unique code check
-        $query = DB::table($def->getTable())->where($codeCol, $formattedCode);
-        if ($this->isEdit && $this->editingId) {
-            $query->where($pk, '!=', $this->editingId);
-        }
-        if ($query->exists()) {
-            $this->addError('form.code', "The code '{$formattedCode}' is already in use.");
-            return;
+        if ($codeValue !== null) {
+            $query = DB::table($def->getTable())->where($codeCol, $codeValue);
+            if ($this->isEdit && $this->editingId) {
+                $query->where($pk, '!=', $this->editingId);
+            }
+            if ($query->exists()) {
+                $this->addError('form.code', "The code '{$codeValue}' is already in use.");
+                return;
+            }
         }
 
+        $table = $def->getTable();
+        $hasCreatedAt = Schema::hasColumn($table, 'created_at');
+        $hasUpdatedAt = Schema::hasColumn($table, 'updated_at');
+
         $attributes = [
-            $codeCol => $formattedCode,
+            $codeCol => $codeValue,
             $nameCol => trim($this->form['name']),
             'is_active' => (bool)$this->form['is_active'],
-            'updated_at' => now(),
         ];
+
+        if ($hasUpdatedAt) {
+            $attributes['updated_at'] = now();
+        }
 
         if ($this->activeMasterType === 'categories') {
             $attributes['inv_gl_code'] = trim((string)$this->form['inv_gl_code']) ?: null;
@@ -227,12 +240,14 @@ class LookupMasterManagement extends Component
         }
 
         if ($this->isEdit && $this->editingId) {
-            DB::table($def->getTable())->where($pk, $this->editingId)->update($attributes);
+            DB::table($table)->where($pk, $this->editingId)->update($attributes);
             $action = 'EDIT';
             $msg = "{$def->getLabel()} record updated successfully.";
         } else {
-            $attributes['created_at'] = now();
-            $newId = DB::table($def->getTable())->insertGetId($attributes);
+            if ($hasCreatedAt) {
+                $attributes['created_at'] = now();
+            }
+            $newId = DB::table($table)->insertGetId($attributes);
             $this->editingId = $newId;
             $action = 'CREATE';
             $msg = "{$def->getLabel()} record created successfully.";
@@ -243,7 +258,7 @@ class LookupMasterManagement extends Component
             action: $action,
             referenceType: $def->getTable(),
             referenceId: (string) $this->editingId,
-            description: "Saved {$def->getLabel()} record '{$formattedCode}'",
+            description: "Saved {$def->getLabel()} record '" . ($codeValue ?? 'N/A') . "'",
             newData: $attributes,
         );
 
@@ -263,10 +278,13 @@ class LookupMasterManagement extends Component
         }
 
         $newStatus = !$record->is_active;
-        DB::table($def->getTable())->where($pk, $id)->update([
+        $updateData = [
             'is_active' => $newStatus,
-            'updated_at' => now(),
-        ]);
+        ];
+        if (Schema::hasColumn($def->getTable(), 'updated_at')) {
+            $updateData['updated_at'] = now();
+        }
+        DB::table($def->getTable())->where($pk, $id)->update($updateData);
 
         $codeCol = $def->getNaturalKey();
         AuditLog::log(
