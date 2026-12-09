@@ -596,12 +596,12 @@ test('unbalanced ledger shows visible red warning alert in Trial Balance and Bal
         ->test(TrialBalanceReport::class)
         ->set('date_from', '2026-12-01')
         ->set('date_to', '2026-12-03')
-        ->assertSee('UNBALANCED TRIAL BALANCE ALERT')
+        ->assertSee('UNBALANCED TRIAL BALANCE ALERT: Closing Debits (125.000 OMR) do not equal Closing Credits (100.000 OMR). Difference: 25.000 OMR.')
         ->assertViewHas('report', fn (array $r) => $r['totals']['is_balanced'] === false);
 
     Livewire::actingAs($this->admin)
         ->test(BalanceSheetReport::class)
         ->set('as_of', '2026-12-03')
-        ->assertSee('UNBALANCED BALANCE SHEET ALERT')
+        ->assertSee('Unbalanced balance sheet: Total assets (125.000 OMR) do not equal total liabilities & equity (100.000 OMR). Difference: 25.000 OMR.')
         ->assertViewHas('report', fn (array $r) => $r['totals']['is_balanced'] === false);
 });

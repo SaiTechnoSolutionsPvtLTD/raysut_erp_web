@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\ChartOfAccount;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
@@ -13,11 +14,17 @@ use Livewire\Component;
 
 class AccountsDashboard extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HasFinanceNotifications;
 
     public function mount(): void
     {
         $this->authorize('viewAny', JournalEntry::class);
+    }
+
+    public function refreshDashboard(): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->notifySuccess('Dashboard Refreshed', 'Accounts overview data has been updated.');
     }
 
     public function render()

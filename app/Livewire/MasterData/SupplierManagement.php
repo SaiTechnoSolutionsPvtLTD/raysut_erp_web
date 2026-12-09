@@ -238,7 +238,7 @@ class SupplierManagement extends Component
                 'max:20',
                 Rule::unique('suppliers', 'supplier_code')->ignore($this->supplier_id, 'supplier_id'),
             ],
-            'supplier_name' => ['required', 'string', 'max:150'],
+            'supplier_name' => ['required', 'string', 'max:150', 'regex:/^[^\p{N}]+$/u'],
             'country' => $isCustom ? ['required', 'string', 'max:60'] : ['required', 'string', 'max:60'],
             'currency_code' => [
                 'required',
@@ -264,6 +264,7 @@ class SupplierManagement extends Component
             'supplier_code.required' => 'Supplier code is required.',
             'supplier_code.unique' => 'This supplier code is already in use.',
             'supplier_name.required' => 'Supplier name is required.',
+            'supplier_name.regex' => 'Supplier name cannot contain numbers.',
             'country.required' => 'Country of origin is required.',
             'custom_country_name.required' => 'Please enter the new country name.',
             'currency_code.required' => 'Please select a billing currency.',

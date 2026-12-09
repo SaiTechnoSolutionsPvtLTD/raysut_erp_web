@@ -147,7 +147,7 @@
                                 @endphp
                                 @can('update', $r)
                                     <button type="button"
-                                            wire:click="toggleStatus({{ $r->exchange_rate_id }})"
+                                            wire:click="confirmToggleStatus({{ $r->exchange_rate_id }})"
                                             title="Click to toggle status"
                                             class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer {{ $statusClasses }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ $r->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
@@ -209,7 +209,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="if (!$wire.showDeleteModal) { open = false; $wire.closeModal(); }"
+            <div
                  class="bg-white rounded-2xl max-w-lg w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
                     <h3 class="font-bold text-slate-900 text-base">{{ $isEdit ? 'Edit Exchange Rate' : 'Add Exchange Rate' }}</h3>
@@ -279,7 +279,7 @@
              x-transition:leave-end="opacity-0 scale-95"
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showDeleteModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">
@@ -292,6 +292,38 @@
                     <div class="flex items-center justify-center space-x-3">
                         <button type="button" @click="$wire.set('showDeleteModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
                         <button type="button" wire:click="executeDelete" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer">Delete Rate</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Status Change Confirmation Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showToggleStatusModal"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
+                 style="max-width: 400px;"
+                 role="alertdialog" aria-modal="true">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 {{ $rateToToggleNextActive ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600' }}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900 mb-1">{{ $rateToToggleNextActive ? 'Activate Exchange Rate?' : 'Deactivate Exchange Rate?' }}</h3>
+                    <p class="text-xs text-slate-500 mb-6">Are you sure you want to {{ $rateToToggleNextActive ? 'activate' : 'deactivate' }} <span class="font-semibold text-slate-800 font-mono">{{ $rateToToggleLabel }}</span>?</p>
+
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" wire:click="closeToggleStatusModal" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
+                        <button type="button" wire:click="executeToggleStatus" class="px-5 py-2 text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer {{ $rateToToggleNextActive ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700' }}">
+                            {{ $rateToToggleNextActive ? 'Activate' : 'Deactivate' }}
+                        </button>
                     </div>
                 </div>
             </div>

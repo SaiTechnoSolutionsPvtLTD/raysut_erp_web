@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\FiscalPeriod;
@@ -20,7 +21,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OpeningBalanceEntry extends Component
 {
-    use AuthorizesRequests, WithFileUploads;
+    use AuthorizesRequests, HasFinanceNotifications, WithFileUploads;
 
     public string $as_of_date = '';
 
@@ -115,13 +116,17 @@ class OpeningBalanceEntry extends Component
         $this->formError = '';
 
         if (empty($this->previewRows)) {
-            $this->formError = 'Upload a CSV file first to preview opening balances.';
+            $msg = 'Upload a CSV file first to preview opening balances.';
+            $this->formError = $msg;
+            $this->notifyError('Preview Missing', $msg);
 
             return;
         }
 
         if ($this->previewHasErrors) {
-            $this->formError = 'Fix the validation errors in the CSV preview before applying to the grid.';
+            $msg = 'Fix the validation errors in the CSV preview before applying to the grid.';
+            $this->formError = $msg;
+            $this->notifyError('CSV Errors Found', $msg);
 
             return;
         }
@@ -148,6 +153,7 @@ class OpeningBalanceEntry extends Component
         $this->amounts = [];
         $this->formError = '';
         $this->resetValidation();
+        $this->notifyInfo('Grid Cleared', 'All entered opening balance amounts were cleared.');
     }
 
     public function downloadTemplate(AccountMappingService $mappingService): StreamedResponse
@@ -186,7 +192,7 @@ class OpeningBalanceEntry extends Component
 
         $this->narration = trim($this->narration);
 
-        $this->validate([
+        $this->validateWithToast([
             'as_of_date' => ['required', 'date'],
             'branch_id' => ['required', 'integer', 'exists:branches,branch_id'],
             'narration' => ['nullable', 'string', 'max:500'],
@@ -202,6 +208,7 @@ class OpeningBalanceEntry extends Component
             $msg = "As-of date {$this->as_of_date} does not fall in an OPEN fiscal period.";
             $this->formError = $msg;
             $this->addError('as_of_date', $msg);
+            $this->notifyError('Posting Blocked', $msg);
 
             return;
         }
@@ -217,6 +224,7 @@ class OpeningBalanceEntry extends Component
             $msg = "A posted Opening Balance voucher already exists for {$this->as_of_date}. Reverse the existing voucher first before posting another.";
             $this->formError = $msg;
             $this->addError('as_of_date', $msg);
+            $this->notifyError('Posting Blocked', $msg);
 
             return;
         }
@@ -244,7 +252,9 @@ class OpeningBalanceEntry extends Component
             }
 
             if (($rawDr !== '' && ! is_numeric($rawDr)) || ($rawCr !== '' && ! is_numeric($rawCr))) {
-                $this->formError = 'All Debit and Credit values must be valid numbers.';
+                $msg = 'All Debit and Credit values must be valid numbers.';
+                $this->formError = $msg;
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
@@ -253,7 +263,9 @@ class OpeningBalanceEntry extends Component
             $cr = round((float) ($rawCr === '' ? 0 : $rawCr), 3);
 
             if ($dr < 0 || $cr < 0) {
-                $this->formError = 'Negative amounts are not allowed in Opening Balances.';
+                $msg = 'Negative amounts are not allowed in Opening Balances.';
+                $this->formError = $msg;
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
@@ -265,14 +277,18 @@ class OpeningBalanceEntry extends Component
             if ($dr >= 0.0005 && $cr >= 0.0005) {
                 $acc = $allowedAccounts->get($id);
                 $label = $acc ? "{$acc->account_code} {$acc->account_name}" : "Account #{$id}";
-                $this->formError = "{$label} cannot have both Debit and Credit amounts on the same opening balance.";
+                $msg = "{$label} cannot have both Debit and Credit amounts on the same opening balance.";
+                $this->formError = $msg;
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
 
             $account = $allowedAccounts->get($id);
             if (! $account) {
-                $this->formError = 'One or more entered accounts are inactive, group headers, or excluded AR/AP control accounts.';
+                $msg = 'One or more entered accounts are inactive, group headers, or excluded AR/AP control accounts.';
+                $this->formError = $msg;
+                $this->notifyError('Posting Blocked', $msg);
 
                 return;
             }
@@ -290,14 +306,18 @@ class OpeningBalanceEntry extends Component
         }
 
         if (empty($lines)) {
-            $this->formError = 'Enter at least one opening balance amount before posting.';
+            $msg = 'Enter at least one opening balance amount before posting.';
+            $this->formError = $msg;
+            $this->notifyError('Validation Error', $msg);
 
             return;
         }
 
         $diff = round($totalDebit - $totalCredit, 3);
         if (abs($diff) >= 0.0005) {
-            $this->formError = 'Opening balances are not balanced. Difference is ' . number_format($diff, 3) . " {$baseCode}.";
+            $msg = 'Opening balances are not balanced. Difference is ' . number_format($diff, 3) . " {$baseCode}.";
+            $this->formError = $msg;
+            $this->notifyError('Unbalanced Entry', $msg);
 
             return;
         }
@@ -319,6 +339,10 @@ class OpeningBalanceEntry extends Component
             $this->dispatch('notify', type: 'success', title: 'Opening Balances Posted', message: "Opening balance voucher {$posted->journal_number} posted.");
         } catch (DomainException $e) {
             $this->formError = $e->getMessage();
+            $this->notifyError('Posting Blocked', $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->formError = $e->getMessage();
+            $this->notifyError('Posting Failed', 'Could not post opening balances: ' . $e->getMessage());
         }
     }
 
@@ -354,7 +378,7 @@ class OpeningBalanceEntry extends Component
         }
 
         $this->cancelReason = trim($this->cancelReason);
-        $this->validate([
+        $this->validateWithToast([
             'cancelReason' => ['required', 'string', 'min:3', 'max:500'],
         ], [
             'cancelReason.required' => 'Please enter a cancellation reason.',
@@ -369,6 +393,10 @@ class OpeningBalanceEntry extends Component
             $this->dispatch('notify', type: 'success', title: 'Opening Balance Cancelled', message: "Reversal voucher {$reversal->journal_number} posted.");
         } catch (DomainException $e) {
             $this->addError('cancelReason', $e->getMessage());
+            $this->notifyError('Reversal Blocked', $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->addError('cancelReason', $e->getMessage());
+            $this->notifyError('Reversal Failed', 'Could not reverse opening balance voucher: ' . $e->getMessage());
         }
     }
 
@@ -420,14 +448,18 @@ class OpeningBalanceEntry extends Component
 
         $path = $this->csvFile->getRealPath();
         if (! $path || ! is_readable($path)) {
-            $this->formError = 'Uploaded CSV file could not be read.';
+            $msg = 'Uploaded CSV file could not be read.';
+            $this->formError = $msg;
+            $this->notifyError('CSV Error', $msg);
 
             return;
         }
 
         $handle = fopen($path, 'r');
         if (! $handle) {
-            $this->formError = 'Unable to open uploaded CSV file.';
+            $msg = 'Unable to open uploaded CSV file.';
+            $this->formError = $msg;
+            $this->notifyError('CSV Error', $msg);
 
             return;
         }
@@ -438,7 +470,9 @@ class OpeningBalanceEntry extends Component
         $header = fgetcsv($handle);
         if (! is_array($header)) {
             fclose($handle);
-            $this->formError = 'CSV file is empty.';
+            $msg = 'CSV file is empty.';
+            $this->formError = $msg;
+            $this->notifyError('CSV Error', $msg);
 
             return;
         }
@@ -453,7 +487,9 @@ class OpeningBalanceEntry extends Component
 
         if ($codeIdx === false || $drIdx === false || $crIdx === false) {
             fclose($handle);
-            $this->formError = 'CSV header must include columns: account_code, debit, credit.';
+            $msg = 'CSV header must include columns: account_code, debit, credit.';
+            $this->formError = $msg;
+            $this->notifyError('CSV Error', $msg);
 
             return;
         }

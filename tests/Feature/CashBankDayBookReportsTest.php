@@ -491,8 +491,8 @@ test('AccVouchersReport renders balanced voucher lines with foreign currency det
         'source_type' => 'MANUAL',
         'narration' => 'USD Freight Settlement',
     ], [
-        ['account_id' => $this->accounts['5210'], 'currency_code' => 'USD', 'debit' => 100.000, 'credit' => 0.0, 'narration' => 'Freight USD'],
-        ['account_id' => $this->accounts['1120'], 'currency_code' => 'USD', 'debit' => 0.0, 'credit' => 100.000, 'narration' => 'Wire USD'],
+        ['account_id' => $this->accounts['5210'], 'currency_code' => 'USD', 'exchange_rate' => 0.385, 'foreign_debit' => 100.000, 'foreign_credit' => 0.0, 'narration' => 'Freight USD'],
+        ['account_id' => $this->accounts['1120'], 'currency_code' => 'USD', 'exchange_rate' => 0.385, 'foreign_debit' => 0.0, 'foreign_credit' => 100.000, 'narration' => 'Wire USD'],
     ], $otherUser->user_id);
     $jvUsd = $journalService->post($jvUsd, $otherUser->user_id);
 

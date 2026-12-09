@@ -14,9 +14,14 @@
                 </button>
             @endif
 
-            <button wire:click="exportCsv" type="button" class="h-9 px-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer">
-                <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                <span>Export CSV</span>
+            <button wire:click="exportPdf" wire:loading.attr="disabled" type="button" class="h-9 px-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50">
+                <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-6 4h4"/></svg>
+                <span>Export PDF</span>
+            </button>
+
+            <button wire:click="exportExcel" wire:loading.attr="disabled" type="button" class="h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50">
+                <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                <span>Export Excel</span>
             </button>
         </div>
     </div>
@@ -171,115 +176,92 @@
 
     <!-- Batches Table -->
     <div class="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-xs">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
-                <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
-                    <tr>
-                        <th class="py-3 px-3">Batch #</th>
-                        <th class="py-3 px-3">Product Name &amp; SKU</th>
-                        <th class="py-3 px-3">Category / Brand</th>
-                        <th class="py-3 px-3">Location</th>
-                        <th class="py-3 px-3 text-right">On Hand</th>
-                        <th class="py-3 px-3">Expiry Date</th>
-                        <th class="py-3 px-3">Days Left</th>
-                        <th class="py-3 px-3 text-center">Status</th>
-                        <th class="py-3 px-3 text-right">Value (OMR)</th>
-                        <th class="py-3 px-3">Action Planned</th>
-                        <th class="py-3 px-3 text-right">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-slate-700">
-                    @forelse($rows as $row)
-                        <tr class="hover:bg-slate-50/80 transition">
-                            <td class="py-2.5 px-3 font-mono font-bold text-slate-900">{{ $row->batch_number }}</td>
-                            <td class="py-2.5 px-3">
-                                <div class="font-semibold text-slate-900">{{ $row->product?->product_name }}</div>
-                                <div class="font-mono text-[11px] text-slate-400">{{ $row->product?->sku_code }}</div>
-                            </td>
-                            <td class="py-2.5 px-3 text-slate-600">
-                                <div>{{ $row->category?->category_name ?? '-' }}</div>
-                                <div class="text-[11px] text-slate-400">{{ $row->brand?->brand_name ?? '-' }}</div>
-                            </td>
-                            <td class="py-2.5 px-3 text-slate-600">
-                                <div>{{ $row->warehouse?->warehouse_name }}</div>
-                                <div class="text-[11px] text-slate-400">{{ $row->branch?->branch_name }}</div>
-                            </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                                {{ number_format((float) $row->quantity_on_hand, 0) }}
-                            </td>
-                            <td class="py-2.5 px-3 font-mono text-slate-800">
-                                {{ $row->expiry_date ? \Carbon\Carbon::parse($row->expiry_date)->format('Y-m-d') : 'None' }}
-                            </td>
-                            <td class="py-2.5 px-3 font-mono">
-                                @if($row->days_left !== null)
-                                    @if($row->days_left < 0)
-                                        <span class="text-red-700 font-bold">{{ abs($row->days_left) }}d ago</span>
-                                    @elseif($row->days_left <= $critical_days)
-                                        <span class="text-amber-700 font-bold">{{ $row->days_left }}d</span>
-                                    @else
-                                        <span class="text-slate-600">{{ $row->days_left }}d</span>
-                                    @endif
-                                @else
-                                    <span class="text-slate-400">-</span>
-                                @endif
-                            </td>
-                            <td class="py-2.5 px-3 text-center">
-                                @if($row->status === 'EXPIRED')
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-800 border border-red-200">EXPIRED</span>
-                                @elseif($row->status === 'CRITICAL')
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200">CRITICAL</span>
-                                @elseif($row->status === 'WARNING')
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-yellow-100 text-yellow-800 border border-yellow-200">WARNING</span>
-                                @elseif($row->status === 'OK')
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">OK</span>
-                                @else
-                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-700 border border-slate-200">NONE</span>
-                                @endif
-                            </td>
-                            <td class="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
-                                {{ number_format((float) $row->value, 3) }}
-                            </td>
-                            <td class="py-2.5 px-3">
-                                @if($row->action)
-                                    <div class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                                        {{ str_replace('_', ' ', $row->action) }}
-                                    </div>
-                                    @if($row->action_note)
-                                        <p class="text-[10px] text-slate-500 truncate max-w-[130px]" title="{{ $row->action_note }}">{{ $row->action_note }}</p>
-                                    @endif
-                                @else
-                                    <span class="text-slate-400 text-[11px]">—</span>
-                                @endif
-                            </td>
-                            <td class="py-2.5 px-3 text-right">
-                                <div class="inline-flex items-center gap-1.5">
-                                    @if($canEdit)
-                                        <button wire:click="openPlanActionModal({{ $row->batch_id }})" type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded transition cursor-pointer" title="Plan action">
-                                            Plan action
-                                        </button>
-                                    @endif
-
-                                    @php
-                                        $endsOn = $row->expiry_date ? \Carbon\Carbon::parse($row->expiry_date)->subDay()->toDateString() : '';
-                                    @endphp
-                                    <a href="{{ route('promotions.index', ['create' => 1, 'product_id' => $row->product_id, 'type' => 'PERCENT_OFF', 'ends_on' => $endsOn]) }}" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold rounded border border-rose-200 transition" title="Create discount promotion">
-                                        Promo
-                                    </a>
-
-                                    <a href="{{ route('warehouse-inventory.batches', ['search' => $row->batch_number]) }}" class="px-2 py-1 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold rounded border border-slate-200 transition" title="View batch details">
-                                        Batch
-                                    </a>
+        <table class="w-full text-left border-collapse text-xs" style="table-layout: fixed;">
+            <colgroup>
+                <col style="width:23%"><col style="width:17%"><col style="width:12%">
+                <col style="width:12%"><col style="width:11%"><col style="width:12%"><col style="width:13%">
+            </colgroup>
+            <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold">
+                <tr>
+                    <th class="py-3 px-2">Batch &amp; Product</th>
+                    <th class="py-3 px-2">Location</th>
+                    <th class="py-3 px-2 text-right">On Hand / Value (OMR)</th>
+                    <th class="py-3 px-2">Expiry</th>
+                    <th class="py-3 px-2 text-center">Status</th>
+                    <th class="py-3 px-2">Action Planned</th>
+                    <th class="py-3 px-2 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+                @forelse($rows as $row)
+                    @php
+                        $expiry = $row->expiry_date ? \Carbon\Carbon::parse($row->expiry_date) : null;
+                        $endsOn = $expiry ? $expiry->copy()->subDay()->toDateString() : '';
+                        $badge = [
+                            'EXPIRED'  => 'bg-red-100 text-red-800 border-red-200',
+                            'CRITICAL' => 'bg-amber-100 text-amber-800 border-amber-200',
+                            'WARNING'  => 'bg-yellow-100 text-yellow-800 border-yellow-200',
+                            'OK'       => 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                        ][$row->status] ?? 'bg-slate-100 text-slate-700 border-slate-200';
+                    @endphp
+                    <tr wire:key="batch-{{ $row->batch_id }}" class="hover:bg-slate-50/80 transition align-top" style="overflow-wrap:anywhere;">
+                        <td class="py-2.5 px-2">
+                            <div class="font-semibold text-slate-900">{{ $row->product?->product_name }}</div>
+                            <div class="font-mono text-[11px] text-slate-500"><strong>{{ $row->batch_number }}</strong> · {{ $row->product?->sku_code }}</div>
+                            <div class="text-[11px] text-slate-400">{{ $row->category?->category_name ?? '-' }} / {{ $row->brand?->brand_name ?? '-' }}</div>
+                        </td>
+                        <td class="py-2.5 px-2 text-slate-600">
+                            <div>{{ $row->warehouse?->warehouse_name }}</div>
+                            <div class="text-[11px] text-slate-400">{{ $row->branch?->branch_name }}</div>
+                        </td>
+                        <td class="py-2.5 px-2 text-right font-mono">
+                            <div class="font-bold text-slate-900">{{ number_format((float) $row->quantity_on_hand, 0) }}</div>
+                            <div class="text-[11px] text-slate-500">{{ number_format((float) $row->value, 3) }}</div>
+                        </td>
+                        <td class="py-2.5 px-2 font-mono">
+                            <div class="text-slate-800">{{ $expiry?->format('Y-m-d') ?? 'None' }}</div>
+                            @if($row->days_left !== null)
+                                <div class="text-[11px] {{ $row->days_left < 0 ? 'text-red-700 font-bold' : ($row->days_left <= $critical_days ? 'text-amber-700 font-bold' : 'text-slate-500') }}">
+                                    {{ $row->days_left < 0 ? abs($row->days_left).'d ago' : $row->days_left.'d left' }}
                                 </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="11" class="py-8 text-center text-slate-400 font-medium">No stock batch records matching the selected filters.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+                            @endif
+                        </td>
+                        <td class="py-2.5 px-2 text-center">
+                            <span class="inline-block px-1.5 py-0.5 text-[10px] font-bold rounded-full border {{ $badge }}">{{ $row->status ?: 'NONE' }}</span>
+                        </td>
+                        <td class="py-2.5 px-2">
+                            @if($row->action)
+                                <div class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">{{ str_replace('_', ' ', $row->action) }}</div>
+                                @if($row->action_note)
+                                    <p class="text-[10px] text-slate-500 truncate" title="{{ $row->action_note }}">{{ $row->action_note }}</p>
+                                @endif
+                            @else
+                                <span class="text-slate-400">—</span>
+                            @endif
+                        </td>
+                        <td class="py-2.5 px-2">
+                            <div class="flex flex-wrap items-center justify-end gap-1">
+                                @if($canEdit)
+                                    <button wire:click="openPlanActionModal({{ $row->batch_id }})" type="button" title="Plan action" aria-label="Plan action" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                    </button>
+                                @endif
+                                <a href="{{ route('promotions.index', ['create' => 1, 'product_id' => $row->product_id, 'type' => 'PERCENT_OFF', 'ends_on' => $endsOn]) }}" title="Create discount promotion" aria-label="Create discount promotion" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5a2 2 0 011.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>
+                                </a>
+                                <a href="{{ route('warehouse-inventory.batches', ['search' => $row->batch_number]) }}" title="View batch details" aria-label="View batch details" class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5s8.268 2.943 9.542 7c-1.274 4.057-5.065 7-9.542 7S3.732 16.057 2.458 12z"/></svg>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7" class="py-8 text-center text-slate-400 font-medium">No stock batch records matching the selected filters.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
 
         @if($rows->hasPages())
             <div class="px-4 py-3 border-t border-slate-100 bg-slate-50/50">

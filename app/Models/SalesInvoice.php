@@ -39,6 +39,7 @@ class SalesInvoice extends Model
         'vat_total',
         'grand_total',
         'amount_paid',
+        'credited_amount',
         'status',
         'posted_at',
         'voided_at',
@@ -60,6 +61,7 @@ class SalesInvoice extends Model
         'vat_total' => 'decimal:3',
         'grand_total' => 'decimal:3',
         'amount_paid' => 'decimal:3',
+        'credited_amount' => 'decimal:3',
         'posted_at' => 'datetime',
         'voided_at' => 'datetime',
     ];
@@ -108,9 +110,14 @@ class SalesInvoice extends Model
         return $this->hasMany(CustomerPayment::class, 'invoice_id', 'invoice_id');
     }
 
+    public function creditNotes(): HasMany
+    {
+        return $this->hasMany(CustomerCreditNote::class, 'invoice_id', 'invoice_id');
+    }
+
     public function getBalanceDueAttribute(): float
     {
-        return max(0, round((float) $this->grand_total - (float) $this->amount_paid, 3));
+        return max(0, round((float) $this->grand_total - (float) $this->amount_paid - (float) ($this->credited_amount ?? 0), 3));
     }
 
     public function isOverdue(int $graceDays = 0): bool

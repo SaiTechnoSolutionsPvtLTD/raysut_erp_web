@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
 use App\Models\JournalLine;
@@ -15,7 +16,7 @@ use Livewire\WithPagination;
 
 class ExchangeRateManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     // Filters
     public string $search = '';
@@ -41,6 +42,15 @@ class ExchangeRateManagement extends Component
     public ?int $rateToDeleteId = null;
     #[Locked]
     public string $rateToDeleteLabel = '';
+
+    // Status change confirmation modal state
+    public bool $showToggleStatusModal = false;
+    #[Locked]
+    public ?int $rateToToggleId = null;
+    #[Locked]
+    public string $rateToToggleLabel = '';
+    #[Locked]
+    public bool $rateToToggleNextActive = false;
 
     public function mount(): void
     {
@@ -137,7 +147,7 @@ class ExchangeRateManagement extends Component
     {
         $this->currency_code = strtoupper(trim($this->currency_code));
 
-        $this->validate();
+        $this->validateWithToast();
 
         $dateStr = Carbon::parse($this->rate_date)->format('Y-m-d');
 
@@ -165,24 +175,34 @@ class ExchangeRateManagement extends Component
             $rate = ExchangeRate::findOrFail($this->rateId);
             $this->authorize('update', $rate);
 
-            $rate->update([
-                'currency_code' => $this->currency_code,
-                'rate_date' => $dateStr,
-                'rate_to_base' => round((float) $this->rate_to_base, 6),
-                'is_active' => $this->is_active,
-            ]);
+            try {
+                $rate->update([
+                    'currency_code' => $this->currency_code,
+                    'rate_date' => $dateStr,
+                    'rate_to_base' => round((float) $this->rate_to_base, 6),
+                    'is_active' => $this->is_active,
+                ]);
+            } catch (\Throwable $e) {
+                $this->notifyError('Update Failed', 'Could not update exchange rate: ' . $e->getMessage());
+                return;
+            }
 
             $msg = "Exchange rate for {$rate->currency_code} ({$dateStr}) updated successfully.";
         } else {
             $this->authorize('create', ExchangeRate::class);
 
-            $rate = ExchangeRate::create([
-                'currency_code' => $this->currency_code,
-                'rate_date' => $dateStr,
-                'rate_to_base' => round((float) $this->rate_to_base, 6),
-                'source' => 'MANUAL',
-                'is_active' => $this->is_active,
-            ]);
+            try {
+                $rate = ExchangeRate::create([
+                    'currency_code' => $this->currency_code,
+                    'rate_date' => $dateStr,
+                    'rate_to_base' => round((float) $this->rate_to_base, 6),
+                    'source' => 'MANUAL',
+                    'is_active' => $this->is_active,
+                ]);
+            } catch (\Throwable $e) {
+                $this->notifyError('Creation Failed', 'Could not create exchange rate: ' . $e->getMessage());
+                return;
+            }
 
             $msg = "Exchange rate for {$rate->currency_code} ({$dateStr}) added successfully.";
         }
@@ -198,12 +218,48 @@ class ExchangeRateManagement extends Component
         );
     }
 
+    public function confirmToggleStatus(int $id): void
+    {
+        $rate = ExchangeRate::findOrFail($id);
+        $this->authorize('update', $rate);
+
+        $dateStr = $rate->rate_date ? $rate->rate_date->format('Y-m-d') : '';
+        $this->rateToToggleId = $rate->exchange_rate_id;
+        $this->rateToToggleLabel = "{$rate->currency_code} ({$dateStr})";
+        $this->rateToToggleNextActive = ! (bool) $rate->is_active;
+        $this->showToggleStatusModal = true;
+    }
+
+    public function closeToggleStatusModal(): void
+    {
+        $this->showToggleStatusModal = false;
+        $this->rateToToggleId = null;
+        $this->rateToToggleLabel = '';
+        $this->rateToToggleNextActive = false;
+    }
+
+    public function executeToggleStatus(): void
+    {
+        if (! $this->rateToToggleId) {
+            return;
+        }
+
+        $id = $this->rateToToggleId;
+        $this->closeToggleStatusModal();
+        $this->toggleStatus($id);
+    }
+
     public function toggleStatus(int $id): void
     {
         $rate = ExchangeRate::findOrFail($id);
         $this->authorize('update', $rate);
 
-        $rate->update(['is_active' => ! $rate->is_active]);
+        try {
+            $rate->update(['is_active' => ! $rate->is_active]);
+        } catch (\Throwable $e) {
+            $this->notifyError('Status Update Failed', 'Could not update exchange rate status: ' . $e->getMessage());
+            return;
+        }
 
         $statusLabel = $rate->is_active ? 'activated' : 'deactivated';
         $dateStr = $rate->rate_date ? $rate->rate_date->format('Y-m-d') : '';
@@ -263,7 +319,14 @@ class ExchangeRateManagement extends Component
         }
 
         $label = $this->rateToDeleteLabel;
-        $rate->delete();
+        try {
+            $rate->delete();
+        } catch (\Throwable $e) {
+            $this->showDeleteModal = false;
+            $this->rateToDeleteId = null;
+            $this->notifyError('Deletion Failed', 'Could not delete exchange rate: ' . $e->getMessage());
+            return;
+        }
 
         $this->showDeleteModal = false;
         $this->rateToDeleteId = null;

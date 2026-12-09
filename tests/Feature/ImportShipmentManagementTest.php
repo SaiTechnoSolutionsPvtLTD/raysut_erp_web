@@ -98,7 +98,14 @@ class ImportShipmentManagementTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(ImportShipmentManagement::class)
-            ->call('advanceStage', $shipment->shipment_id);
+            ->assertDontSee('wire:confirm')
+            ->call('confirmAdvanceStage', $shipment->shipment_id)
+            ->assertSet('showAdvanceModal', true)
+            ->assertSet('advanceShipmentRef', 'SHIP-2026-TEST-01')
+            ->assertSet('advanceCurrentStage', 'ORDERED')
+            ->assertSet('advanceNextStage', 'IN TRANSIT')
+            ->call('executeAdvanceStage')
+            ->assertSet('showAdvanceModal', false);
 
         $this->assertEquals('IN_TRANSIT', $shipment->fresh()->stage);
     }

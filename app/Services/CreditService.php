@@ -42,7 +42,7 @@ class CreditService
         // 1. Outstanding balances on posted/partially paid invoices
         $invoiceBalances = SalesInvoice::whereIn('customer_id', $customerIds)
             ->whereIn('status', ['POSTED', 'PARTIALLY_PAID'])
-            ->selectRaw('customer_id, SUM(grand_total - amount_paid) as outstanding')
+            ->selectRaw('customer_id, SUM(grand_total - amount_paid - COALESCE(credited_amount, 0)) as outstanding')
             ->groupBy('customer_id')
             ->pluck('outstanding', 'customer_id');
 
@@ -80,7 +80,7 @@ class CreditService
 
         $overdueInvoices = SalesInvoice::where('customer_id', $customer->customer_id)
             ->whereIn('status', ['POSTED', 'PARTIALLY_PAID'])
-            ->whereRaw('(grand_total - amount_paid) > 0.001')
+            ->whereRaw('(grand_total - amount_paid - COALESCE(credited_amount, 0)) > 0.001')
             ->get();
 
         foreach ($overdueInvoices as $invoice) {

@@ -81,4 +81,25 @@ class SupplierManagementTest extends TestCase
             'currency_code' => 'JPY',
         ]);
     }
+
+    public function test_supplier_name_allows_special_characters_and_rejects_numbers(): void
+    {
+        $user = User::where('email', 'admin@rmsc.om')->firstOrFail();
+
+        Livewire::actingAs($user)
+            ->test(SupplierManagement::class)
+            ->call('openCreateModal')
+            ->set('supplier_name', 'Supplier 123')
+            ->set('country', 'Oman')
+            ->call('saveSupplier')
+            ->assertHasErrors(['supplier_name']);
+
+        Livewire::actingAs($user)
+            ->test(SupplierManagement::class)
+            ->call('openCreateModal')
+            ->set('supplier_name', "O'Brien & Sons - Ltd.")
+            ->set('country', 'Oman')
+            ->call('saveSupplier')
+            ->assertHasNoErrors();
+    }
 }

@@ -1,3 +1,4 @@
+<div class="space-y-6" style="padding-bottom: 5rem;">
 @php
     $debitTotal  = (float) $booksDebit;
     $creditTotal = (float) $booksCredit;
@@ -5,8 +6,6 @@
     $debitPct    = $barMax > 0 ? ($debitTotal / $barMax) * 100 : 0;
     $creditPct   = $barMax > 0 ? ($creditTotal / $barMax) * 100 : 0;
 @endphp
-
-<div class="space-y-6">
 
     <!-- Page Header -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -17,11 +16,16 @@
         <div class="flex items-center space-x-3">
             <div class="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-600 font-medium shadow-2xs">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Live as of {{ now()->format('d M Y · H:i') }}</span>
+                <span>Live as of {{ now()->format('d M Y · H:i:s') }}</span>
             </div>
-            <button wire:click="$refresh" class="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 border border-slate-200 shadow-2xs">
-                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                <span>Refresh</span>
+            <button type="button"
+                    wire:click="refreshDashboard"
+                    wire:loading.attr="disabled"
+                    wire:target="refreshDashboard"
+                    class="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-60 text-slate-700 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 border border-slate-200 shadow-2xs cursor-pointer">
+                <svg wire:loading.class="animate-spin" wire:target="refreshDashboard" class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span wire:loading.remove wire:target="refreshDashboard">Refresh</span>
+                <span wire:loading wire:target="refreshDashboard">Refreshing...</span>
             </button>
         </div>
     </div>

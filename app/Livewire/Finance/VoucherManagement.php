@@ -2,10 +2,12 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AuditLog;
 use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
+use App\Models\Cheque;
 use App\Models\JournalEntry;
 use App\Services\AccountMappingService;
 use App\Services\CashBankDayBookService;
@@ -22,7 +24,7 @@ use Livewire\WithPagination;
 
 class VoucherManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     public const VOUCHER_TYPES = [
         'CASH_PAYMENT' => 'Cash Payment Voucher (CPV)',
@@ -187,7 +189,9 @@ class VoucherManagement extends Component
         $this->formError = '';
 
         if (! array_key_exists($this->voucher_type, self::VOUCHER_TYPES)) {
-            $this->addError('voucher_type', 'Invalid voucher type selected.');
+            $msg = 'Invalid voucher type selected.';
+            $this->addError('voucher_type', $msg);
+            $this->notifyError('Validation Error', $msg);
 
             return;
         }
@@ -224,7 +228,7 @@ class VoucherManagement extends Component
             }
         }
 
-        $this->validate($rules, [
+        $this->validateWithToast($rules, [
             'from_account_id.different' => 'From account and To account must be different.',
             'lines.*.account_id.required' => 'Account is required on every payment line.',
             'lines.*.amount.required' => 'Amount is required on every payment line.',
@@ -238,6 +242,7 @@ class VoucherManagement extends Component
                 $msg = 'Use Customer Receipts or Supplier Bills for party settlements.';
                 $this->formError = $msg;
                 $this->addError('from_account_id', $msg);
+                $this->notifyError('Account Blocked', $msg);
 
                 return;
             }
@@ -246,6 +251,7 @@ class VoucherManagement extends Component
                 $msg = 'Use Customer Receipts or Supplier Bills for party settlements.';
                 $this->formError = $msg;
                 $this->addError('credit_account_id', $msg);
+                $this->notifyError('Account Blocked', $msg);
 
                 return;
             }
@@ -256,6 +262,7 @@ class VoucherManagement extends Component
                     $msg = 'Use Customer Receipts or Supplier Bills for party settlements.';
                     $this->formError = $msg;
                     $this->addError("lines.{$idx}.account_id", $msg);
+                    $this->notifyError('Account Blocked', $msg);
 
                     return;
                 }
@@ -269,24 +276,32 @@ class VoucherManagement extends Component
 
         if ($this->voucher_type === 'BANK_PAYMENT') {
             if (! in_array((int) $this->credit_account_id, $bankAccountIds, true)) {
-                $this->addError('credit_account_id', 'Selected account is not an active bank account.');
+                $msg = 'Selected account is not an active bank account.';
+                $this->addError('credit_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
         } elseif (in_array($this->voucher_type, ['CASH_PAYMENT', 'PETTY_CASH'], true)) {
             if (! in_array((int) $this->credit_account_id, $cashAccountIds, true)) {
-                $this->addError('credit_account_id', 'Selected account must be an active cash account.');
+                $msg = 'Selected account must be an active cash account.';
+                $this->addError('credit_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
         } elseif ($this->voucher_type === 'CONTRA') {
             if (! in_array((int) $this->from_account_id, $cashOrBankIds, true)) {
-                $this->addError('from_account_id', 'From account must be an active cash or bank account.');
+                $msg = 'From account must be an active cash or bank account.';
+                $this->addError('from_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
             if (! in_array((int) $this->to_account_id, $cashOrBankIds, true)) {
-                $this->addError('to_account_id', 'To account must be an active cash or bank account.');
+                $msg = 'To account must be an active cash or bank account.';
+                $this->addError('to_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
 
                 return;
             }
@@ -350,11 +365,53 @@ class VoucherManagement extends Component
             'cheque_date' => ($this->voucher_type === 'BANK_PAYMENT' && $this->cheque_date !== '') ? $this->cheque_date : null,
         ];
 
+        if ($this->voucher_type === 'BANK_PAYMENT' && $this->cheque_no !== '') {
+            $bankAcc = BankAccount::where('gl_account_id', (int) $this->credit_account_id)->first();
+            if ($bankAcc && Cheque::where('direction', 'ISSUED')
+                ->where('bank_account_id', $bankAcc->bank_account_id)
+                ->where('cheque_no', $this->cheque_no)
+                ->exists()) {
+                $msg = "Cheque number '{$this->cheque_no}' has already been issued for {$bankAcc->bank_name}.";
+                $this->formError = $msg;
+                $this->addError('cheque_no', $msg);
+                $this->notifyError('Duplicate Cheque', $msg);
+
+                return;
+            }
+        }
+
         try {
             $posted = DB::transaction(function () use ($journalService, $header, $journalLines) {
                 $draft = $journalService->createDraft($header, $journalLines, auth()->id());
+                $entry = $journalService->post($draft, auth()->id());
 
-                return $journalService->post($draft, auth()->id());
+                if ($this->voucher_type === 'BANK_PAYMENT' && $this->cheque_no !== '') {
+                    $bankAcc = BankAccount::where('gl_account_id', (int) $this->credit_account_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($bankAcc && Cheque::where('direction', 'ISSUED')
+                        ->where('bank_account_id', $bankAcc->bank_account_id)
+                        ->where('cheque_no', $this->cheque_no)
+                        ->exists()) {
+                        throw new DomainException("Cheque number '{$this->cheque_no}' has already been issued for {$bankAcc->bank_name}.");
+                    }
+
+                    Cheque::create([
+                        'direction' => 'ISSUED',
+                        'cheque_no' => $this->cheque_no,
+                        'cheque_date' => $this->cheque_date !== '' ? $this->cheque_date : $this->voucher_date,
+                        'bank_account_id' => $bankAcc?->bank_account_id,
+                        'bank_name' => $bankAcc?->bank_name,
+                        'party_name' => $this->payee_name,
+                        'amount' => round((float) $entry->total_debit, 3),
+                        'status' => 'PENDING',
+                        'voucher_id' => $entry->journal_id,
+                        'created_by' => auth()->id(),
+                    ]);
+                }
+
+                return $entry;
             });
 
             $this->showModal = false;
@@ -364,6 +421,9 @@ class VoucherManagement extends Component
             $this->formError = $e->getMessage();
             $this->addError('voucher_date', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Posting Rejected', message: $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->formError = $e->getMessage();
+            $this->notifyError('Posting Failed', 'Could not post voucher: ' . $e->getMessage());
         }
     }
 
@@ -403,7 +463,7 @@ class VoucherManagement extends Component
 
         $this->cancelReason = trim($this->cancelReason);
 
-        $this->validate([
+        $this->validateWithToast([
             'cancelReason' => ['required', 'string', 'min:3', 'max:255'],
         ], [
             'cancelReason.required' => 'A cancellation reason is required.',
@@ -441,6 +501,9 @@ class VoucherManagement extends Component
         } catch (DomainException $e) {
             $this->addError('cancelReason', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Cancellation Failed', message: $e->getMessage());
+        } catch (\Throwable $e) {
+            $this->addError('cancelReason', $e->getMessage());
+            $this->notifyError('Cancellation Failed', 'Could not cancel voucher: ' . $e->getMessage());
         }
     }
 

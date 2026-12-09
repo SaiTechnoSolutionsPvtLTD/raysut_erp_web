@@ -374,7 +374,7 @@
                             <div class="coa-c">
                                 @can('update', $acc)
                                     <button type="button"
-                                            wire:click="toggleStatus({{ $acc->account_id }})"
+                                            wire:click="confirmToggleStatus({{ $acc->account_id }})"
                                             class="coa-switch {{ $acc->is_active ? 'is-on' : '' }}"
                                             role="switch"
                                             aria-checked="{{ $acc->is_active ? 'true' : 'false' }}"
@@ -428,7 +428,7 @@
              x-transition:leave-start="coa-t-leave-start"
              x-transition:leave-end="coa-t-leave-end"
              class="coa-overlay">
-            <div @click.away="open = false; $wire.closeModal()" class="coa-dialog" style="--c: {{ $mc }}; --cs: {{ $mcs }}" role="dialog" aria-modal="true">
+            <div class="coa-dialog" style="--c: {{ $mc }}; --cs: {{ $mcs }}" role="dialog" aria-modal="true">
                 <div class="coa-dialog-bar"></div>
 
                 <div class="coa-dialog-head">
@@ -481,7 +481,7 @@
                                     @php [$tc] = $tone($t->type_code); @endphp
                                     <button type="button"
                                             wire:key="mt-{{ $t->account_type_id }}"
-                                            wire:click="$set('account_type_id', {{ $t->account_type_id }})"
+                                            @click="$wire.set('account_type_id', {{ $t->account_type_id }})"
                                             class="coa-type-btn {{ (string) $account_type_id === (string) $t->account_type_id ? 'is-on' : '' }}"
                                             style="--c: {{ $tc }}">
                                         <i></i>{{ $t->type_name }}
@@ -518,11 +518,11 @@
                         <div class="coa-field">
                             <span class="coa-label-sm">Account kind</span>
                             <div class="coa-kind">
-                                <button type="button" wire:click="$set('is_group', false)" class="{{ ! $is_group ? 'is-on' : '' }}">
+                                <button type="button" @click="$wire.set('is_group', false)" class="{{ ! $is_group ? 'is-on' : '' }}">
                                     <strong>Posting account</strong>
                                     <span>Takes journal lines directly.</span>
                                 </button>
-                                <button type="button" wire:click="$set('is_group', true)" class="{{ $is_group ? 'is-on' : '' }}">
+                                <button type="button" @click="$wire.set('is_group', true)" class="{{ $is_group ? 'is-on' : '' }}">
                                     <strong>Header account</strong>
                                     <span>Groups child accounts. No direct journal lines.</span>
                                 </button>
@@ -562,7 +562,7 @@
              x-transition:leave-end="coa-t-leave-end"
              class="coa-overlay"
              style="display: none;">
-            <div @click.away="$wire.set('showDeleteModal', false)" class="coa-dialog is-sm" style="--c: #dc2626" role="dialog" aria-modal="true">
+            <div class="coa-dialog is-sm" style="--c: #dc2626" role="dialog" aria-modal="true">
                 <div class="coa-dialog-bar"></div>
                 <div class="coa-del">
                     <div class="coa-del-ico">
@@ -574,6 +574,36 @@
                 <div class="coa-dialog-foot">
                     <button type="button" @click="$wire.set('showDeleteModal', false)" class="coa-ghost">Cancel</button>
                     <button type="button" wire:click="executeDelete" class="coa-solid is-danger">Delete account</button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    {{-- ============ Status change confirmation ============ --}}
+    <template x-teleport="body">
+        <div x-show="$wire.showToggleStatusModal"
+             x-transition:enter="coa-t-enter"
+             x-transition:enter-start="coa-t-enter-start"
+             x-transition:enter-end="coa-t-enter-end"
+             x-transition:leave="coa-t-leave"
+             x-transition:leave-start="coa-t-leave-start"
+             x-transition:leave-end="coa-t-leave-end"
+             class="coa-overlay"
+             style="display: none;">
+            <div class="coa-dialog is-sm" style="--c: {{ $accountToToggleNextActive ? '#059669' : '#d97706' }}" role="alertdialog" aria-modal="true">
+                <div class="coa-dialog-bar"></div>
+                <div class="coa-del">
+                    <div class="coa-del-ico" style="background: {{ $accountToToggleNextActive ? '#d1fae5' : '#fef3c7' }}; color: {{ $accountToToggleNextActive ? '#059669' : '#d97706' }};">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                    </div>
+                    <h3 class="font-heading">{{ $accountToToggleNextActive ? 'Activate account?' : 'Deactivate account?' }}</h3>
+                    <p>Are you sure you want to {{ $accountToToggleNextActive ? 'activate' : 'deactivate' }} <b>{{ $accountToToggleCode }} - "{{ $accountToToggleName }}"</b>?</p>
+                </div>
+                <div class="coa-dialog-foot">
+                    <button type="button" wire:click="closeToggleStatusModal" class="coa-ghost">Cancel</button>
+                    <button type="button" wire:click="executeToggleStatus" class="coa-solid" style="background: {{ $accountToToggleNextActive ? '#059669' : '#d97706' }};">
+                        {{ $accountToToggleNextActive ? 'Activate' : 'Deactivate' }}
+                    </button>
                 </div>
             </div>
         </div>

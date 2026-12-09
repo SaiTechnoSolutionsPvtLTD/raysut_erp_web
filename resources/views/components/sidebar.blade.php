@@ -133,6 +133,8 @@
                     ['route' => 'finance.chart-of-accounts', 'match' => ['finance.chart-of-accounts*'], 'label' => 'Chart of Accounts', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z'],
                     ['route' => 'finance.journal-entries', 'match' => ['finance.journal-entries*'], 'label' => 'Journal Entries', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
                     ['route' => 'finance.vouchers', 'match' => ['finance.vouchers*'], 'label' => 'Payment Vouchers', 'module' => 'Finance — Core Accounting', 'icon' => 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z'],
+                    ['route' => 'finance.cheques', 'match' => ['finance.cheques*'], 'label' => 'Cheque Register', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12h6m-6 4h6m-7-8h8a2 2 0 012 2v8a2 2 0 01-2 2H8a2 2 0 01-2-2V8a2 2 0 012-2z'],
+                    ['route' => 'finance.bank-reconciliation', 'match' => ['finance.bank-reconciliation*'], 'label' => 'Bank Reconciliation', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2m-6 9l2 2 4-4'],
                     ['route' => 'finance.general-ledger', 'match' => ['finance.general-ledger*'], 'label' => 'General Ledger', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
                     ['route' => 'finance.reports.cash-bank-book', 'match' => ['finance.reports.cash-bank-book*'], 'label' => 'Cash & Bank Book', 'module' => 'Finance — Core Accounting', 'icon' => 'M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
                     ['route' => 'finance.reports.day-book', 'match' => ['finance.reports.day-book*'], 'label' => 'Day Book', 'module' => 'Finance — Core Accounting', 'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
@@ -150,6 +152,7 @@
                 'items' => [
                     ['route' => 'finance.customer-ledger', 'match' => ['finance.customer-ledger*'], 'label' => 'Customer Ledger', 'module' => 'Finance — Core Accounting', 'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'],
                     ['route' => 'finance.ar-ageing', 'match' => ['finance.ar-ageing*'], 'label' => 'AR Ageing', 'module' => 'Finance — Core Accounting', 'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+                    ['route' => 'finance.credit-notes', 'match' => ['finance.credit-notes*'], 'label' => 'Credit Notes', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z'],
                 ],
             ],
             [
@@ -159,6 +162,7 @@
                     ['route' => 'finance.supplier-bills', 'match' => ['finance.supplier-bills*'], 'label' => 'Supplier Bills', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
                     ['route' => 'finance.supplier-ledger', 'match' => ['finance.supplier-ledger*'], 'label' => 'Supplier Ledger', 'module' => 'Finance — Core Accounting', 'icon' => 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253'],
                     ['route' => 'finance.ap-ageing', 'match' => ['finance.ap-ageing*'], 'label' => 'AP Ageing', 'module' => 'Finance — Core Accounting', 'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+                    ['route' => 'finance.debit-notes', 'match' => ['finance.debit-notes*'], 'label' => 'Debit Notes', 'module' => 'Finance — Core Accounting', 'icon' => 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z'],
                 ],
             ],
             [
@@ -183,7 +187,7 @@
             ],
             [
                 'title' => 'System & Setup',
-                'suite' => 'shared',
+                'suite' => 'sales',
                 'items' => [
                     ['route' => 'system.users', 'match' => ['system.users*'], 'label' => 'Users & Staff', 'module' => 'System, Security & Setup', 'icon' => 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z'],
                     ['route' => 'system.roles', 'match' => ['system.roles*'], 'label' => 'Roles & Permissions', 'module' => 'System, Security & Setup', 'icon' => 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z'],

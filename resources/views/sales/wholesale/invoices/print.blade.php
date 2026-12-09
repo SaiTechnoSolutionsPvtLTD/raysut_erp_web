@@ -209,7 +209,8 @@
     $vatTotal         = (float) ($invoice->vat_total ?? 0.0);
     $grandTotal       = (float) ($invoice->grand_total ?? 0.0);
     $amountPaid       = (float) ($invoice->amount_paid ?? 0.0);
-    $balanceDue       = max(0.0, $grandTotal - $amountPaid);
+    $creditedAmount   = (float) ($invoice->credited_amount ?? 0.0);
+    $balanceDue       = max(0.0, $grandTotal - $amountPaid - $creditedAmount);
     $itemsVat         = max(0.0, $vatTotal - $packingVatAmount);
     $totalTaxable     = $subtotal + $packingCharge;
     $customerOutstanding = $invoice->customer

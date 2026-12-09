@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerPayment;
 use App\Models\SalesInvoice;
 use App\Models\User;
@@ -64,7 +65,7 @@ class ArLedgerService
             $query->whereIn('branch_id', $branchIds);
         }
 
-        $balance = round((float) $query->selectRaw('COALESCE(SUM(grand_total - amount_paid), 0) as balance')->value('balance'), 3);
+        $balance = round((float) $query->selectRaw('COALESCE(SUM(grand_total - amount_paid - COALESCE(credited_amount, 0)), 0) as balance')->value('balance'), 3);
 
         return abs($balance) < 0.0005 ? 0.0 : $balance;
     }
@@ -79,7 +80,7 @@ class ArLedgerService
         $query = SalesInvoice::with(['branch', 'salesOrder'])
             ->where('customer_id', $customerId)
             ->whereNotIn('status', ['VOIDED', 'DRAFT'])
-            ->whereRaw('(grand_total - amount_paid) > 0.0005')
+            ->whereRaw('(grand_total - amount_paid - COALESCE(credited_amount, 0)) > 0.0005')
             ->orderBy('invoice_date')
             ->orderBy('invoice_id');
 
@@ -103,7 +104,8 @@ class ArLedgerService
                 'days_overdue' => $daysOverdue,
                 'grand_total' => round((float) $invoice->grand_total, 3),
                 'amount_paid' => round((float) $invoice->amount_paid, 3),
-                'balance' => round(max(0.0, (float) $invoice->grand_total - (float) $invoice->amount_paid), 3),
+                'credited_amount' => round((float) ($invoice->credited_amount ?? 0), 3),
+                'balance' => round(max(0.0, (float) $invoice->grand_total - (float) $invoice->amount_paid - (float) ($invoice->credited_amount ?? 0)), 3),
                 'status' => $invoice->status,
             ];
         });
@@ -136,6 +138,17 @@ class ArLedgerService
             });
 
         $payments = $paymentQuery->get();
+
+        $creditNotes = CustomerCreditNote::with(['invoice.branch'])
+            ->where('customer_id', $customerId)
+            ->where('status', 'POSTED')
+            ->whereHas('invoice', function ($q) use ($branchIds) {
+                $q->whereNotIn('status', ['VOIDED', 'DRAFT']);
+                if ($branchIds !== null) {
+                    $q->whereIn('branch_id', $branchIds);
+                }
+            })
+            ->get();
 
         $events = [];
 
@@ -179,6 +192,27 @@ class ArLedgerService
                 'debit' => 0.0,
                 'credit' => round((float) $pmt->amount, 3),
                 'status' => $pmt->method,
+            ];
+        }
+
+        foreach ($creditNotes as $cn) {
+            $date = $cn->note_date ? $cn->note_date->format('Y-m-d') : ($cn->created_at?->format('Y-m-d') ?? now()->format('Y-m-d'));
+            $timestamp = $cn->created_at?->timestamp ?? strtotime($date);
+            $invNo = $cn->invoice?->invoice_no ?? "#{$cn->invoice_id}";
+
+            $events[] = [
+                'sort_date' => $date,
+                'sort_order' => 2,
+                'sort_ts' => (int) $timestamp,
+                'sort_id' => (int) $cn->note_id,
+                'date' => $date,
+                'type' => 'CREDIT_NOTE',
+                'reference' => $cn->note_no,
+                'description' => "Credit Note for {$invNo}: {$cn->reason}",
+                'branch_name' => $cn->invoice?->branch?->branch_name ?? '—',
+                'debit' => 0.0,
+                'credit' => round((float) $cn->total_amount, 3),
+                'status' => $cn->status,
             ];
         }
 
@@ -237,7 +271,7 @@ class ArLedgerService
 
         $query = SalesInvoice::with('customer')
             ->whereNotIn('status', ['VOIDED', 'DRAFT'])
-            ->whereRaw('(grand_total - amount_paid) > 0.0005');
+            ->whereRaw('(grand_total - amount_paid - COALESCE(credited_amount, 0)) > 0.0005');
 
         if ($customerId !== null) {
             $query->where('customer_id', $customerId);
@@ -252,7 +286,7 @@ class ArLedgerService
         $byCustomer = [];
 
         foreach ($invoices as $invoice) {
-            $balance = round((float) $invoice->grand_total - (float) $invoice->amount_paid, 3);
+            $balance = round((float) $invoice->grand_total - (float) $invoice->amount_paid - (float) ($invoice->credited_amount ?? 0), 3);
             if ($balance < 0.0005) {
                 continue;
             }

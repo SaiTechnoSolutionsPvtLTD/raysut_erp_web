@@ -512,7 +512,12 @@
 
                     <div class="flex items-center space-x-2">
                         <!-- Save Draft Button -->
-                        <button wire:click="saveDraft"
+                        <button @click="ask(
+                                    'Save draft journal entry?',
+                                    'This journal entry will be saved as a draft so you can review or post it later.',
+                                    'Save Draft',
+                                    () => $wire.saveDraft()
+                                )"
                                 type="button"
                                 @if(! $this->isBalanced) disabled @endif
                                 class="h-9 px-4 border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
@@ -805,7 +810,6 @@
     <template x-teleport="body">
         <div x-show="cf.show"
              x-transition.opacity.duration.150ms
-             @click.self="cf.show = false"
              class="jm-overlay"
              style="display: none; z-index: 10000;">
             <div class="jm-dialog jm-w-sm" role="alertdialog" aria-modal="true" aria-label="Confirm action">

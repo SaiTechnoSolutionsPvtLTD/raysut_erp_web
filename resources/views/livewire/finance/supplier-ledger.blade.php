@@ -85,8 +85,14 @@
         .apl-seg { display: inline-flex; padding: .18rem; gap: .15rem; background: #f1f5f9; border: 1px solid var(--line); border-radius: .6rem; }
         .apl-seg button { height: 1.95rem; padding: 0 .7rem; border: 0; border-radius: .45rem; background: transparent; font-size: .72rem; font-weight: 700; color: var(--muted); cursor: pointer; }
         .apl-seg button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
-        .apl-act { display: inline-flex; align-items: center; gap: .3rem; height: 1.85rem; padding: 0 .65rem; border: 1px solid var(--line); border-radius: .45rem; background: #fff; font-size: .7rem; font-weight: 700; color: var(--muted); text-decoration: none; cursor: pointer; }
-        .apl-act:hover { color: var(--red); border-color: var(--red); }
+        .apl-pdf-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+        .apl-pdf-btn { display: inline-flex; align-items: center; gap: .3rem; height: 1.95rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; font-size: .72rem; font-weight: 600; color: var(--ink); text-decoration: none; cursor: pointer; transition: all .15s ease; }
+        .apl-pdf-btn:hover { color: var(--red); border-color: var(--red); background: var(--soft); }
+        .apl-pdf-btn.is-primary { background: var(--red); border-color: var(--red); color: #fff; }
+        .apl-pdf-btn.is-primary:hover { filter: brightness(.93); color: #fff; }
+        .apl-pdf-btn.is-excel { background: #047857; border-color: #047857; color: #fff; }
+        .apl-pdf-btn.is-excel:hover { filter: brightness(.93); color: #fff; }
+        .apl-pdf-btn svg { width: .8rem; height: .8rem; }
 
         .apl-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; animation: apl-rise .4s ease both; }
         @media (max-width: 1120px) { .apl-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -242,10 +248,25 @@
                     <h3 class="font-heading">Supplier balance summary</h3>
                     <p>All suppliers AP total billed, paid, overdue, and closing payable as of {{ $balanceSummary['as_of_date'] }} (OMR)</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:.45rem;">
+                <div class="apl-pdf-actions">
                     <span class="meta">{{ $sumTotals['supplier_count'] }} suppliers</span>
-                    <a href="{{ route('finance.supplier-ledger.print', $sumQuery) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
-                    <a href="{{ route('finance.supplier-ledger.csv', $sumQuery) }}" class="apl-act">Export CSV</a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', $sumQuery) }}"
+                       target="_blank"
+                       rel="noopener"
+                       class="apl-pdf-btn">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>View PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', array_merge($sumQuery, ['download' => 1])) }}"
+                       class="apl-pdf-btn is-primary">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.excel', $sumQuery) }}"
+                       class="apl-pdf-btn is-excel">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Export Excel</span>
+                    </a>
                 </div>
             </div>
             <div class="apl-scroll">
@@ -379,10 +400,25 @@
                     <h3 class="font-heading">Outstanding bills</h3>
                     <p>Open posted supplier bills with remaining payable balance</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:.45rem;">
+                <div class="apl-pdf-actions">
                     <span class="meta">{{ $billCount }} {{ \Illuminate\Support\Str::plural('bill', $billCount) }}</span>
-                    <a href="{{ route('finance.supplier-ledger.print', array_merge($supQueryBase, ['type' => 'bills'])) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
-                    <a href="{{ route('finance.supplier-ledger.csv', array_merge($supQueryBase, ['type' => 'bills'])) }}" class="apl-act">Export CSV</a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'bills'])) }}"
+                       target="_blank"
+                       rel="noopener"
+                       class="apl-pdf-btn">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>View PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'bills', 'download' => 1])) }}"
+                       class="apl-pdf-btn is-primary">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.excel', array_merge($supQueryBase, ['type' => 'bills'])) }}"
+                       class="apl-pdf-btn is-excel">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Export Excel</span>
+                    </a>
                 </div>
             </div>
 
@@ -444,10 +480,25 @@
                     <h3 class="font-heading">Account statement</h3>
                     <p>Chronological supplier bills and posted payments with foreign currency and OMR equivalent columns</p>
                 </div>
-                <div style="display:flex; align-items:center; gap:.45rem;">
+                <div class="apl-pdf-actions">
                     <span class="meta mono">Closing: {{ number_format((float) $statement['closing_balance'], 3) }} OMR</span>
-                    <a href="{{ route('finance.supplier-ledger.print', array_merge($supQueryBase, ['type' => 'statement'])) }}" target="_blank" rel="noopener" class="apl-act">Print</a>
-                    <a href="{{ route('finance.supplier-ledger.csv', array_merge($supQueryBase, ['type' => 'statement'])) }}" class="apl-act">Export CSV</a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'statement'])) }}"
+                       target="_blank"
+                       rel="noopener"
+                       class="apl-pdf-btn">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>View PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'statement', 'download' => 1])) }}"
+                       class="apl-pdf-btn is-primary">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        <span>Download PDF</span>
+                    </a>
+                    <a href="{{ route('finance.supplier-ledger.excel', array_merge($supQueryBase, ['type' => 'statement'])) }}"
+                       class="apl-pdf-btn is-excel">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Export Excel</span>
+                    </a>
                 </div>
             </div>
 

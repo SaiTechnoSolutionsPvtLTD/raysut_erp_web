@@ -58,11 +58,11 @@ beforeEach(function () {
         ['start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'status' => 'OPEN']
     );
     FiscalPeriod::updateOrCreate(
-        ['fiscal_year_id' => $fy->fiscal_year_id, 'period_number' => 11],
+        ['fiscal_year_id' => $fy->fiscal_year_id, 'period_name' => 'November 2026'],
         ['period_name' => 'November 2026', 'start_date' => '2026-11-01', 'end_date' => '2026-11-30', 'status' => 'OPEN']
     );
     FiscalPeriod::updateOrCreate(
-        ['fiscal_year_id' => $fy->fiscal_year_id, 'period_number' => 12],
+        ['fiscal_year_id' => $fy->fiscal_year_id, 'period_name' => 'December 2026'],
         ['period_name' => 'December 2026', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31', 'status' => 'OPEN']
     );
 
@@ -186,11 +186,11 @@ test('all 26 finance pages and print routes load cleanly with HTTP 200', functio
         ['finance.opening-balances', []],
         ['finance.reports.vat-return.print', ['from' => '2026-12-01', 'to' => '2026-12-31']],
         ['finance.reports.trial-balance.print', ['from' => '2026-12-01', 'to' => '2026-12-31']],
-        ['finance.reports.gl-enquiry.print', ['from' => '2026-12-01', 'to' => '2026-12-31']],
+        ['finance.reports.gl-enquiry.print', ['account_id' => ChartOfAccount::where('account_code', '1110')->value('account_id'), 'date_from' => '2026-12-01', 'date_to' => '2026-12-31']],
         ['finance.reports.profit-loss.print', ['from' => '2026-12-01', 'to' => '2026-12-31']],
         ['finance.reports.balance-sheet.print', ['as_of' => '2026-12-31']],
         ['finance.reports.control-account-summary.print', ['as_of' => '2026-12-31']],
-        ['finance.supplier-ledger.print', ['mode' => 'balance_summary']],
+        ['finance.supplier-ledger.pdf', ['type' => 'balance-summary']],
         ['finance.ap-ageing.print', ['as_of' => '2026-12-31']],
         ['finance.vouchers.print', ['journal' => $this->voucher->journal_id]],
     ];

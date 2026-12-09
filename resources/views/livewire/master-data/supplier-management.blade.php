@@ -182,7 +182,12 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Supplier Name *</label>
-                            <input type="text" wire:model.blur="supplier_name" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900" placeholder="e.g. Diageo Great Britain Ltd">
+                            <input type="text"
+                                   wire:model.blur="supplier_name"
+                                   x-on:keydown="if ($event.key && $event.key.length === 1 && !$event.ctrlKey && !$event.metaKey && !$event.altKey && /\p{N}/u.test($event.key)) { $event.preventDefault(); }"
+                                   x-on:input="const cleaned = $el.value.replace(/\p{N}/gu, ''); if ($el.value !== cleaned) { $el.value = cleaned; }"
+                                   class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900"
+                                   placeholder="e.g. Diageo Great Britain Ltd">
                             @error('supplier_name') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -220,7 +225,7 @@
                                     <!-- Scrollable Country List -->
                                     <div @wheel.stop
                                          class="divide-y divide-slate-50 overscroll-contain rounded-t-xl"
-                                         style="max-height: 13rem; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #cbd5e1 #f8fafc;">
+                                         style="max-height: 13rem; overflow-y: auto; -webkit-overflow-scrolling: touch;">
                                         <div @click="$wire.set('country', ''); countryOpen = false" 
                                              class="px-3 py-2 text-xs font-medium text-slate-400 hover:bg-slate-50 cursor-pointer">
                                             Select Country

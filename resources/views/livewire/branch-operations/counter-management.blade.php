@@ -156,8 +156,7 @@
                                 @endphp
                                 @if(auth()->user()?->hasPermission('Branch & Shift Operations', 'EDIT'))
                                     <button type="button"
-                                            wire:click="toggleStatus({{ $cnt->counter_id }})"
-                                            @if(! $cnt->is_active) wire:confirm="Activate POS Counter '{{ addslashes($cnt->counter_name) }}'?" @endif
+                                            wire:click="confirmToggleStatus({{ $cnt->counter_id }})"
                                             title="Click to toggle status"
                                             class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer {{ $statusClasses }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ $cnt->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
@@ -317,6 +316,50 @@
                         <button type="submit" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-md transition">Save Counter</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </template>
+
+    <!-- POS Counter Status Change Confirmation Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showStatusConfirmModal"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
+                 style="max-width: 410px;">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 {{ $statusToggleNextActive ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600' }}">
+                        @if($statusToggleNextActive)
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        @else
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        @endif
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900 mb-1">
+                        {{ $statusToggleNextActive ? 'Activate POS Counter?' : 'Deactivate POS Counter?' }}
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-6">
+                        Are you sure you want to {{ $statusToggleNextActive ? 'activate' : 'deactivate' }} POS Counter
+                        <span class="font-semibold text-slate-800">"{{ $statusToggleName }}"</span>
+                        @if($statusToggleCode)
+                            (<span class="font-mono text-slate-700">{{ $statusToggleCode }}</span>)
+                        @endif
+                        ?
+                    </p>
+
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" @click="$wire.set('showStatusConfirmModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
+                        <button type="button" wire:click="executeToggleStatus" class="px-5 py-2 text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer {{ $statusToggleNextActive ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700' }}">
+                            {{ $statusToggleNextActive ? 'Activate Counter' : 'Deactivate Counter' }}
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </template>

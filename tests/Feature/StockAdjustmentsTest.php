@@ -85,9 +85,9 @@ class StockAdjustmentsTest extends TestCase
             ->set('items', [
                 [
                     'batch_id' => (string) $this->batch->batch_id,
-                    'system_quantity' => '100.00',
-                    'counted_quantity' => '120.00',
-                    'variance_quantity' => '20.00'
+                    'system_quantity' => '100',
+                    'counted_quantity' => '120',
+                    'variance_quantity' => '20'
                 ]
             ])
             ->call('saveAdjustment')

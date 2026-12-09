@@ -1,4 +1,10 @@
-<div class="space-y-5 pt-0" style="padding-bottom: 8rem;">
+<div class="space-y-5 pt-0" style="padding-bottom: 8rem;"
+     x-data="{
+        cf: { show: false, title: '', msg: '', btn: '', run: null },
+        ask(title, msg, btn, run) { this.cf = { show: true, title: title, msg: msg, btn: btn, run: run } },
+        go() { const r = this.cf.run; this.cf.show = false; if (r) r(); }
+     }"
+     @keydown.escape.window="if (cf.show) { cf.show = false }">
     <!-- Header Banner -->
     <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
         <div>
@@ -69,7 +75,12 @@
                 @if($this->canEdit)
                     <div class="px-5 py-3 bg-slate-50/75 border-t border-slate-200/80 flex items-center justify-end">
                         <button type="button"
-                                wire:click="saveModule('{{ $moduleCode }}')"
+                                @click="ask(
+                                    @js('Save ' . $meta['label'] . ' mappings?'),
+                                    @js('Default general ledger posting accounts for ' . $meta['label'] . ' will be updated immediately.'),
+                                    'Save Mappings',
+                                    () => $wire.saveModule('{{ $moduleCode }}')
+                                )"
                                 wire:loading.attr="disabled"
                                 wire:target="saveModule('{{ $moduleCode }}')"
                                 class="h-9 px-4 bg-rmsc-red hover:bg-rmsc-red-dark disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer">
@@ -169,7 +180,12 @@
         @if($this->canEdit && $vatRates->count() > 0)
             <div class="px-5 py-3 bg-slate-50/75 border-t border-slate-200/80 flex items-center justify-end">
                 <button type="button"
-                        wire:click="saveTaxMappings"
+                        @click="ask(
+                            'Save VAT rate mappings?',
+                            'Output and Input VAT general ledger accounts will be updated for all configured VAT rates.',
+                            'Save VAT Mappings',
+                            () => $wire.saveTaxMappings()
+                        )"
                         wire:loading.attr="disabled"
                         wire:target="saveTaxMappings"
                         class="h-9 px-4 bg-rmsc-red hover:bg-rmsc-red-dark disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer">
@@ -180,4 +196,28 @@
             </div>
         @endif
     </div>
+
+    <!-- Confirmation Dialog Modal -->
+    <template x-teleport="body">
+        <div x-show="cf.show"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none; z-index: 10000;">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden w-full mx-auto"
+                 style="max-width: 400px;"
+                 role="alertdialog" aria-modal="true" aria-label="Confirm mapping save">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full bg-rose-50 text-rmsc-red flex items-center justify-center mx-auto mb-4 border border-rose-200">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900 mb-1" x-text="cf.title"></h3>
+                    <p class="text-xs text-slate-500 mb-6" x-text="cf.msg"></p>
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" @click="cf.show = false" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 cursor-pointer">Cancel</button>
+                        <button type="button" @click="go()" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-md cursor-pointer" x-text="cf.btn"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
 </div>

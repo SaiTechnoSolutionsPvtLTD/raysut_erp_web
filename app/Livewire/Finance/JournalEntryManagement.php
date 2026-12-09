@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Currency;
@@ -20,7 +21,7 @@ use Livewire\WithPagination;
 
 class JournalEntryManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     // Filters
     #[Url(except: '')]
@@ -322,7 +323,7 @@ class JournalEntryManagement extends Component
 
     protected function saveEntry(JournalService $journalService, bool $andPost = false): void
     {
-        $this->validate([
+        $this->validateWithToast([
             'journal_date' => ['required', 'date'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,branch_id'],
             'narration' => ['nullable', 'string', 'max:1000'],
@@ -561,7 +562,7 @@ class JournalEntryManagement extends Component
         $journal = JournalEntry::findOrFail($this->journalToReverseId);
         $this->authorize('reverse', $journal);
 
-        $this->validate([
+        $this->validateWithToast([
             'reversal_date' => ['required', 'date'],
             'reversal_reason' => ['nullable', 'string', 'max:255'],
         ]);

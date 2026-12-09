@@ -4,11 +4,14 @@ namespace App\Providers;
 
 use App\Models\AccountMapping;
 use App\Models\BankAccount;
+use App\Models\BankReconciliation;
 use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\ChartOfAccount;
+use App\Models\Cheque;
 use App\Models\Counter;
 use App\Models\Currency;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerPayment;
 use App\Models\DeliveryNote;
 use App\Models\ExchangeRate;
@@ -20,18 +23,23 @@ use App\Models\PaymentTerm;
 use App\Models\RetailSale;
 use App\Models\SalesInvoice;
 use App\Models\SalesOrder;
+use App\Models\StockBatch;
 use App\Models\SupplierBill;
+use App\Models\SupplierDebitNote;
 use App\Models\SupplierPayment;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
 use App\Models\WholesaleQuotation;
 use App\Policies\AccountMappingPolicy;
 use App\Policies\BankAccountPolicy;
+use App\Policies\BankReconciliationPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CashierShiftPolicy;
 use App\Policies\ChartOfAccountPolicy;
+use App\Policies\ChequePolicy;
 use App\Policies\CounterPolicy;
 use App\Policies\CurrencyPolicy;
+use App\Policies\CustomerCreditNotePolicy;
 use App\Policies\CustomerPaymentPolicy;
 use App\Policies\DeliveryNotePolicy;
 use App\Policies\ExchangeRatePolicy;
@@ -43,7 +51,9 @@ use App\Policies\PaymentTermPolicy;
 use App\Policies\RetailSalePolicy;
 use App\Policies\SalesInvoicePolicy;
 use App\Policies\SalesOrderPolicy;
+use App\Policies\StockBatchPolicy;
 use App\Policies\SupplierBillPolicy;
+use App\Policies\SupplierDebitNotePolicy;
 use App\Policies\SupplierPaymentPolicy;
 use App\Policies\TaxVatRatePolicy;
 use App\Policies\UomPolicy;
@@ -108,15 +118,22 @@ class AppServiceProvider extends ServiceProvider
         // Promotions Policy
         Gate::policy(\App\Models\Promotion::class, \App\Policies\PromotionPolicy::class);
 
+        // Warehouse & Inventory Policies
+        Gate::policy(StockBatch::class, StockBatchPolicy::class);
+
         // Phase 5 Finance Policies
         Gate::policy(BankAccount::class, BankAccountPolicy::class);
+        Gate::policy(BankReconciliation::class, BankReconciliationPolicy::class);
         Gate::policy(ChartOfAccount::class, ChartOfAccountPolicy::class);
+        Gate::policy(Cheque::class, ChequePolicy::class);
         Gate::policy(FiscalPeriod::class, FiscalPeriodPolicy::class);
         Gate::policy(JournalEntry::class, JournalEntryPolicy::class);
         Gate::policy(ExchangeRate::class, ExchangeRatePolicy::class);
         Gate::policy(Currency::class, CurrencyPolicy::class);
         Gate::policy(AccountMapping::class, AccountMappingPolicy::class);
+        Gate::policy(CustomerCreditNote::class, CustomerCreditNotePolicy::class);
         Gate::policy(SupplierBill::class, SupplierBillPolicy::class);
+        Gate::policy(SupplierDebitNote::class, SupplierDebitNotePolicy::class);
         Gate::policy(SupplierPayment::class, SupplierPaymentPolicy::class);
     }
 }

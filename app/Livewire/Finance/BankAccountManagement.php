@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AuditLog;
 use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
@@ -16,7 +17,7 @@ use Livewire\WithPagination;
 
 class BankAccountManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     public string $search = '';
 
@@ -43,6 +44,18 @@ class BankAccountManagement extends Component
     public string $currency_code = 'OMR';
 
     public $gl_account_id = '';
+
+    // Status change confirmation modal state
+    public bool $showToggleStatusModal = false;
+
+    #[Locked]
+    public ?int $togglingId = null;
+
+    #[Locked]
+    public string $togglingLabel = '';
+
+    #[Locked]
+    public bool $togglingNextActive = false;
 
     public bool $is_active = true;
 
@@ -129,7 +142,7 @@ class BankAccountManagement extends Component
         $this->iban = strtoupper(trim($this->iban));
         $this->currency_code = strtoupper(trim($this->currency_code ?: 'OMR'));
 
-        $this->validate([
+        $this->validateWithToast([
             'bank_name' => ['required', 'string', 'max:150'],
             'branch_name' => ['nullable', 'string', 'max:150'],
             'account_no' => ['required', 'string', 'max:100'],
@@ -155,7 +168,9 @@ class BankAccountManagement extends Component
         $glAccount = ChartOfAccount::with('accountType')->find((int) $this->gl_account_id);
         $typeCode = strtoupper((string) ($glAccount?->accountType?->type_code ?? ''));
         if (! $glAccount || ! $glAccount->is_active || $glAccount->is_group || $typeCode !== 'ASSET') {
-            $this->addError('gl_account_id', 'GL account must be an active posting ASSET account.');
+            $msg = 'GL account must be an active posting ASSET account.';
+            $this->addError('gl_account_id', $msg);
+            $this->notifyError('Validation Error', $msg);
 
             return;
         }
@@ -170,27 +185,33 @@ class BankAccountManagement extends Component
             'is_active' => (bool) $this->is_active,
         ];
 
-        DB::transaction(function () use ($bank, $payload) {
-            if ($bank) {
-                $bank->update($payload);
-                $action = 'UPDATE_BANK_ACCOUNT';
-                $id = $bank->bank_account_id;
-            } else {
-                $created = BankAccount::create($payload);
-                $action = 'CREATE_BANK_ACCOUNT';
-                $id = $created->bank_account_id;
-            }
+        try {
+            DB::transaction(function () use ($bank, $payload) {
+                if ($bank) {
+                    $bank->update($payload);
+                    $action = 'UPDATE_BANK_ACCOUNT';
+                    $id = $bank->bank_account_id;
+                } else {
+                    $created = BankAccount::create($payload);
+                    $action = 'CREATE_BANK_ACCOUNT';
+                    $id = $created->bank_account_id;
+                }
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => $action,
-                'record_table' => 'bank_accounts',
-                'record_id' => $id,
-                'details_json' => $payload,
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
-        });
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => $action,
+                    'record_table' => 'bank_accounts',
+                    'record_id' => $id,
+                    'details_json' => $payload,
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->notifyError('Save Failed', 'Could not save bank account: ' . $e->getMessage());
+
+            return;
+        }
 
         $this->showModal = false;
         $this->dispatch(
@@ -202,6 +223,37 @@ class BankAccountManagement extends Component
         $this->resetForm();
     }
 
+    public function confirmToggleStatus(int $id): void
+    {
+        $bank = BankAccount::findOrFail($id);
+        $this->authorize('update', $bank);
+        $this->actionError = '';
+
+        $this->togglingId = $bank->bank_account_id;
+        $this->togglingLabel = "{$bank->bank_name} ({$bank->account_no})";
+        $this->togglingNextActive = ! (bool) $bank->is_active;
+        $this->showToggleStatusModal = true;
+    }
+
+    public function closeToggleStatusModal(): void
+    {
+        $this->showToggleStatusModal = false;
+        $this->togglingId = null;
+        $this->togglingLabel = '';
+        $this->togglingNextActive = false;
+    }
+
+    public function executeToggleStatus(): void
+    {
+        if (! $this->togglingId) {
+            return;
+        }
+
+        $id = $this->togglingId;
+        $this->closeToggleStatusModal();
+        $this->toggleStatus($id);
+    }
+
     public function toggleStatus(int $id): void
     {
         $bank = BankAccount::findOrFail($id);
@@ -210,23 +262,29 @@ class BankAccountManagement extends Component
 
         $newStatus = ! (bool) $bank->is_active;
 
-        DB::transaction(function () use ($bank, $newStatus) {
-            $bank->update(['is_active' => $newStatus]);
+        try {
+            DB::transaction(function () use ($bank, $newStatus) {
+                $bank->update(['is_active' => $newStatus]);
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => $newStatus ? 'ACTIVATE_BANK_ACCOUNT' : 'DEACTIVATE_BANK_ACCOUNT',
-                'record_table' => 'bank_accounts',
-                'record_id' => $bank->bank_account_id,
-                'details_json' => [
-                    'bank_name' => $bank->bank_name,
-                    'account_no' => $bank->account_no,
-                    'is_active' => $newStatus,
-                ],
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
-        });
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => $newStatus ? 'ACTIVATE_BANK_ACCOUNT' : 'DEACTIVATE_BANK_ACCOUNT',
+                    'record_table' => 'bank_accounts',
+                    'record_id' => $bank->bank_account_id,
+                    'details_json' => [
+                        'bank_name' => $bank->bank_name,
+                        'account_no' => $bank->account_no,
+                        'is_active' => $newStatus,
+                    ],
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->notifyError('Status Update Failed', 'Could not update bank account status: ' . $e->getMessage());
+
+            return;
+        }
 
         $this->dispatch('notify', type: 'success', title: 'Status Updated', message: "{$bank->bank_name} marked " . ($newStatus ? 'Active' : 'Inactive') . '.');
     }
@@ -262,21 +320,28 @@ class BankAccountManagement extends Component
             return;
         }
 
-        DB::transaction(function () use ($bank) {
-            $snapshot = $bank->toArray();
-            $id = $bank->bank_account_id;
-            $bank->delete();
+        try {
+            DB::transaction(function () use ($bank) {
+                $snapshot = $bank->toArray();
+                $id = $bank->bank_account_id;
+                $bank->delete();
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => 'DELETE_BANK_ACCOUNT',
-                'record_table' => 'bank_accounts',
-                'record_id' => $id,
-                'details_json' => $snapshot,
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
-        });
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => 'DELETE_BANK_ACCOUNT',
+                    'record_table' => 'bank_accounts',
+                    'record_id' => $id,
+                    'details_json' => $snapshot,
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->showDeleteModal = false;
+            $this->notifyError('Delete Failed', 'Could not delete bank account: ' . $e->getMessage());
+
+            return;
+        }
 
         $label = $this->deletingLabel;
         $this->showDeleteModal = false;

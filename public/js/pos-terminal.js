@@ -1068,12 +1068,17 @@
                     return false;
                 },
 
+                get todayDateStr() {
+                    const d = new Date();
+                    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                },
+
                 get isPermitVerifiedAndValid() {
                     if (this.permitControlledTotal <= 0) return true;
                     const cid = (this.permitForm.civil_id || '').trim();
                     const name = (this.permitForm.holder_name || '').trim();
                     const rem = this.permitForm.remaining_amount;
-                    if (!cid || !/^\d{6,12}$/.test(cid) || !name || rem === '' || rem === null || rem === undefined) return false;
+                    if (!cid || !/^\d{6,12}$/.test(cid) || !name || /\d/.test(name) || !/\p{L}/u.test(name) || rem === '' || rem === null || rem === undefined) return false;
                     if (isNaN(Number(rem)) || Number(rem) < 0) return false;
                     if (!this.permitForm.attested) return false;
                     if (this.isQuotaExceeded) return false;
@@ -1083,12 +1088,23 @@
                 },
 
                 getPermitFieldError(field) {
-                    if (this.permitFieldErrors && this.permitFieldErrors[field]) {
-                        return this.permitFieldErrors[field];
+                    if (this.permitFieldErrors) {
+                        if (this.permitFieldErrors[field]) {
+                            return this.permitFieldErrors[field];
+                        }
+                        if (this.permitFieldErrors['permit_verification.' + field]) {
+                            return this.permitFieldErrors['permit_verification.' + field];
+                        }
                     }
                     if (field === 'civil_id') {
                         const cid = (this.permitForm.civil_id || '').trim();
                         if (cid && !/^\d{6,12}$/.test(cid)) return 'Civil ID must be 6 to 12 digits.';
+                    }
+                    if (field === 'holder_name') {
+                        const name = (this.permitForm.holder_name || '').trim();
+                        if (name && (/\d/.test(name) || !/\p{L}/u.test(name))) {
+                            return 'Holder name must contain letters only (numbers are not allowed).';
+                        }
                     }
                     if (field === 'remaining_amount') {
                         const rem = this.permitForm.remaining_amount;
@@ -1096,7 +1112,68 @@
                             return 'Remaining quota must be a non-negative amount.';
                         }
                     }
+                    if (field === 'valid_from' && this.permitForm.valid_from) {
+                        if (this.permitForm.valid_from > this.todayDateStr) {
+                            return 'Valid From date cannot be in the future.';
+                        }
+                    }
+                    if (field === 'valid_to' && this.permitForm.valid_to) {
+                        if (this.permitForm.valid_to < this.todayDateStr) {
+                            return 'Permit Valid To date has expired.';
+                        }
+                        if (this.permitForm.valid_from && this.permitForm.valid_to < this.permitForm.valid_from) {
+                            return 'Valid To date must be on or after Valid From.';
+                        }
+                    }
                     return null;
+                },
+
+                validatePermitForm() {
+                    const errors = {};
+                    const cid = (this.permitForm.civil_id || '').trim();
+                    const name = (this.permitForm.holder_name || '').trim();
+                    const rem = this.permitForm.remaining_amount;
+
+                    if (!cid) {
+                        errors.civil_id = 'Civil ID is required.';
+                    } else if (!/^\d{6,12}$/.test(cid)) {
+                        errors.civil_id = 'Civil ID must be 6 to 12 digits.';
+                    }
+
+                    if (!name) {
+                        errors.holder_name = 'Holder name is required.';
+                    } else if (/\d/.test(name) || !/\p{L}/u.test(name)) {
+                        errors.holder_name = 'Holder name must contain letters only (numbers are not allowed).';
+                    } else if (name.length > 150) {
+                        errors.holder_name = 'Holder name must not exceed 150 characters.';
+                    }
+
+                    if (rem === '' || rem === null || rem === undefined) {
+                        errors.remaining_amount = 'Remaining quota is required.';
+                    } else if (isNaN(Number(rem)) || Number(rem) < 0) {
+                        errors.remaining_amount = 'Remaining quota must be a non-negative amount.';
+                    } else if (this.isQuotaExceeded) {
+                        errors.remaining_amount = `Insufficient remaining quota (required: OMR ${this.permitControlledTotal.toFixed(3)}).`;
+                    }
+
+                    const todayStr = this.todayDateStr;
+                    if (this.permitForm.valid_from && this.permitForm.valid_from > todayStr) {
+                        errors.valid_from = 'Valid From date cannot be in the future.';
+                    }
+                    if (this.permitForm.valid_to && this.permitForm.valid_to < todayStr) {
+                        errors.valid_to = 'Permit Valid To date has expired.';
+                    } else if (this.permitForm.valid_from && this.permitForm.valid_to && this.permitForm.valid_to < this.permitForm.valid_from) {
+                        errors.valid_to = 'Valid To date must be on or after Valid From.';
+                    } else if (this.isPermitExpired) {
+                        errors.valid_to = 'Permit is expired or suspended.';
+                    }
+
+                    if (!this.permitForm.attested) {
+                        errors.attested = 'Please confirm you have verified these details on the Oman government website.';
+                    }
+
+                    this.permitFieldErrors = errors;
+                    return Object.keys(errors).length === 0;
                 },
 
                 get permitState() {
@@ -1164,6 +1241,22 @@
                             this.fieldsEdited.push(fieldName);
                         }
                     }
+                },
+
+                blockNameNumbersKeydown(e) {
+                    if (e.key && /^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                        e.preventDefault();
+                    }
+                },
+
+                sanitizeHolderName(e) {
+                    const raw = String(e.target.value || '');
+                    const clean = raw.replace(/[0-9]/g, '');
+                    if (raw !== clean) {
+                        e.target.value = clean;
+                    }
+                    this.permitForm.holder_name = clean;
+                    this.markFieldEdited('holder_name');
                 },
 
                 handleScreenshotDrop(e) {
@@ -1365,7 +1458,8 @@
                 },
 
                 savePermitVerification() {
-                    if (!this.isPermitVerifiedAndValid || this.isExtracting) return;
+                    if (this.isExtracting) return;
+                    if (!this.validatePermitForm() || !this.isPermitVerifiedAndValid) return;
                     this.showPermitModal = false;
                 },
 

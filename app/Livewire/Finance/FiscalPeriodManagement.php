@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AuditLog;
 use App\Models\FiscalPeriod;
 use App\Models\FiscalYear;
@@ -15,7 +16,7 @@ use Livewire\Component;
 
 class FiscalPeriodManagement extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HasFinanceNotifications;
 
     public string $actionError = '';
 
@@ -104,7 +105,7 @@ class FiscalPeriodManagement extends Component
         $this->resetValidation();
         $this->actionError = '';
 
-        $this->validate([
+        $this->validateWithToast([
             'newYear' => ['required', 'integer', 'min:2000', 'max:2100'],
         ], [
             'newYear.required' => 'Fiscal year is required.',
@@ -130,58 +131,65 @@ class FiscalPeriodManagement extends Component
             $msg = "Fiscal year {$yearName} already exists.";
             $this->addError('newYear', $msg);
             $this->actionError = $msg;
+            $this->notifyError('Duplicate Fiscal Year', $msg);
 
             return;
         }
 
-        $fiscalYear = DB::transaction(function () use ($year, $yearName, $startDate, $endDate) {
-            $fy = FiscalYear::create([
-                'year_name' => $yearName,
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-                'status' => 'OPEN',
-            ]);
-
-            $createdPeriods = [];
-            for ($month = 1; $month <= 12; $month++) {
-                $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
-                $monthEnd = $monthStart->copy()->endOfMonth();
-                $status = $month === 1 ? 'OPEN' : 'CLOSED';
-
-                $period = FiscalPeriod::create([
-                    'fiscal_year_id' => $fy->fiscal_year_id,
-                    'period_name' => $monthStart->format('F Y'),
-                    'start_date' => $monthStart->toDateString(),
-                    'end_date' => $monthEnd->toDateString(),
-                    'status' => $status,
-                ]);
-
-                $createdPeriods[] = [
-                    'fiscal_period_id' => $period->fiscal_period_id,
-                    'period_name' => $period->period_name,
-                    'status' => $status,
-                ];
-            }
-
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => 'CREATE_FISCAL_YEAR',
-                'record_table' => 'fiscal_years',
-                'record_id' => $fy->fiscal_year_id,
-                'details_json' => [
+        try {
+            $fiscalYear = DB::transaction(function () use ($year, $yearName, $startDate, $endDate) {
+                $fy = FiscalYear::create([
                     'year_name' => $yearName,
                     'start_date' => $startDate,
                     'end_date' => $endDate,
-                    'periods_count' => count($createdPeriods),
-                    'first_period' => $createdPeriods[0]['period_name'] ?? null,
-                    'first_period_status' => 'OPEN',
-                ],
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
+                    'status' => 'OPEN',
+                ]);
 
-            return $fy;
-        });
+                $createdPeriods = [];
+                for ($month = 1; $month <= 12; $month++) {
+                    $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+                    $monthEnd = $monthStart->copy()->endOfMonth();
+                    $status = $month === 1 ? 'OPEN' : 'CLOSED';
+
+                    $period = FiscalPeriod::create([
+                        'fiscal_year_id' => $fy->fiscal_year_id,
+                        'period_name' => $monthStart->format('F Y'),
+                        'start_date' => $monthStart->toDateString(),
+                        'end_date' => $monthEnd->toDateString(),
+                        'status' => $status,
+                    ]);
+
+                    $createdPeriods[] = [
+                        'fiscal_period_id' => $period->fiscal_period_id,
+                        'period_name' => $period->period_name,
+                        'status' => $status,
+                    ];
+                }
+
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => 'CREATE_FISCAL_YEAR',
+                    'record_table' => 'fiscal_years',
+                    'record_id' => $fy->fiscal_year_id,
+                    'details_json' => [
+                        'year_name' => $yearName,
+                        'start_date' => $startDate,
+                        'end_date' => $endDate,
+                        'periods_count' => count($createdPeriods),
+                        'first_period' => $createdPeriods[0]['period_name'] ?? null,
+                        'first_period_status' => 'OPEN',
+                    ],
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+
+                return $fy;
+            });
+        } catch (\Throwable $e) {
+            $this->notifyError('Creation Failed', 'Could not create fiscal year: ' . $e->getMessage());
+
+            return;
+        }
 
         $this->showCreateYearModal = false;
         $this->dispatch('notify', type: 'success', title: 'Fiscal Year Created', message: "{$fiscalYear->year_name} created with 12 monthly periods (January {$year} OPEN).");
@@ -236,6 +244,7 @@ class FiscalPeriodManagement extends Component
             $msg = "Period '{$period->period_name}' is already CLOSED.";
             $this->actionError = $msg;
             $this->addError('periodAction', $msg);
+            $this->notifyError('Action Blocked', $msg);
             $this->closeCloseModal();
 
             return;
@@ -266,25 +275,32 @@ class FiscalPeriodManagement extends Component
             return;
         }
 
-        DB::transaction(function () use ($period, $startStr, $endStr) {
-            $period->update(['status' => 'CLOSED']);
+        try {
+            DB::transaction(function () use ($period, $startStr, $endStr) {
+                $period->update(['status' => 'CLOSED']);
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => 'CLOSE_PERIOD',
-                'record_table' => 'fiscal_periods',
-                'record_id' => $period->fiscal_period_id,
-                'details_json' => [
-                    'period_name' => $period->period_name,
-                    'start_date' => $startStr,
-                    'end_date' => $endStr,
-                    'previous_status' => 'OPEN',
-                    'new_status' => 'CLOSED',
-                ],
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
-        });
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => 'CLOSE_PERIOD',
+                    'record_table' => 'fiscal_periods',
+                    'record_id' => $period->fiscal_period_id,
+                    'details_json' => [
+                        'period_name' => $period->period_name,
+                        'start_date' => $startStr,
+                        'end_date' => $endStr,
+                        'previous_status' => 'OPEN',
+                        'new_status' => 'CLOSED',
+                    ],
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->closeCloseModal();
+            $this->notifyError('Close Failed', 'Could not close fiscal period: ' . $e->getMessage());
+
+            return;
+        }
 
         $this->closeCloseModal();
         $this->dispatch('notify', type: 'success', title: 'Period Closed', message: "Fiscal period '{$period->period_name}' is now CLOSED.");
@@ -321,7 +337,7 @@ class FiscalPeriodManagement extends Component
 
         $this->reopenReason = trim($this->reopenReason);
 
-        $this->validate([
+        $this->validateWithToast([
             'reopenReason' => ['required', 'string', 'min:3', 'max:500'],
         ], [
             'reopenReason.required' => 'A reason is required to reopen a closed fiscal period.',
@@ -332,32 +348,39 @@ class FiscalPeriodManagement extends Component
             $msg = "Period '{$period->period_name}' is already OPEN.";
             $this->actionError = $msg;
             $this->addError('periodAction', $msg);
+            $this->notifyError('Action Blocked', $msg);
 
             return;
         }
 
         $reason = $this->reopenReason;
 
-        DB::transaction(function () use ($period, $reason) {
-            $period->update(['status' => 'OPEN']);
+        try {
+            DB::transaction(function () use ($period, $reason) {
+                $period->update(['status' => 'OPEN']);
 
-            AuditLog::create([
-                'user_id' => auth()->id(),
-                'module_name' => 'Finance — Core Accounting',
-                'action' => 'REOPEN_PERIOD',
-                'record_table' => 'fiscal_periods',
-                'record_id' => $period->fiscal_period_id,
-                'details_json' => [
-                    'period_name' => $period->period_name,
-                    'start_date' => $period->start_date->toDateString(),
-                    'end_date' => $period->end_date->toDateString(),
-                    'previous_status' => 'CLOSED',
-                    'new_status' => 'OPEN',
-                    'reason' => $reason,
-                ],
-                'ip_address' => request()?->ip() ?? '127.0.0.1',
-            ]);
-        });
+                AuditLog::create([
+                    'user_id' => auth()->id(),
+                    'module_name' => 'Finance — Core Accounting',
+                    'action' => 'REOPEN_PERIOD',
+                    'record_table' => 'fiscal_periods',
+                    'record_id' => $period->fiscal_period_id,
+                    'details_json' => [
+                        'period_name' => $period->period_name,
+                        'start_date' => $period->start_date->toDateString(),
+                        'end_date' => $period->end_date->toDateString(),
+                        'previous_status' => 'CLOSED',
+                        'new_status' => 'OPEN',
+                        'reason' => $reason,
+                    ],
+                    'ip_address' => request()?->ip() ?? '127.0.0.1',
+                ]);
+            });
+        } catch (\Throwable $e) {
+            $this->notifyError('Reopen Failed', 'Could not reopen fiscal period: ' . $e->getMessage());
+
+            return;
+        }
 
         $this->closeReopenModal();
         $this->dispatch('notify', type: 'success', title: 'Period Reopened', message: "Fiscal period '{$period->period_name}' has been reopened.");
@@ -369,7 +392,7 @@ class FiscalPeriodManagement extends Component
 
         $fiscalYears = FiscalYear::query()
             ->with(['periods' => fn ($q) => $q->orderBy('start_date')])
-            ->orderByDesc('start_date')
+            ->orderBy('start_date')
             ->get();
 
         $draftCounts = JournalEntry::query()

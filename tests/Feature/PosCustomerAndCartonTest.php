@@ -246,6 +246,7 @@ class PosCustomerAndCartonTest extends TestCase
         $this->assertTrue($item['has_carton']);
         $this->assertEquals(24, $item['carton_factor']);
         $this->assertArrayHasKey('carton_display_code', $item);
-        $this->assertEquals('CTN', $item['carton_display_code']);
+        // Base UOM is CAN (beverage), so POS deliberately shows the carton as CAS.
+        $this->assertEquals('CAS', $item['carton_display_code']);
     }
 }

@@ -1,13 +1,13 @@
-<div class="space-y-6" style="padding-bottom: 5rem;">
+<div class="space-y-5 min-w-0" style="padding-bottom: 8rem;">
     <!-- Header Banner & Filters -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
+    <div class="space-y-3 pb-4 border-b border-slate-200/80">
         <div>
             <h1 class="font-heading font-bold text-xl text-slate-900 leading-tight">Payment &amp; Contra Vouchers</h1>
             <p class="text-[11px] text-slate-500 mt-0.5">Cash Payment (CPV), Bank Payment (BPV), Contra (CTR), and Petty Cash (PCV) vouchers</p>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap shrink-0">
-            <div class="relative w-48">
+        <div class="flex items-center gap-2 flex-wrap">
+            <div class="relative w-full sm:w-72">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 z-10">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                 </div>
@@ -15,33 +15,33 @@
                        wire:model.live.debounce.300ms="search"
                        placeholder="Voucher no, payee, cheque..."
                        style="padding-left: 2.5rem !important;"
-                       class="w-48 h-9 !pl-10 pr-6 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition">
+                       class="w-full h-9 pr-3 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition">
             </div>
 
-            <select wire:model.live="type_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="type_filter" class="h-9 w-44 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
                 <option value="">All Voucher Types</option>
                 @foreach($voucherTypes as $k => $lbl)
                     <option value="{{ $k }}">{{ $lbl }}</option>
                 @endforeach
             </select>
 
-            <select wire:model.live="status_filter" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
+            <select wire:model.live="status_filter" class="h-9 w-32 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white focus:bg-white focus:border-rmsc-red focus:ring-2 focus:ring-rmsc-red/10 text-xs font-medium text-slate-800 transition pl-3 pr-8 cursor-pointer">
                 <option value="">All Status</option>
                 <option value="POSTED">Posted</option>
                 <option value="REVERSED">Reversed</option>
             </select>
 
-            <input type="date" wire:model.live="date_from" title="From Date" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 text-xs font-medium text-slate-800">
-            <input type="date" wire:model.live="date_to" title="To Date" class="h-9 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 text-xs font-medium text-slate-800">
+            <input type="date" wire:model.live="date_from" title="From Date" class="h-9 w-36 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 text-xs font-medium text-slate-800">
+            <input type="date" wire:model.live="date_to" title="To Date" class="h-9 w-36 rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 text-xs font-medium text-slate-800">
 
             @if($search || $type_filter !== '' || $status_filter !== '' || $date_from || $date_to)
-                <button wire:click="clearFilters" type="button" class="h-9 px-2.5 bg-slate-100 hover:bg-slate-200/80 text-slate-600 text-xs font-medium rounded-xl cursor-pointer">Clear</button>
+                <button wire:click="clearFilters" type="button" class="h-9 px-3 bg-slate-100 hover:bg-slate-200/80 text-slate-600 text-xs font-medium rounded-xl cursor-pointer">Clear</button>
             @endif
 
             @can('create', App\Models\JournalEntry::class)
                 <button wire:click="openCreateModal"
                         type="button"
-                        class="h-9 px-3.5 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer">
+                        class="h-9 px-3.5 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap sm:ml-auto">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                     <span>New Voucher</span>
                 </button>
@@ -51,72 +51,85 @@
 
     <!-- Vouchers Table -->
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left border-collapse text-xs">
+        <div>
+            <table class="w-full table-fixed text-left border-collapse text-xs">
+                <colgroup>
+                    <col style="width: 15%">
+                    <col style="width: 9%">
+                    <col style="width: 11%">
+                    <col style="width: 19%">
+                    <col>
+                    <col style="width: 10%">
+                    <col style="width: 8%">
+                    <col style="width: 124px">
+                </colgroup>
                 <thead>
-                    <tr class="border-b border-slate-200/80 bg-slate-50/75 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <th class="py-3 px-4">Voucher No</th>
-                        <th class="py-3 px-4">Date</th>
-                        <th class="py-3 px-4">Type</th>
-                        <th class="py-3 px-4">Payee / Cheque</th>
-                        <th class="py-3 px-4">Narration</th>
-                        <th class="py-3 px-4 text-right">Amount (OMR)</th>
-                        <th class="py-3 px-4 text-center">Status</th>
-                        <th class="py-3 px-4 text-right">Actions</th>
+                    <tr class="border-b border-slate-200/80 bg-slate-50/75 text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                        <th class="py-3 px-3 pl-4">Voucher No</th>
+                        <th class="py-3 px-3">Date</th>
+                        <th class="py-3 px-3">Type</th>
+                        <th class="py-3 px-3">Payee / Cheque</th>
+                        <th class="py-3 px-3">Narration</th>
+                        <th class="py-3 px-3 text-right">Amount (OMR)</th>
+                        <th class="py-3 px-3 text-center">Status</th>
+                        <th class="py-3 px-3 pr-4 text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700 font-medium">
                     @forelse($vouchers as $v)
-                        <tr wire:key="voucher-{{ $v->journal_id }}" class="hover:bg-slate-50/60 transition">
-                            <td class="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        <tr wire:key="voucher-{{ $v->journal_id }}" class="hover:bg-slate-50/60 transition align-middle">
+                            <td class="py-3 px-3 pl-4 font-mono font-bold text-slate-900 truncate">
                                 <a href="{{ route('finance.journal-entries', ['search' => $v->journal_number]) }}" class="text-rmsc-red hover:underline">
                                     {{ $v->journal_number }}
                                 </a>
                             </td>
-                            <td class="py-3 px-4 whitespace-nowrap font-mono text-slate-600">{{ $v->journal_date?->format('d M Y') }}</td>
-                            <td class="py-3 px-4 whitespace-nowrap">
-                                <span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold uppercase text-slate-700">
+                            <td class="py-3 px-3 whitespace-nowrap font-mono text-slate-600">{{ $v->journal_date?->format('d M Y') }}</td>
+                            <td class="py-3 px-3 whitespace-nowrap">
+                                <span class="inline-block px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold uppercase text-slate-700 whitespace-nowrap">
                                     {{ $v->source_type }}
                                 </span>
                             </td>
-                            <td class="py-3 px-4">
-                                <div class="font-semibold text-slate-900">{{ $v->payee_name ?: '—' }}</div>
+                            <td class="py-3 px-3">
+                                <div class="font-semibold text-slate-900 leading-snug break-words">{{ $v->payee_name ?: '—' }}</div>
                                 @if($v->cheque_no)
-                                    <div class="text-[10px] font-mono text-slate-400">
+                                    <div class="text-[10px] font-mono text-slate-400 mt-0.5 break-words">
                                         Chq: {{ $v->cheque_no }}{{ $v->cheque_date ? ' (' . $v->cheque_date->format('d M Y') . ')' : '' }}
                                     </div>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 max-w-xs truncate text-slate-600" title="{{ $v->narration }}">
+                            <td class="py-3 px-3 truncate text-slate-600" title="{{ $v->narration }}">
                                 {{ $v->narration ?: '—' }}
                             </td>
-                            <td class="py-3 px-4 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                            <td class="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                 {{ number_format((float) $v->total_debit, 3) }}
                             </td>
-                            <td class="py-3 px-4 text-center whitespace-nowrap">
+                            <td class="py-3 px-3 text-center whitespace-nowrap">
                                 @if($v->status === 'POSTED')
                                     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">POSTED</span>
                                 @else
                                     <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">{{ $v->status }}</span>
                                 @endif
                             </td>
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
-                                <div class="flex items-center justify-end space-x-2">
+                            <td class="py-3 px-3 pr-4 text-right whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1.5">
                                     <a href="{{ route('finance.journal-entries', ['search' => $v->journal_number]) }}"
-                                       class="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-rmsc-red border border-slate-200 rounded-lg">
-                                        Journal
+                                       title="View Journal" aria-label="View Journal"
+                                       class="w-8 h-8 inline-flex items-center justify-center text-slate-500 hover:text-rmsc-red hover:border-rmsc-red/40 hover:bg-slate-50 border border-slate-200 rounded-lg transition">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                                     </a>
                                     <a href="{{ route('finance.vouchers.print', $v->journal_id) }}"
                                        target="_blank"
                                        rel="noopener"
-                                       class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:text-slate-900 border border-slate-200 rounded-lg">
-                                        Print A4
+                                       title="Print A4" aria-label="Print A4"
+                                       class="w-8 h-8 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-50 border border-slate-200 rounded-lg transition">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
                                     </a>
                                     @if($v->status === 'POSTED' && $this->canCancel)
                                         <button type="button"
                                                 wire:click="openCancelModal({{ $v->journal_id }})"
-                                                class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer">
-                                            Cancel
+                                                title="Cancel &amp; Reverse" aria-label="Cancel and Reverse"
+                                                class="w-8 h-8 inline-flex items-center justify-center text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg cursor-pointer transition">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         </button>
                                     @endif
                                 </div>
@@ -142,8 +155,9 @@
              x-transition.opacity.duration.150ms
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.closeModal()"
-                 class="bg-white rounded-2xl max-w-3xl w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden">
+            <div
+                 style="width: 100%; max-width: 780px;"
+                 class="bg-white rounded-2xl mx-auto shadow-2xl border border-slate-200 overflow-hidden">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 text-base">Create Payment / Contra Voucher</h3>
                     <button type="button" wire:click="closeModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -158,7 +172,7 @@
                         </div>
                     @endif
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="grid gap-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Voucher Type *</label>
                             <select wire:model.live="voucher_type" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900">
@@ -187,7 +201,7 @@
                     </div>
 
                     @if($voucher_type === 'CONTRA')
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="grid gap-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">From Account (Credit) *</label>
                                 <select wire:model="from_account_id" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900">
@@ -215,7 +229,7 @@
                             </div>
                         </div>
                     @else
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="grid gap-4" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                                     {{ $voucher_type === 'BANK_PAYMENT' ? 'Paid From Bank Account *' : ($voucher_type === 'PETTY_CASH' ? 'Petty Cash Account *' : 'Paid From Cash Account *') }}
@@ -243,7 +257,7 @@
                         </div>
 
                         @if($voucher_type === 'BANK_PAYMENT')
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="grid gap-4" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
                                 <div>
                                     <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Cheque No</label>
                                     <input type="text" wire:model="cheque_no" placeholder="e.g. CHQ-448901" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono font-bold text-slate-900">
@@ -267,8 +281,10 @@
                             </div>
 
                             @foreach($lines as $index => $line)
-                                <div wire:key="vline-{{ $voucher_type }}-{{ $index }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
-                                    <div class="sm:col-span-5">
+                                <div wire:key="vline-{{ $voucher_type }}-{{ $index }}"
+                                     class="grid gap-2 items-start"
+                                     style="grid-template-columns: minmax(0, 5fr) minmax(0, 2fr) minmax(0, 3fr) 32px;">
+                                    <div class="min-w-0">
                                         <x-searchable-select
                                             wire:model="lines.{{ $index }}.account_id"
                                             :options="$lineAccountOptions"
@@ -277,16 +293,16 @@
                                             class="w-full h-9 rounded-xl" />
                                         @error("lines.{$index}.account_id") <span class="text-[11px] text-rose-600 mt-0.5 block">{{ $message }}</span> @enderror
                                     </div>
-                                    <div class="sm:col-span-3">
-                                        <input type="number" step="0.001" min="0.001" wire:model="lines.{{ $index }}.amount" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono font-bold text-slate-900">
+                                    <div class="min-w-0">
+                                        <input type="number" step="0.001" min="0.001" wire:model="lines.{{ $index }}.amount" placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-mono font-bold text-slate-900 text-right">
                                         @error("lines.{$index}.amount") <span class="text-[11px] text-rose-600 mt-0.5 block">{{ $message }}</span> @enderror
                                     </div>
-                                    <div class="sm:col-span-3">
+                                    <div class="min-w-0">
                                         <input type="text" wire:model="lines.{{ $index }}.narration" placeholder="Line narration" class="w-full h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800">
                                     </div>
-                                    <div class="sm:col-span-1 flex justify-end pt-1">
+                                    <div class="flex items-center justify-center h-9">
                                         @if(count($lines) > 1)
-                                            <button type="button" wire:click="removeLine({{ $index }})" class="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove line">
+                                            <button type="button" wire:click="removeLine({{ $index }})" class="w-8 h-8 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer" title="Remove line">
                                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                                             </button>
                                         @endif
@@ -319,8 +335,9 @@
              x-transition.opacity.duration.150ms
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.closeCancelModal()"
-                 class="bg-white rounded-2xl max-w-md w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden">
+            <div
+                 style="width: 100%; max-width: 460px;"
+                 class="bg-white rounded-2xl mx-auto shadow-2xl border border-slate-200 overflow-hidden">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 text-base">Cancel Voucher {{ $cancellingVoucherNumber }}</h3>
                     <button type="button" wire:click="closeCancelModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">

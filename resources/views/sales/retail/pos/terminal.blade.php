@@ -1,37 +1,39 @@
 <x-app-layout>
 <link rel="stylesheet" href="{{ asset('css/pos-terminal.css') }}?v={{ file_exists(public_path('css/pos-terminal.css')) ? filemtime(public_path('css/pos-terminal.css')) : time() }}">
 <x-slot name="header">
-<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-    <div class="flex items-center gap-3 shrink-0">
-        <div class="w-10 h-10 rounded-xl bg-rmsc-red text-white flex items-center justify-center shadow-xs shrink-0" style="background:#ED1C24;">
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; width:100%; min-width:0;">
+    <div class="flex items-center gap-3" style="min-width:0; flex:0 1 auto;">
+        <div class="w-10 h-10 rounded-xl text-white flex items-center justify-center shadow-xs shrink-0" style="background:#ED1C24;">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
         </div>
-        <div>
+        <div style="min-width:0;">
             <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-tight">Retail POS Billing Terminal</h1>
             <p class="text-xs text-slate-500">Calculated Oman VAT &bull; Dynamic Oman VAT &bull; Government permit verification</p>
         </div>
     </div>
-    <div class="flex items-center flex-wrap gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs z-10 shrink-0">
+
+    <div class="bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:100%; min-width:0; flex:0 1 auto;">
         @if(isset($saleWarehouse) && $saleWarehouse)
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200 shrink-0 max-w-[200px] sm:max-w-[280px]" title="Stock location: {{ $saleWarehouse->warehouse_name }} ({{ $saleWarehouse->warehouse_code }})">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200" style="max-width:100%; min-width:0;" title="Stock location: {{ $saleWarehouse->warehouse_name }} ({{ $saleWarehouse->warehouse_code }})">
                 <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                 <span class="truncate">Stock location: <strong class="font-semibold text-slate-900">{{ $saleWarehouse->warehouse_name }}</strong></span>
             </span>
         @endif
+
         @if($currentShift)
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 SHIFT #{{ $currentShift->shift_id }} OPEN
             </span>
-            <span class="text-xs text-slate-600 shrink-0">Counter <strong class="text-slate-800 font-mono">{{ $currentShift->counter?->counter_code }} - {{ $currentShift->counter?->counter_name }}</strong></span>
-            <span class="text-xs text-slate-600 shrink-0">Float <strong class="text-emerald-700 font-mono">OMR {{ number_format($currentShift->opening_float, 3) }}</strong></span>
-            <a href="{{ route('shifts.index', ['close' => $currentShift->shift_id]) }}" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition whitespace-nowrap shrink-0">Close Shift</a>
+            <span class="text-xs text-slate-600">Counter <strong class="text-slate-800 font-mono">{{ $currentShift->counter?->counter_code }} - {{ $currentShift->counter?->counter_name }}</strong></span>
+            <span class="text-xs text-slate-600 whitespace-nowrap">Float <strong class="text-emerald-700 font-mono">OMR {{ number_format($currentShift->opening_float, 3) }}</strong></span>
+            <a href="{{ route('shifts.index', ['close' => $currentShift->shift_id]) }}" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition whitespace-nowrap">Close Shift</a>
         @else
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">NO OPEN SHIFT</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">NO OPEN SHIFT</span>
             @if(isset($counter) && $counter)
-                <span class="text-xs text-slate-600 shrink-0">Counter <strong class="text-slate-800 font-mono">{{ $counter->counter_code }}</strong></span>
+                <span class="text-xs text-slate-600">Counter <strong class="text-slate-800 font-mono">{{ $counter->counter_code }}</strong></span>
             @endif
-            <a href="{{ route('shifts.index') }}" class="inline-flex items-center gap-1 h-7 px-3 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap shrink-0 leading-none" style="background:#ED1C24;">+ Open Shift</a>
+            <a href="{{ route('shifts.index') }}" class="inline-flex items-center h-7 px-3 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap leading-none" style="background:#ED1C24;">+ Open Shift</a>
         @endif
     </div>
 </div>
@@ -527,7 +529,7 @@ class="pos-root">
                 </div>
                 <div>
                     <label class="pos-label">Holder Name *</label>
-                    <input type="text" x-model="permitForm.holder_name" @input="markFieldEdited('holder_name')" placeholder="Full name" class="pos-input" :class="getPermitFieldError('holder_name') ? 'is-bad' : (((confidences.holder_name && confidences.holder_name < minConfidence) || (extractionDone && !permitForm.holder_name)) ? 'is-warn' : '')">
+                    <input type="text" x-model="permitForm.holder_name" @keydown="blockNameNumbersKeydown($event)" @input="sanitizeHolderName($event)" placeholder="Full name" class="pos-input" :class="getPermitFieldError('holder_name') ? 'is-bad' : (((confidences.holder_name && confidences.holder_name < minConfidence) || (extractionDone && !permitForm.holder_name)) ? 'is-warn' : '')">
                     <p x-show="getPermitFieldError('holder_name')" class="pos-err-msg" x-text="getPermitFieldError('holder_name')"></p>
                 </div>
                 <div>
@@ -537,16 +539,17 @@ class="pos-root">
                 </div>
                 <div>
                     <label class="pos-label">Permit No (optional)</label>
-                    <input type="text" x-model="permitForm.permit_no" @input="markFieldEdited('permit_no')" placeholder="Permit number" class="pos-input pos-mono">
+                    <input type="text" x-model="permitForm.permit_no" @input="markFieldEdited('permit_no')" placeholder="Permit number" class="pos-input pos-mono" :class="getPermitFieldError('permit_no') ? 'is-bad' : ''">
+                    <p x-show="getPermitFieldError('permit_no')" class="pos-err-msg" x-text="getPermitFieldError('permit_no')"></p>
                 </div>
                 <div>
                     <label class="pos-label">Valid From</label>
-                    <input type="date" x-model="permitForm.valid_from" @input="markFieldEdited('valid_from')" class="pos-input" :class="(isPermitDateInvalid || getPermitFieldError('valid_from')) ? 'is-bad' : ''">
+                    <input type="date" x-model="permitForm.valid_from" :max="todayDateStr" @input="markFieldEdited('valid_from')" class="pos-input" :class="(isPermitDateInvalid || getPermitFieldError('valid_from')) ? 'is-bad' : ''">
                     <p x-show="getPermitFieldError('valid_from')" class="pos-err-msg" x-text="getPermitFieldError('valid_from')"></p>
                 </div>
                 <div>
                     <label class="pos-label">Valid To</label>
-                    <input type="date" x-model="permitForm.valid_to" @input="markFieldEdited('valid_to')" class="pos-input" :class="(isPermitExpired || isPermitDateInvalid || getPermitFieldError('valid_to')) ? 'is-bad' : ''">
+                    <input type="date" x-model="permitForm.valid_to" :min="(permitForm.valid_from && permitForm.valid_from > todayDateStr) ? permitForm.valid_from : todayDateStr" @input="markFieldEdited('valid_to')" class="pos-input" :class="(isPermitExpired || isPermitDateInvalid || getPermitFieldError('valid_to')) ? 'is-bad' : ''">
                     <p x-show="getPermitFieldError('valid_to')" class="pos-err-msg" x-text="getPermitFieldError('valid_to')"></p>
                 </div>
             </div>
@@ -559,17 +562,20 @@ class="pos-root">
                 <div x-show="isPermitExpired" class="pos-err-msg">PERMIT IS EXPIRED OR SUSPENDED. Verification and checkout are blocked.</div>
                 <div x-show="!isPermitExpired && isPermitDateInvalid" class="pos-err-msg">PERMIT VALIDITY DATES ARE INVALID. Verification and checkout are blocked.</div>
             </div>
-            <label class="pos-alert" style="background:#F5F3FF;border-color:#DDD6FE;color:#4C1D95;display:flex;gap:10px;align-items:flex-start;cursor:pointer;" :style="(isPermitExpired || isPermitDateInvalid) ? 'opacity:0.5;cursor:not-allowed;' : ''">
-                <input type="checkbox" x-model="permitForm.attested" :disabled="isPermitExpired || isPermitDateInvalid" style="margin-top:2px;">
-                <span>
-                    <strong style="font-size:12.5px;">I have verified these details on the Oman government website. *</strong>
-                    <span style="display:block;font-size:11px;color:#6D28D9;margin-top:2px;">Cashier attestation is logged permanently in the audit trail.</span>
-                </span>
-            </label>
+            <div>
+                <label class="pos-alert" :class="getPermitFieldError('attested') ? 'pos-alert-bad' : ''" :style="getPermitFieldError('attested') ? 'display:flex;gap:10px;align-items:flex-start;cursor:pointer;' : 'background:#F5F3FF;border-color:#DDD6FE;color:#4C1D95;display:flex;gap:10px;align-items:flex-start;cursor:pointer;' + ((isPermitExpired || isPermitDateInvalid) ? 'opacity:0.5;cursor:not-allowed;' : '')">
+                    <input type="checkbox" x-model="permitForm.attested" @change="markFieldEdited('attested')" :disabled="isPermitExpired || isPermitDateInvalid" style="margin-top:2px;">
+                    <span>
+                        <strong style="font-size:12.5px;">I have verified these details on the Oman government website. *</strong>
+                        <span style="display:block;font-size:11px;color:#6D28D9;margin-top:2px;">Cashier attestation is logged permanently in the audit trail.</span>
+                    </span>
+                </label>
+                <p x-show="getPermitFieldError('attested')" class="pos-err-msg" x-text="getPermitFieldError('attested')"></p>
+            </div>
         </div>
         <div class="pos-modal-foot" style="flex-shrink:0; padding:16px 22px; border-top:1px solid #E2E8F0; background:#ffffff; display:flex; justify-content:flex-end; align-items:center; gap:12px; border-radius:0 0 18px 18px;">
             <button type="button" @click="showPermitModal = false" class="pos-btn" style="height:42px; padding:0 22px; border-radius:12px; font-size:13px; font-weight:700; cursor:pointer; border:1px solid #CBD5E1; background:#ffffff; color:#334155;"> Cancel </button>
-            <button type="button" @click="savePermitVerification()" :disabled="!isPermitVerifiedAndValid || isExtracting" class="pos-btn pos-btn-primary" style="height:42px; padding:0 24px; border-radius:12px; font-size:13px; font-weight:700; cursor:pointer; border:1px solid #ED1C24; background-color:#ED1C24; color:#ffffff; display:inline-flex; align-items:center; gap:8px; box-shadow:0 2px 8px rgba(237,28,36,0.35);" :style="(!isPermitVerifiedAndValid || isExtracting) ? 'opacity:0.45; cursor:not-allowed;' : 'opacity:1; cursor:pointer;'">
+            <button type="button" @click="savePermitVerification()" :disabled="isExtracting" class="pos-btn pos-btn-primary" style="height:42px; padding:0 24px; border-radius:12px; font-size:13px; font-weight:700; cursor:pointer; border:1px solid #ED1C24; background-color:#ED1C24; color:#ffffff; display:inline-flex; align-items:center; gap:8px; box-shadow:0 2px 8px rgba(237,28,36,0.35);" :style="(!isPermitVerifiedAndValid || isExtracting) ? 'opacity:0.65;' : 'opacity:1; cursor:pointer;'">
                 <svg style="width:16px;height:16px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                 <span>Save Verification</span>
             </button>

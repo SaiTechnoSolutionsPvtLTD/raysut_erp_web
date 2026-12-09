@@ -285,7 +285,7 @@ class QuotationManagement extends Component
         }
     }
 
-    protected function resolveLinePrice(int $index, ?int $productId = null, ?float $qty = null, bool $force = false): void
+    protected function resolveLinePrice(int $index, ?int $productId = null, ?float $qty = null, bool $force = false, ?Product $loadedProduct = null): void
     {
         if (! isset($this->items[$index])) return;
 
@@ -309,7 +309,7 @@ class QuotationManagement extends Component
             $this->items[$index]['unit_price'] = (float) $customerPrice;
             $this->items[$index]['price_source'] = 'CUSTOMER';
         } else {
-            $product = Product::with('pricingTiers')->find($prodId);
+            $product = $loadedProduct ?? Product::with('pricingTiers')->find($prodId);
             $wholesaleTier = $product?->pricingTiers
                 ->where('price_tier', 'WHOLESALE')
                 ->where('min_quantity', '<=', $quantity)
@@ -327,6 +327,39 @@ class QuotationManagement extends Component
             }
             $this->items[$index]['price_source'] = 'TIER';
         }
+    }
+
+    public function searchProducts(string $q): array
+    {
+        $term = trim($q);
+        if (strlen($term) < 2) {
+            return [];
+        }
+
+        return Product::where('is_active', true)
+            ->select(['product_id', 'product_name', 'sku_code', 'barcode'])
+            ->where(function ($sq) use ($term) {
+                $sq->where('sku_code', 'like', $term . '%')
+                    ->orWhere('barcode', 'like', $term . '%')
+                    ->orWhere('product_name', 'like', '%' . $term . '%')
+                    ->orWhere('sku_code', 'like', '%' . $term . '%');
+            })
+            ->orderByRaw("CASE
+                WHEN sku_code = ? OR barcode = ? THEN 1
+                WHEN sku_code LIKE ? OR barcode LIKE ? THEN 2
+                WHEN product_name LIKE ? THEN 3
+                ELSE 4
+            END", [$term, $term, $term . '%', $term . '%', $term . '%'])
+            ->orderBy('product_name')
+            ->limit(25)
+            ->get()
+            ->map(fn ($p) => [
+                'id' => (string) $p->product_id,
+                'label' => $p->product_name,
+                'sublabel' => $p->sku_code,
+                'keywords' => $p->barcode,
+            ])
+            ->all();
     }
 
     public function updatedItemProduct(int $index, $productId): void
@@ -410,7 +443,7 @@ class QuotationManagement extends Component
             $this->items[$index]['vat_rate'] = (float) ($product->taxRate?->rate_percent ?? $product->taxRate?->rate_percentage ?? 5.0);
 
             // Unit price from PriceMasterService or wholesale tier
-            $this->resolveLinePrice($index, (int) $productId, (float) $baseQty, force: true);
+            $this->resolveLinePrice($index, (int) $productId, (float) $baseQty, force: true, loadedProduct: $product);
 
             $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
             if ($factor > 1.0) {
@@ -1085,19 +1118,22 @@ class QuotationManagement extends Component
             $query->whereDate('created_at', '<=', $this->date_to);
         }
 
-        $customers = Customer::where('is_active', true)->orderBy('customer_name')->get();
-        $branches = ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))
-            ? Branch::where('is_active', true)->orderBy('branch_name')->get()
-            : $user->branches;
-
-        $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers', 'baseUom', 'defaultUom'])->orderBy('product_name')->get();
-        $users = User::where('is_active', true)->orderBy('full_name')->get();
+        $customers = $this->showModal
+            ? Customer::where('is_active', true)->select(['customer_id', 'customer_name', 'customer_code'])->orderBy('customer_name')->get()
+            : collect();
+        $branches = ($this->showModal || $user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))
+            ? (($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'))
+                ? Branch::where('is_active', true)->select(['branch_id', 'branch_name', 'branch_code'])->orderBy('branch_name')->get()
+                : $user->branches)
+            : collect();
+        $users = $this->showModal
+            ? User::where('is_active', true)->with('roles:role_id,role_name')->select(['user_id', 'full_name', 'username'])->orderBy('full_name')->get()
+            : collect();
 
         return view('livewire.sales.wholesale.quotation-management', [
             'quotations' => $query->orderBy('quotation_id', 'desc')->paginate(10),
             'customers' => $customers,
             'branches' => $branches,
-            'products' => $products,
             'users' => $users,
         ])->layout('layouts.app');
     }

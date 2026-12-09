@@ -97,7 +97,7 @@ class StockOnHandTest extends TestCase
         Livewire::actingAs($user)
             ->test(StockOnHand::class)
             ->call('openActionModal', $stock->stock_id, 'reserve')
-            ->set('action_quantity', '5.00')
+            ->set('action_quantity', '5')
             ->call('executeStockAction')
             ->assertHasNoErrors()
             ->assertDispatched('notify');
@@ -127,7 +127,7 @@ class StockOnHandTest extends TestCase
         Livewire::actingAs($user)
             ->test(StockOnHand::class)
             ->call('openActionModal', $stock->stock_id, 'release')
-            ->set('action_quantity', '4.00')
+            ->set('action_quantity', '4')
             ->call('executeStockAction')
             ->assertHasNoErrors()
             ->assertDispatched('notify');

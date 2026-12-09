@@ -2,19 +2,24 @@
 
 namespace App\Livewire\Promotions;
 
+use App\Exports\Promotions\ExpiryReportExport;
 use App\Models\Branch;
 use App\Models\Brand;
+use App\Models\Company;
 use App\Models\ProductCategory;
 use App\Models\StockBatch;
 use App\Models\Warehouse;
 use App\Services\ExpiryService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ExpiryDashboard extends Component
 {
@@ -139,9 +144,9 @@ class ExpiryDashboard extends Component
         $this->dispatch('notify', type: 'success', message: 'Action plan updated successfully.');
     }
 
-    public function exportCsv(ExpiryService $expiryService)
+    protected function filteredRows(ExpiryService $expiryService): Collection
     {
-        $rows = $expiryService->rows([
+        return $expiryService->rows([
             'branch_id' => $this->branch_id ?: null,
             'warehouse_id' => $this->warehouse_id ?: null,
             'category_id' => $this->category_id ?: null,
@@ -149,6 +154,167 @@ class ExpiryDashboard extends Component
             'status' => $this->status ?: null,
             'search' => $this->search ?: null,
         ]);
+    }
+
+    protected function filtersSummary(): string
+    {
+        $parts = [];
+
+        if ($this->branch_id) {
+            $branchName = Branch::where('branch_id', (int) $this->branch_id)->value('branch_name');
+            $parts[] = 'Branch: ' . ($branchName ?: ('#' . $this->branch_id));
+        }
+
+        if ($this->warehouse_id) {
+            $warehouseName = Warehouse::where('warehouse_id', (int) $this->warehouse_id)->value('warehouse_name');
+            $parts[] = 'Warehouse: ' . ($warehouseName ?: ('#' . $this->warehouse_id));
+        }
+
+        if ($this->category_id) {
+            $categoryName = ProductCategory::where('category_id', (int) $this->category_id)->value('category_name');
+            $parts[] = 'Category: ' . ($categoryName ?: ('#' . $this->category_id));
+        }
+
+        if ($this->brand_id) {
+            $brandName = Brand::where('brand_id', (int) $this->brand_id)->value('brand_name');
+            $parts[] = 'Brand: ' . ($brandName ?: ('#' . $this->brand_id));
+        }
+
+        if ($this->status) {
+            $parts[] = 'Status: ' . $this->status;
+        }
+
+        if (trim($this->search) !== '') {
+            $parts[] = 'Search: "' . trim($this->search) . '"';
+        }
+
+        return empty($parts) ? 'All Branches | All Categories | All Expiry Risk Statuses' : implode(' | ', $parts);
+    }
+
+    /**
+     * @return array{companyName: string, logoDataUri: ?string, companyAddress: ?string}
+     */
+    protected function resolveCompanyHeader(): array
+    {
+        $company = Company::first();
+        $companyName = $company?->company_name ?: config('app.name', 'RMSC ERP');
+
+        $candidates = [];
+        if ($company && ! empty($company->logo_path)) {
+            $rel = ltrim((string) $company->logo_path, '/');
+            $candidates[] = public_path($rel);
+            $candidates[] = storage_path('app/public/' . $rel);
+            if (str_starts_with($rel, 'storage/')) {
+                $candidates[] = storage_path('app/public/' . substr($rel, strlen('storage/')));
+            }
+        }
+        $candidates[] = public_path('images/rmsc-logo-mark-square.png');
+
+        $logoDataUri = null;
+        foreach ($candidates as $path) {
+            if (is_string($path) && is_file($path) && is_readable($path)) {
+                $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION)) ?: 'png';
+                $mime = match ($ext) {
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'gif' => 'image/gif',
+                    'webp' => 'image/webp',
+                    'svg' => 'image/svg+xml',
+                    default => 'image/png',
+                };
+                $raw = @file_get_contents($path);
+                if ($raw !== false) {
+                    $logoDataUri = "data:{$mime};base64," . base64_encode($raw);
+                    break;
+                }
+            }
+        }
+
+        return [
+            'companyName' => $companyName,
+            'logoDataUri' => $logoDataUri,
+            'companyAddress' => $company?->address,
+        ];
+    }
+
+    private const PDF_ROW_LIMIT = 400;
+
+    public function exportPdf(ExpiryService $expiryService)
+    {
+        $allRows = $this->filteredRows($expiryService)->sortBy([
+            fn ($a, $b) => ([
+                'EXPIRED' => 0,
+                'CRITICAL' => 1,
+                'WARNING' => 2,
+                'OK' => 3,
+                'NONE' => 4,
+            ][$a->status] ?? 5) <=> ([
+                'EXPIRED' => 0,
+                'CRITICAL' => 1,
+                'WARNING' => 2,
+                'OK' => 3,
+                'NONE' => 4,
+            ][$b->status] ?? 5),
+            fn ($a, $b) => ($a->days_left ?? PHP_INT_MAX) <=> ($b->days_left ?? PHP_INT_MAX),
+        ])->values();
+
+        $summary = [
+            'expired_count' => $allRows->where('status', 'EXPIRED')->count(),
+            'critical_count' => $allRows->where('status', 'CRITICAL')->count(),
+            'warning_count' => $allRows->where('status', 'WARNING')->count(),
+        ];
+
+        $totalMatching = $allRows->count();
+        $isTruncated = $totalMatching > self::PDF_ROW_LIMIT;
+        $pdfRows = $isTruncated ? $allRows->take(self::PDF_ROW_LIMIT) : $allRows;
+
+        $totalQty = (float) $allRows->sum(fn ($row) => (float) ($row->quantity_on_hand ?? 0));
+        $totalValue = (float) $allRows->sum(fn ($row) => (float) ($row->value ?? 0));
+        $shownQty = $isTruncated ? (float) $pdfRows->sum(fn ($row) => (float) ($row->quantity_on_hand ?? 0)) : $totalQty;
+        $shownValue = $isTruncated ? (float) $pdfRows->sum(fn ($row) => (float) ($row->value ?? 0)) : $totalValue;
+
+        $header = $this->resolveCompanyHeader();
+        $fileName = 'expiry_report_' . now()->format('Ymd_His') . '.pdf';
+
+        $pdf = Pdf::loadView('promotions.pdf.expiry-report', array_merge($header, [
+            'title' => 'Near-Expiry Alerts & Expiry Management',
+            'asOfDate' => now()->format('d M Y'),
+            'generatedBy' => auth()->user()?->full_name ?: auth()->user()?->name ?: 'System',
+            'generatedAt' => now()->format('d M Y, H:i'),
+            'filtersSummary' => $this->filtersSummary(),
+            'summary' => $summary,
+            'criticalDays' => $expiryService->getCriticalDays(),
+            'warningDays' => $expiryService->getWarningDays(),
+            'rows' => $pdfRows,
+            'totalMatching' => $totalMatching,
+            'pdfLimit' => self::PDF_ROW_LIMIT,
+            'isTruncated' => $isTruncated,
+            'shownQty' => $shownQty,
+            'shownValue' => $shownValue,
+            'totalQty' => $totalQty,
+            'totalValue' => $totalValue,
+        ]))->setPaper('a4', 'landscape');
+
+        return response()->streamDownload(function () use ($pdf) {
+            echo $pdf->output();
+        }, $fileName, [
+            'Content-Type' => 'application/pdf',
+        ]);
+    }
+
+    public function exportExcel(ExpiryService $expiryService)
+    {
+        $rows = $this->filteredRows($expiryService);
+        $fileName = 'expiry_report_' . now()->format('Ymd_His') . '.xlsx';
+
+        return Excel::download(
+            new ExpiryReportExport($rows, $this->filtersSummary(), now()->format('d M Y, H:i')),
+            $fileName
+        );
+    }
+
+    public function exportCsv(ExpiryService $expiryService)
+    {
+        $rows = $this->filteredRows($expiryService);
 
         $fileName = 'expiry_report_' . now()->format('Ymd_His') . '.csv';
 
@@ -209,14 +375,7 @@ class ExpiryDashboard extends Component
             $this->warehouse_id ? (int) $this->warehouse_id : null
         );
 
-        $rows = $expiryService->rows([
-            'branch_id' => $this->branch_id ?: null,
-            'warehouse_id' => $this->warehouse_id ?: null,
-            'category_id' => $this->category_id ?: null,
-            'brand_id' => $this->brand_id ?: null,
-            'status' => $this->status ?: null,
-            'search' => $this->search ?: null,
-        ]);
+        $rows = $this->filteredRows($expiryService);
 
         $currentPage = $this->getPage();
         $total = $rows->count();

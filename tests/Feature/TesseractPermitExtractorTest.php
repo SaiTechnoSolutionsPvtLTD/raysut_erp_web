@@ -368,6 +368,18 @@ TSV;
     #[Test]
     public function it_runs_permits_ocr_check_command_cleanly(): void
     {
+        $binary = config('rmsc.permit_extraction.tesseract.binary', env('TESSERACT_PATH', 'tesseract'));
+        try {
+            $probe = new \Symfony\Component\Process\Process([$binary, '--version']);
+            $probe->run();
+            $available = $probe->isSuccessful();
+        } catch (\Throwable $e) {
+            $available = false;
+        }
+        if (! $available) {
+            $this->markTestSkipped('Tesseract binary is not installed or TESSERACT_PATH is not set on this machine.');
+        }
+
         $this->artisan('permits:ocr-check')
             ->expectsOutputToContain('RMSC Permit Local OCR Health & Diagnostics')
             ->expectsOutputToContain('Configured Binary Path')

@@ -63,7 +63,20 @@ class FacilityTypeManagement extends Component
             'type_name'   => ['required', 'string', 'max:100'],
             'applies_to'  => ['required', Rule::in(['BRANCH', 'WAREHOUSE', 'BOTH'])],
             'is_active'   => ['boolean'],
-            'sort_order'  => ['nullable', 'integer', 'min:0'],
+            'sort_order'  => [
+                'required',
+                'integer',
+                'min:0',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $conflict = FacilityType::where('sort_order', (int) $value)
+                        ->when($this->isEdit && $this->facilityTypeId, fn ($q) => $q->where('facility_type_id', '!=', $this->facilityTypeId))
+                        ->first(['type_name', 'type_code']);
+
+                    if ($conflict) {
+                        $fail("Display order {$value} is already assigned to '{$conflict->type_name}' ({$conflict->type_code}).");
+                    }
+                },
+            ],
         ];
     }
 
@@ -93,6 +106,7 @@ class FacilityTypeManagement extends Component
         $this->authorize('create', FacilityType::class);
 
         $this->resetForm();
+        $this->sort_order = ((int) FacilityType::max('sort_order')) + 1;
         $this->isEdit = false;
         $this->showModal = true;
     }
@@ -200,10 +214,10 @@ class FacilityTypeManagement extends Component
             $this->authorize('create', FacilityType::class);
         }
 
-        $this->sort_order = ($this->sort_order === '' || $this->sort_order === null) ? 0 : (int) $this->sort_order;
+        $this->sort_order = ($this->sort_order === '' || $this->sort_order === null) ? null : (int) $this->sort_order;
         $data = $this->validate();
         $data['type_code'] = $this->type_code;
-        $data['sort_order'] = (int) ($data['sort_order'] ?? 0);
+        $data['sort_order'] = (int) $data['sort_order'];
 
         if ($this->isEdit) {
             $type = FacilityType::findOrFail($this->facilityTypeId);

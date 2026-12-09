@@ -732,4 +732,32 @@ class Sprint31BranchAndShiftTest extends TestCase
         $response->assertSee(number_format(95.000, 3));
         $response->assertSee(number_format(30.000, 3));
     }
+
+    #[Test]
+    public function counter_status_change_uses_confirmation_dialog_modal(): void
+    {
+        Livewire::actingAs($this->superAdmin)
+            ->test(CounterManagement::class)
+            ->assertDontSee('wire:confirm')
+            ->call('confirmToggleStatus', $this->counter1->counter_id)
+            ->assertSet('showStatusConfirmModal', true)
+            ->assertSet('statusToggleId', $this->counter1->counter_id)
+            ->assertSet('statusToggleNextActive', false)
+            ->call('executeToggleStatus')
+            ->assertSet('showStatusConfirmModal', false)
+            ->assertSee('status updated to Inactive');
+
+        $this->assertFalse((bool) $this->counter1->fresh()->is_active);
+
+        Livewire::actingAs($this->superAdmin)
+            ->test(CounterManagement::class)
+            ->call('confirmToggleStatus', $this->counter1->counter_id)
+            ->assertSet('showStatusConfirmModal', true)
+            ->assertSet('statusToggleNextActive', true)
+            ->call('executeToggleStatus')
+            ->assertSet('showStatusConfirmModal', false)
+            ->assertSee('status updated to Active');
+
+        $this->assertTrue((bool) $this->counter1->fresh()->is_active);
+    }
 }

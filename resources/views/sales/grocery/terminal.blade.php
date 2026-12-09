@@ -1,40 +1,42 @@
 <x-app-layout>
 <link rel="stylesheet" href="{{ asset('css/pos-terminal.css') }}?v={{ file_exists(public_path('css/pos-terminal.css')) ? filemtime(public_path('css/pos-terminal.css')) : time() }}">
 <x-slot name="header">
-<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-    <div class="flex items-center gap-3 shrink-0">
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; width:100%; min-width:0;">
+    <div class="flex items-center gap-3" style="min-width:0; flex:0 1 auto;">
         <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
         </div>
-        <div>
-            <div class="flex items-center gap-2">
-                <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-tight whitespace-nowrap">Grocery Billing Terminal</h1>
+        <div style="min-width:0;">
+            <div class="flex items-center flex-wrap gap-2">
+                <h1 class="text-xl font-bold text-slate-900 tracking-tight leading-tight">Grocery Billing Terminal</h1>
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800 border border-green-200">Grocery</span>
             </div>
             <p class="text-xs text-slate-500">Calculated Oman VAT &bull; Dynamic Oman VAT &bull; Grocery Items &bull; Tax Invoices</p>
         </div>
     </div>
-    <div class="flex items-center flex-wrap gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs z-10 shrink-0">
+
+    <div class="bg-white px-3 py-2 rounded-xl border border-slate-200/80 shadow-xs" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:100%; min-width:0; flex:0 1 auto;">
         @if(isset($saleWarehouse) && $saleWarehouse)
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200 min-w-0 max-w-full sm:max-w-[320px]" title="Stock location: {{ $saleWarehouse->warehouse_name }} ({{ $saleWarehouse->warehouse_code }})">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200" style="max-width:100%; min-width:0;" title="Stock location: {{ $saleWarehouse->warehouse_name }} ({{ $saleWarehouse->warehouse_code }})">
                 <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
                 <span class="truncate">Stock location: <strong class="font-semibold text-slate-900">{{ $saleWarehouse->warehouse_name }}</strong></span>
             </span>
         @endif
+
         @if($currentShift)
             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 SHIFT #{{ $currentShift->shift_id }} OPEN
             </span>
-            <span class="text-xs text-slate-600 whitespace-nowrap">Counter <strong class="text-slate-800 font-mono">{{ $currentShift->counter?->counter_code }} - {{ $currentShift->counter?->counter_name }}</strong></span>
+            <span class="text-xs text-slate-600">Counter <strong class="text-slate-800 font-mono">{{ $currentShift->counter?->counter_code }} - {{ $currentShift->counter?->counter_name }}</strong></span>
             <span class="text-xs text-slate-600 whitespace-nowrap">Float <strong class="text-emerald-700 font-mono">OMR {{ number_format($currentShift->opening_float, 3) }}</strong></span>
             <a href="{{ route('shifts.index', ['close' => $currentShift->shift_id]) }}" class="px-2.5 py-1 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition whitespace-nowrap">Close Shift</a>
         @else
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">NO OPEN SHIFT</span>
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">NO OPEN SHIFT</span>
             @if(isset($counter) && $counter)
-                <span class="text-xs text-slate-600 whitespace-nowrap">Counter <strong class="text-slate-800 font-mono">{{ $counter->counter_code }}</strong></span>
+                <span class="text-xs text-slate-600">Counter <strong class="text-slate-800 font-mono">{{ $counter->counter_code }}</strong></span>
             @endif
-            <a href="{{ route('shifts.index') }}" class="inline-flex items-center gap-1 h-7 px-3 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap shrink-0 leading-none bg-emerald-600 hover:bg-emerald-700">+ Open Shift</a>
+            <a href="{{ route('shifts.index') }}" class="inline-flex items-center h-7 px-3 text-xs font-semibold text-white rounded-lg transition whitespace-nowrap leading-none bg-emerald-600 hover:bg-emerald-700">+ Open Shift</a>
         @endif
     </div>
 </div>

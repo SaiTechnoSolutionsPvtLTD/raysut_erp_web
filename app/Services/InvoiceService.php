@@ -357,8 +357,8 @@ class InvoiceService
             throw new Exception("Invoice {$invoice->invoice_no} is already voided.");
         }
 
-        if ((float) $invoice->amount_paid > 0.001 || $invoice->payments()->exists() || CustomerPayment::where('invoice_id', $invoice->invoice_id)->exists()) {
-            throw new Exception("Cannot void invoice {$invoice->invoice_no} because payments have already been recorded. Reverse payments first.");
+        if ((float) $invoice->amount_paid > 0.001 || (float) ($invoice->credited_amount ?? 0) > 0.001 || $invoice->payments()->exists() || CustomerPayment::where('invoice_id', $invoice->invoice_id)->exists() || $invoice->creditNotes()->where('status', 'POSTED')->exists()) {
+            throw new Exception("Cannot void invoice {$invoice->invoice_no} because payments or credit notes have already been recorded. Reverse them first.");
         }
 
         return DB::transaction(function () use ($invoice, $user, $reason) {
@@ -459,9 +459,10 @@ class InvoiceService
             ]);
 
             $newAmountPaid = round((float) $invoice->amount_paid + $amount, 3);
+            $newTotalSettled = round($newAmountPaid + (float) ($invoice->credited_amount ?? 0), 3);
             $invoice->amount_paid = $newAmountPaid;
 
-            if ($newAmountPaid >= ((float) $invoice->grand_total - 0.001)) {
+            if ($newTotalSettled >= ((float) $invoice->grand_total - 0.001)) {
                 $invoice->status = 'PAID';
             } else {
                 $invoice->status = 'PARTIALLY_PAID';

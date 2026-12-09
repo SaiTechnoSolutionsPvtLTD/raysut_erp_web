@@ -106,3 +106,12 @@ test('user without finance core accounting permission is forbidden from accounts
         ->getJson(route('finance.dashboard'))
         ->assertStatus(403);
 });
+
+test('accounts dashboard refresh action reloads data and dispatches success toast', function () {
+    \Livewire\Livewire::actingAs($this->superAdmin)
+        ->test(\App\Livewire\Finance\AccountsDashboard::class)
+        ->assertSee('wire:click="refreshDashboard"', false)
+        ->call('refreshDashboard')
+        ->assertOk()
+        ->assertDispatched('notify', type: 'success');
+});

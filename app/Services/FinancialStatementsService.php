@@ -826,9 +826,18 @@ class FinancialStatementsService
                 ->selectRaw('COALESCE(SUM(cp.amount), 0) as total')
                 ->value('total');
 
-            $subAr = $this->cleanZero(round($arInvSum - $arPmtSum, 3));
+            $arCnSum = (float) DB::table('customer_credit_notes as ccn')
+                ->join('sales_invoices as si', 'si.invoice_id', '=', 'ccn.invoice_id')
+                ->where('ccn.status', '=', 'POSTED')
+                ->whereNotIn('si.status', ['VOIDED', 'DRAFT'])
+                ->whereDate('ccn.note_date', '<=', $asOf)
+                ->when($branchIds !== null, fn ($q) => $q->whereIn('si.branch_id', $branchIds))
+                ->selectRaw('COALESCE(SUM(ccn.total_amount), 0) as total')
+                ->value('total');
 
-            // AP sub-ledger as of $asOfDate (posted supplier bills minus settled supplier payments up to $asOfDate)
+            $subAr = $this->cleanZero(round($arInvSum - $arPmtSum - $arCnSum, 3));
+
+            // AP sub-ledger as of $asOfDate (posted supplier bills minus settled supplier payments and debit notes up to $asOfDate)
             $apBillSum = (float) DB::table('supplier_bills as sb')
                 ->whereNotIn('sb.status', ['VOID', 'DRAFT'])
                 ->whereDate('sb.bill_date', '<=', $asOf)
@@ -843,7 +852,16 @@ class FinancialStatementsService
                 ->selectRaw('COALESCE(SUM(sp.settled_base_amount), 0) as total')
                 ->value('total');
 
-            $subAp = $this->cleanZero(round($apBillSum - $apPmtSum, 3));
+            $apDnSum = (float) DB::table('supplier_debit_notes as sdn')
+                ->join('supplier_bills as sb', 'sb.bill_id', '=', 'sdn.bill_id')
+                ->where('sdn.status', '=', 'POSTED')
+                ->whereNotIn('sb.status', ['VOID', 'DRAFT'])
+                ->whereDate('sdn.note_date', '<=', $asOf)
+                ->when($branchIds !== null, fn ($q) => $q->whereIn('sb.branch_id', $branchIds))
+                ->selectRaw('COALESCE(SUM(sdn.total_amount), 0) as total')
+                ->value('total');
+
+            $subAp = $this->cleanZero(round($apBillSum - $apPmtSum - $apDnSum, 3));
         }
 
         $arDiff = $this->cleanZero(round($glAr - $subAr, 3));

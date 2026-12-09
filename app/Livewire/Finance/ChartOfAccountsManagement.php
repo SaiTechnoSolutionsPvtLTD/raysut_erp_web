@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AccountGroup;
 use App\Models\AccountType;
 use App\Models\ChartOfAccount;
@@ -14,7 +15,7 @@ use Livewire\Component;
 
 class ChartOfAccountsManagement extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HasFinanceNotifications;
 
     // Filters
     public string $search = '';
@@ -47,6 +48,17 @@ class ChartOfAccountsManagement extends Component
     public string $accountToDeleteCode = '';
     #[Locked]
     public string $accountToDeleteName = '';
+
+    // Status change confirmation modal
+    public bool $showToggleStatusModal = false;
+    #[Locked]
+    public ?int $accountToToggleId = null;
+    #[Locked]
+    public string $accountToToggleCode = '';
+    #[Locked]
+    public string $accountToToggleName = '';
+    #[Locked]
+    public bool $accountToToggleNextActive = false;
 
     protected function rules(): array
     {
@@ -283,25 +295,33 @@ class ChartOfAccountsManagement extends Component
             }
         }
 
-        $data = $this->validate();
+        $data = $this->validateWithToast();
 
         // Custom validation: Parent must be of the same account type
         if ($this->parent_account_id) {
             $parent = ChartOfAccount::find($this->parent_account_id);
             if (! $parent) {
-                $this->addError('parent_account_id', 'Selected parent account does not exist.');
+                $msg = 'Selected parent account does not exist.';
+                $this->addError('parent_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
                 return;
             }
             if ((int) $parent->account_type_id !== (int) $this->account_type_id) {
-                $this->addError('parent_account_id', 'Parent account must belong to the same account type.');
+                $msg = 'Parent account must belong to the same account type.';
+                $this->addError('parent_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
                 return;
             }
             if (! $parent->is_group) {
-                $this->addError('parent_account_id', 'Parent account must be a header account (is_group = true).');
+                $msg = 'Parent account must be a header account (is_group = true).';
+                $this->addError('parent_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
                 return;
             }
             if ($this->isEdit && $this->accountId && (int) $this->parent_account_id === (int) $this->accountId) {
-                $this->addError('parent_account_id', 'An account cannot be its own parent.');
+                $msg = 'An account cannot be its own parent.';
+                $this->addError('parent_account_id', $msg);
+                $this->notifyError('Validation Error', $msg);
                 return;
             }
         }
@@ -315,35 +335,81 @@ class ChartOfAccountsManagement extends Component
                 $data['account_code'] = $account->account_code;
             }
 
-            $account->update([
-                'account_code' => $data['account_code'],
-                'account_name' => $data['account_name'],
-                'account_type_id' => $data['account_type_id'],
-                'account_group_id' => $data['account_group_id'] ?: null,
-                'parent_account_id' => $data['parent_account_id'] ?: null,
-                'is_group' => $this->is_group,
-                'is_active' => $this->is_active,
-            ]);
+            try {
+                $account->update([
+                    'account_code' => $data['account_code'],
+                    'account_name' => $data['account_name'],
+                    'account_type_id' => $data['account_type_id'],
+                    'account_group_id' => $data['account_group_id'] ?: null,
+                    'parent_account_id' => $data['parent_account_id'] ?: null,
+                    'is_group' => $this->is_group,
+                    'is_active' => $this->is_active,
+                ]);
+            } catch (\Throwable $e) {
+                $this->notifyError('Update Failed', 'Could not update account: ' . $e->getMessage());
+                return;
+            }
 
-            session()->flash('message', "Account '{$account->account_code}' updated successfully.");
+            $msg = "Account '{$account->account_code}' updated successfully.";
+            session()->flash('message', $msg);
+            $this->notifySuccess('Account Updated', $msg);
         } else {
             $this->authorize('create', ChartOfAccount::class);
 
-            $account = ChartOfAccount::create([
-                'account_code' => $data['account_code'],
-                'account_name' => $data['account_name'],
-                'account_type_id' => $data['account_type_id'],
-                'account_group_id' => $data['account_group_id'] ?: null,
-                'parent_account_id' => $data['parent_account_id'] ?: null,
-                'is_group' => $this->is_group,
-                'is_active' => $this->is_active,
-                'is_system' => false,
-            ]);
+            try {
+                $account = ChartOfAccount::create([
+                    'account_code' => $data['account_code'],
+                    'account_name' => $data['account_name'],
+                    'account_type_id' => $data['account_type_id'],
+                    'account_group_id' => $data['account_group_id'] ?: null,
+                    'parent_account_id' => $data['parent_account_id'] ?: null,
+                    'is_group' => $this->is_group,
+                    'is_active' => $this->is_active,
+                    'is_system' => false,
+                ]);
+            } catch (\Throwable $e) {
+                $this->notifyError('Creation Failed', 'Could not create account: ' . $e->getMessage());
+                return;
+            }
 
-            session()->flash('message', "Account '{$account->account_code}' created successfully.");
+            $msg = "Account '{$account->account_code}' created successfully.";
+            session()->flash('message', $msg);
+            $this->notifySuccess('Account Created', $msg);
         }
 
         $this->showModal = false;
+    }
+
+    public function confirmToggleStatus(int $id): void
+    {
+        $account = ChartOfAccount::findOrFail($id);
+        $this->authorize('update', $account);
+
+        $this->accountToToggleId = $account->account_id;
+        $this->accountToToggleCode = $account->account_code;
+        $this->accountToToggleName = $account->account_name;
+        $this->accountToToggleNextActive = ! (bool) $account->is_active;
+        $this->showToggleStatusModal = true;
+    }
+
+    public function closeToggleStatusModal(): void
+    {
+        $this->showToggleStatusModal = false;
+        $this->accountToToggleId = null;
+        $this->accountToToggleCode = '';
+        $this->accountToToggleName = '';
+        $this->accountToToggleNextActive = false;
+    }
+
+    public function executeToggleStatus(): void
+    {
+        if (! $this->accountToToggleId) {
+            return;
+        }
+
+        $id = $this->accountToToggleId;
+        $this->closeToggleStatusModal();
+        $this->toggleStatus($id);
     }
 
     public function toggleStatus(int $id): void
@@ -351,10 +417,17 @@ class ChartOfAccountsManagement extends Component
         $account = ChartOfAccount::findOrFail($id);
         $this->authorize('update', $account);
 
-        $account->update(['is_active' => ! $account->is_active]);
+        try {
+            $account->update(['is_active' => ! $account->is_active]);
+        } catch (\Throwable $e) {
+            $this->notifyError('Status Update Failed', 'Could not update account status: ' . $e->getMessage());
+            return;
+        }
 
         $statusLabel = $account->is_active ? 'activated' : 'deactivated';
-        session()->flash('message', "Account '{$account->account_code}' has been {$statusLabel}.");
+        $msg = "Account '{$account->account_code}' has been {$statusLabel}.";
+        session()->flash('message', $msg);
+        $this->notifySuccess('Status Updated', $msg);
     }
 
     public function confirmDelete(int $id): void
@@ -363,17 +436,23 @@ class ChartOfAccountsManagement extends Component
         $this->authorize('delete', $account);
 
         if ($account->is_system) {
-            session()->flash('error', "System account '{$account->account_code}' is protected and cannot be deleted.");
+            $msg = "System account '{$account->account_code}' is protected and cannot be deleted.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             return;
         }
 
         if ($account->children()->count() > 0) {
-            session()->flash('error', "Cannot delete account '{$account->account_code}' because it has sub-accounts. Please reassign or delete child accounts first.");
+            $msg = "Cannot delete account '{$account->account_code}' because it has sub-accounts. Please reassign or delete child accounts first.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             return;
         }
 
         if (JournalLine::where('account_id', $id)->exists()) {
-            session()->flash('error', "Cannot delete account '{$account->account_code}' because it has journal entries. Deactivate it instead.");
+            $msg = "Cannot delete account '{$account->account_code}' because it has journal entries. Deactivate it instead.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             return;
         }
 
@@ -393,29 +472,43 @@ class ChartOfAccountsManagement extends Component
         $this->authorize('delete', $account);
 
         if ($account->is_system) {
-            session()->flash('error', "System account '{$account->account_code}' is protected and cannot be deleted.");
+            $msg = "System account '{$account->account_code}' is protected and cannot be deleted.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             $this->showDeleteModal = false;
             return;
         }
 
         if ($account->children()->count() > 0) {
-            session()->flash('error', "Cannot delete account '{$account->account_code}' because it has sub-accounts.");
+            $msg = "Cannot delete account '{$account->account_code}' because it has sub-accounts.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             $this->showDeleteModal = false;
             return;
         }
 
         if (JournalLine::where('account_id', $account->account_id)->exists()) {
-            session()->flash('error', "Cannot delete account '{$account->account_code}' because it has journal entries. Deactivate it instead.");
+            $msg = "Cannot delete account '{$account->account_code}' because it has journal entries. Deactivate it instead.";
+            session()->flash('error', $msg);
+            $this->notifyError('Deletion Blocked', $msg);
             $this->showDeleteModal = false;
             return;
         }
 
         $code = $account->account_code;
-        $account->delete();
+        try {
+            $account->delete();
+        } catch (\Throwable $e) {
+            $this->showDeleteModal = false;
+            $this->notifyError('Deletion Failed', 'Could not delete account: ' . $e->getMessage());
+            return;
+        }
 
         $this->showDeleteModal = false;
         $this->accountToDeleteId = null;
-        session()->flash('message', "Account '{$code}' deleted successfully.");
+        $msg = "Account '{$code}' deleted successfully.";
+        session()->flash('message', $msg);
+        $this->notifySuccess('Account Deleted', $msg);
     }
 
     public function closeModal(): void

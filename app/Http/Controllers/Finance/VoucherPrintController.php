@@ -20,7 +20,7 @@ class VoucherPrintController extends Controller
     ) {
         $this->authorize('view', $journal);
 
-        $journal->load(['lines.account', 'branch', 'creator', 'poster', 'fiscalPeriod']);
+        $journal->load(['lines.account', 'branch', 'creator', 'poster', 'fiscalPeriod', 'reversedOf']);
 
         $company = $service->resolveWholesaleCompanyHeader();
         $baseCode = $currencyService->getBaseCurrencyCode();

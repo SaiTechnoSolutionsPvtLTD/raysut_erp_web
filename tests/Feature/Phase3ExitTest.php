@@ -581,7 +581,7 @@ class Phase3ExitTest extends TestCase
         ], $this->superAdmin);
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Cannot void invoice ' . $invoice->invoice_no . ' because payments have already been recorded. Reverse payments first.');
+        $this->expectExceptionMessage('Cannot void invoice ' . $invoice->invoice_no . ' because payments or credit notes have already been recorded. Reverse them first.');
 
         $invoiceService->void($invoice, $this->superAdmin, 'Trying to void paid invoice');
     }

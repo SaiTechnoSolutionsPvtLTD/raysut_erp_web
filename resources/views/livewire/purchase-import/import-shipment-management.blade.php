@@ -279,7 +279,7 @@
 
                                                 <!-- Advance Stage Quick Action -->
                                                 @if($s->stage !== 'RECEIVED' && auth()->user()?->hasPermission('Purchase & Import', 'EDIT'))
-                                                <button type="button" wire:click="advanceStage({{ $s->shipment_id }})" wire:confirm="Advance shipment '{{ addslashes($s->shipment_ref) }}' to the next customs stage?" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition active:scale-95 cursor-pointer" title="Advance to Next Stage">
+                                                <button type="button" wire:click="confirmAdvanceStage({{ $s->shipment_id }})" class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition active:scale-95 cursor-pointer" title="Advance to Next Stage">
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
                                                 </button>
                                                 @endif
@@ -735,6 +735,42 @@
                         <div class="h-28 bg-slate-100 rounded-xl animate-pulse"></div>
                     </div>
                 @endif
+            </div>
+        </div>
+    </template>
+
+    <!-- Advance Customs Stage Confirmation Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showAdvanceModal"
+             x-transition:enter="transition ease-out duration-200"
+             x-transition:enter-start="opacity-0 scale-95"
+             x-transition:enter-end="opacity-100 scale-100"
+             x-transition:leave="transition ease-in duration-150"
+             x-transition:leave-start="opacity-100 scale-100"
+             x-transition:leave-end="opacity-0 scale-95"
+             class="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div class="bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden transform transition-all w-full mx-auto"
+                 style="max-width: 420px;">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+                    </div>
+                    <h3 class="font-heading text-base font-bold text-slate-900 mb-1">Advance Customs Stage?</h3>
+                    <p class="text-xs text-slate-500 mb-3">
+                        Advance shipment <span class="font-mono font-bold text-slate-800">"{{ $advanceShipmentRef }}"</span> to the next customs stage?
+                    </p>
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold mb-6">
+                        <span class="text-slate-600">{{ $advanceCurrentStage }}</span>
+                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+                        <span class="text-emerald-700 font-bold">{{ $advanceNextStage }}</span>
+                    </div>
+
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" @click="$wire.set('showAdvanceModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
+                        <button type="button" wire:click="executeAdvanceStage" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer">Confirm &amp; Advance</button>
+                    </div>
+                </div>
             </div>
         </div>
     </template>

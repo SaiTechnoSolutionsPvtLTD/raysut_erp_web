@@ -299,4 +299,26 @@ class FinanceFoundationAndChartOfAccountsTest extends TestCase
             ->call('openCreateModal')
             ->assertSet('account_code', '1170');
     }
+
+    public function test_account_modal_uses_alpine_wire_set_for_type_and_kind_buttons_and_stays_open(): void
+    {
+        $expenseType = AccountType::where('type_code', 'EXPENSE')->firstOrFail();
+
+        $component = Livewire::actingAs($this->superAdmin)
+            ->test(ChartOfAccountsManagement::class)
+            ->call('openCreateModal')
+            ->assertSet('showModal', true);
+
+        $html = $component->html();
+        $this->assertStringContainsString('@click="$wire.set(\'account_type_id\', ' . $expenseType->account_type_id . ')"', $html);
+        $this->assertStringContainsString('@click="$wire.set(\'is_group\', false)"', $html);
+        $this->assertStringContainsString('@click="$wire.set(\'is_group\', true)"', $html);
+        $this->assertStringNotContainsString('wire:click="$set(', $html);
+
+        $component
+            ->set('account_type_id', $expenseType->account_type_id)
+            ->assertSet('showModal', true)
+            ->set('is_group', true)
+            ->assertSet('showModal', true);
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SupplierBill;
+use App\Models\SupplierDebitNote;
 use App\Models\SupplierPayment;
 use App\Models\User;
 use Carbon\Carbon;
@@ -42,7 +43,7 @@ class ApLedgerService
             $query->whereIn('branch_id', $branchIds);
         }
 
-        $balance = round((float) $query->selectRaw('COALESCE(SUM(base_amount - paid_amount), 0) as balance')->value('balance'), 3);
+        $balance = round((float) $query->selectRaw('COALESCE(SUM(base_amount - paid_amount - COALESCE(debited_amount, 0)), 0) as balance')->value('balance'), 3);
 
         return abs($balance) < 0.0005 ? 0.0 : $balance;
     }
@@ -64,7 +65,7 @@ class ApLedgerService
         $query = SupplierBill::with(['branch', 'purchaseOrder', 'goodsReceiptNote'])
             ->where('supplier_id', $supplierId)
             ->whereNotIn('status', ['VOID', 'DRAFT'])
-            ->whereRaw('(base_amount - paid_amount) > 0.0005')
+            ->whereRaw('(base_amount - paid_amount - COALESCE(debited_amount, 0)) > 0.0005')
             ->orderBy('due_date')
             ->orderBy('bill_date')
             ->orderBy('bill_id');
@@ -81,11 +82,12 @@ class ApLedgerService
             $daysOverdue = max(0, (int) $dueDate->diffInDays($asOfDate, false));
             $baseAmount = round((float) $bill->base_amount, 3);
             $paidAmount = round((float) $bill->paid_amount, 3);
-            $balance = max(0.0, round($baseAmount - $paidAmount, 3));
+            $debitedAmount = round((float) ($bill->debited_amount ?? 0), 3);
+            $balance = max(0.0, round($baseAmount - $paidAmount - $debitedAmount, 3));
 
             $foreignAmount = round((float) $bill->foreign_amount, 3);
             $paidForeign = round((float) $bill->paid_foreign_amount, 3);
-            $foreignBalance = max(0.0, round($foreignAmount - $paidForeign, 3));
+            $foreignBalance = $bill->foreign_balance_amount;
 
             return [
                 'bill_id' => $bill->bill_id,
@@ -105,6 +107,7 @@ class ApLedgerService
                 'foreign_balance' => $foreignBalance,
                 'base_amount' => $baseAmount,
                 'paid_amount' => $paidAmount,
+                'debited_amount' => $debitedAmount,
                 'balance' => $balance,
                 'status' => $bill->status,
             ];
@@ -137,9 +140,14 @@ class ApLedgerService
             ->where('supplier_id', $supplierId)
             ->where('status', 'POSTED');
 
+        $debitNotesQuery = SupplierDebitNote::with(['bill.branch'])
+            ->where('supplier_id', $supplierId)
+            ->where('status', 'POSTED');
+
         if ($branchIds !== null) {
             $billsQuery->whereIn('branch_id', $branchIds);
             $paymentsQuery->whereIn('branch_id', $branchIds);
+            $debitNotesQuery->whereHas('bill', fn ($q) => $q->whereIn('branch_id', $branchIds));
         }
 
         $entries = collect();
@@ -199,6 +207,27 @@ class ApLedgerService
                 'cash_base_amount' => round((float) $pmt->base_amount, 3),
                 'fx_gain_loss' => $fxGainLoss,
                 'debit' => $settledBase,
+                'credit' => 0.0,
+            ]);
+        }
+
+        foreach ($debitNotesQuery->get() as $dn) {
+            $amt = round((float) $dn->total_amount, 3);
+            $billNo = $dn->bill?->bill_no ? " · {$dn->bill->bill_no}" : '';
+            $entries->push([
+                'date' => $dn->note_date?->format('Y-m-d') ?? '',
+                'sort_order' => 3,
+                'sort_id' => (int) $dn->note_id,
+                'type' => 'DEBIT_NOTE',
+                'reference' => $dn->note_no,
+                'description' => "Debit Note{$billNo}: {$dn->reason}",
+                'branch_name' => $dn->bill?->branch?->branch_name ?? '—',
+                'currency_code' => 'OMR',
+                'exchange_rate' => 1.0,
+                'foreign_amount' => $amt,
+                'cash_base_amount' => $amt,
+                'fx_gain_loss' => 0.0,
+                'debit' => $amt,
                 'credit' => 0.0,
             ]);
         }
@@ -265,7 +294,7 @@ class ApLedgerService
 
         $query = SupplierBill::with('supplier')
             ->whereNotIn('status', ['VOID', 'DRAFT'])
-            ->whereRaw('(base_amount - paid_amount) > 0.0005');
+            ->whereRaw('(base_amount - paid_amount - COALESCE(debited_amount, 0)) > 0.0005');
 
         if ($supplierId !== null) {
             $query->where('supplier_id', $supplierId);
@@ -278,7 +307,7 @@ class ApLedgerService
         $grouped = [];
 
         foreach ($query->get() as $bill) {
-            $balance = round((float) $bill->base_amount - (float) $bill->paid_amount, 3);
+            $balance = round((float) $bill->base_amount - (float) $bill->paid_amount - (float) ($bill->debited_amount ?? 0), 3);
             if ($balance <= 0.0005) {
                 continue;
             }
@@ -382,7 +411,8 @@ class ApLedgerService
             $sid = (int) $bill->supplier_id;
             $base = round((float) $bill->base_amount, 3);
             $paid = round((float) $bill->paid_amount, 3);
-            $bal = max(0.0, round($base - $paid, 3));
+            $debited = round((float) ($bill->debited_amount ?? 0), 3);
+            $bal = max(0.0, round($base - $paid - $debited, 3));
 
             $dueDate = $bill->due_date
                 ? Carbon::parse($bill->due_date)->startOfDay()
@@ -459,7 +489,7 @@ class ApLedgerService
 
         $query = SupplierBill::with(['supplier', 'branch'])
             ->whereNotIn('status', ['VOID', 'DRAFT'])
-            ->whereRaw('(base_amount - paid_amount) > 0.0005')
+            ->whereRaw('(base_amount - paid_amount - COALESCE(debited_amount, 0)) > 0.0005')
             ->orderBy('due_date')
             ->orderBy('bill_id');
 
@@ -476,7 +506,8 @@ class ApLedgerService
         foreach ($query->get() as $bill) {
             $base = round((float) $bill->base_amount, 3);
             $paid = round((float) $bill->paid_amount, 3);
-            $balance = round($base - $paid, 3);
+            $debited = round((float) ($bill->debited_amount ?? 0), 3);
+            $balance = round($base - $paid - $debited, 3);
             if ($balance <= 0.0005) {
                 continue;
             }

@@ -1,4 +1,4 @@
-<div class="space-y-3">
+<div class="space-y-3" style="padding-bottom: 7rem;">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200/80 pb-3">
         <div>
@@ -187,54 +187,48 @@
         @endif
     </div>
 
-    <!-- Create / Edit Modal -->
-    <div x-data="{ open: @entangle('showModal') }"
-         x-show="open"
-         class="fixed inset-0 z-50 overflow-y-auto"
-         style="display: none;"
-         x-cloak>
+        <!-- Create / Edit Modal -->
+    <div x-data="{ open: @entangle('showModal') }" x-show="open" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;" x-cloak>
+        <style>
+            .md-switch { display:inline-flex; align-items:center; gap:8px; cursor:pointer; position:relative; }
+            .md-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+            .md-switch-track { position:relative; width:36px; height:20px; border-radius:999px; background:#CBD5E1; transition:background .2s; flex-shrink:0; }
+            .md-switch-knob { position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .2s; }
+            .md-switch input:checked + .md-switch-track { background:#10B981; }
+            .md-switch input:checked + .md-switch-track .md-switch-knob { transform:translateX(16px); }
+            .md-switch input:focus-visible + .md-switch-track { outline:2px solid #0F172A; outline-offset:2px; }
+        </style>
         <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"></div>
 
         <div class="flex min-h-full items-center justify-center p-4">
             <div class="relative w-full max-w-xl rounded-2xl bg-white shadow-2xl transition-all border border-slate-200">
-                <!-- Modal Header -->
                 <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
                     <h3 class="text-base font-bold text-slate-900 font-heading">
                         {{ $isEdit ? 'Edit ' . $availableTabs[$activeMasterType] : 'Add New ' . $availableTabs[$activeMasterType] }}
                     </h3>
-                    <button type="button"
-                            @click="open = false; $wire.set('showModal', false)"
-                            class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition">
-                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
+                    <button type="button" @click="open = false; $wire.set('showModal', false)" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                     </button>
                 </div>
 
-                <!-- Modal Form -->
                 <form wire:submit="save">
                     <div class="px-6 py-5 space-y-4 max-h-[75vh] overflow-y-auto">
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">Code *</label>
-                                <input type="text"
-                                       wire:model="form.code"
-                                       class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition"
-                                       placeholder="e.g. 01" />
+                                <input type="text" wire:model="form.code" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition" placeholder="e.g. 01" />
                                 @if($currentDef->getCodeWidth() > 0)
                                     <p class="text-[10px] text-slate-400 mt-0.5">Numeric codes will be padded to {{ $currentDef->getCodeWidth() }} digits.</p>
                                 @endif
-                                @error('form.code')
-                                    <span class="text-xs text-rose-600">{{ $message }}</span>
-                                @enderror
+                                @error('form.code') <span class="text-xs text-rose-600">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
                                 <div class="pt-2">
-                                    <label class="inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" wire:model="form.is_active" class="sr-only peer">
-                                        <div class="w-9 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
-                                        <span class="ml-2 text-xs font-medium text-slate-700">Active</span>
+                                    <label class="md-switch">
+                                        <input type="checkbox" wire:model="form.is_active">
+                                        <span class="md-switch-track"><span class="md-switch-knob"></span></span>
+                                        <span class="text-xs font-medium text-slate-700">Active</span>
                                     </label>
                                 </div>
                             </div>
@@ -242,55 +236,39 @@
 
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 mb-1">Name / Description *</label>
-                            <input type="text"
-                                   wire:model="form.name"
-                                   class="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition"
-                                   placeholder="Description..." />
-                            @error('form.name')
-                                <span class="text-xs text-rose-600">{{ $message }}</span>
-                            @enderror
+                            <input type="text" wire:model="form.name" class="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition" placeholder="Description..." />
+                            @error('form.name') <span class="text-xs text-rose-600">{{ $message }}</span> @enderror
                         </div>
 
-                        <!-- Categories Specific Fields -->
                         @if($activeMasterType === 'categories')
                             <div class="pt-2 border-t border-slate-100 space-y-3">
                                 <div class="text-xs font-bold text-slate-600 uppercase tracking-wider">Accounting & Tax Mapping</div>
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <label class="block text-xs font-semibold text-slate-700 mb-1">Tax Code</label>
-                                        <select wire:model="form.tax_code"
-                                                class="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition">
+                                        <select wire:model="form.tax_code" class="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 focus:outline-hidden focus:ring-2 focus:ring-rmsc-red/20 focus:border-rmsc-red transition">
                                             <option value="">None / Default</option>
                                             @foreach($taxRates as $tr)
                                                 <option value="{{ $tr->tax_code }}">{{ $tr->tax_code }} ({{ $tr->tax_name }} - {{ $tr->rate_percent }}%)</option>
                                             @endforeach
                                         </select>
                                     </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Inventory GL Code</label>
-                                        <input type="text" wire:model="form.inv_gl_code" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="530001" />
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Cost GL Code</label>
-                                        <input type="text" wire:model="form.cost_gl_code" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="150001" />
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Sales GL Code</label>
-                                        <input type="text" wire:model="form.sales_gl_code" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="100100" />
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">POS Service Charge</label>
-                                        <input type="number" step="0.0001" wire:model="form.service_charge_pos_rate" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="0.1500" />
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">On-Trade Service Charge</label>
-                                        <input type="number" step="0.0001" wire:model="form.service_charge_ontrade_rate" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="0.1500" />
-                                    </div>
+                                    @foreach(['inv_gl_code' => ['Inventory GL Code', '530001'], 'cost_gl_code' => ['Cost GL Code', '150001'], 'sales_gl_code' => ['Sales GL Code', '100100']] as $field => [$text, $hint])
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ $text }}</label>
+                                            <input type="text" wire:model="form.{{ $field }}" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="{{ $hint }}" />
+                                        </div>
+                                    @endforeach
+                                    @foreach(['service_charge_pos_rate' => 'POS Service Charge', 'service_charge_ontrade_rate' => 'On-Trade Service Charge'] as $field => $text)
+                                        <div>
+                                            <label class="block text-xs font-semibold text-slate-700 mb-1">{{ $text }}</label>
+                                            <input type="number" step="0.0001" wire:model="form.{{ $field }}" class="w-full text-xs font-mono rounded-xl border border-slate-200 py-2 px-3" placeholder="0.1500" />
+                                        </div>
+                                    @endforeach
                                 </div>
                             </div>
                         @endif
 
-                        <!-- Additional Expenses Specific Fields -->
                         @if($activeMasterType === 'additional_expenses')
                             <div class="pt-2 border-t border-slate-100 space-y-3">
                                 <div class="text-xs font-bold text-slate-600 uppercase tracking-wider">Expense Calculation Settings</div>
@@ -305,42 +283,20 @@
                                     </div>
                                 </div>
                                 <div class="grid grid-cols-2 gap-2 pt-2 text-xs text-slate-700">
-                                    <label class="flex items-center space-x-2">
-                                        <input type="checkbox" wire:model="form.is_percentage" class="rounded border-slate-300 text-rmsc-red">
-                                        <span>Is Percentage</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2">
-                                        <input type="checkbox" wire:model="form.is_reversal" class="rounded border-slate-300 text-rmsc-red">
-                                        <span>Is Reversal</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2">
-                                        <input type="checkbox" wire:model="form.is_gross" class="rounded border-slate-300 text-rmsc-red">
-                                        <span>Is Gross</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2">
-                                        <input type="checkbox" wire:model="form.is_distributed" class="rounded border-slate-300 text-rmsc-red">
-                                        <span>Is Distributed</span>
-                                    </label>
-                                    <label class="flex items-center space-x-2">
-                                        <input type="checkbox" wire:model="form.is_sales" class="rounded border-slate-300 text-rmsc-red">
-                                        <span>Is Sales</span>
-                                    </label>
+                                    @foreach(['is_percentage' => 'Is Percentage', 'is_reversal' => 'Is Reversal', 'is_gross' => 'Is Gross', 'is_distributed' => 'Is Distributed', 'is_sales' => 'Is Sales'] as $field => $text)
+                                        <label class="flex items-center space-x-2">
+                                            <input type="checkbox" wire:model="form.{{ $field }}" class="rounded border-slate-300 text-rmsc-red">
+                                            <span>{{ $text }}</span>
+                                        </label>
+                                    @endforeach
                                 </div>
                             </div>
                         @endif
                     </div>
 
-                    <!-- Modal Footer -->
                     <div class="flex items-center justify-end space-x-3 border-t border-slate-100 bg-slate-50/50 px-6 py-4 rounded-b-2xl">
-                        <button type="button"
-                                @click="open = false; $wire.set('showModal', false)"
-                                class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-100 transition cursor-pointer">
-                            Cancel
-                        </button>
-                        <button type="submit"
-                                class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition cursor-pointer">
-                            Save Record
-                        </button>
+                        <button type="button" @click="open = false; $wire.set('showModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-100 transition cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition cursor-pointer">Save Record</button>
                     </div>
                 </form>
             </div>

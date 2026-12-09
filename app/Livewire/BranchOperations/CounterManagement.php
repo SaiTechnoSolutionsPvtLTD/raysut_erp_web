@@ -45,6 +45,13 @@ class CounterManagement extends Component
     public ?int $itemToDeleteId = null;
     public string $itemToDeleteName = '';
 
+    // Status change confirmation modal
+    public bool $showStatusConfirmModal = false;
+    public ?int $statusToggleId = null;
+    public string $statusToggleName = '';
+    public string $statusToggleCode = '';
+    public bool $statusToggleNextActive = true;
+
     protected function rules(): array
     {
         return [
@@ -230,6 +237,42 @@ class CounterManagement extends Component
         $this->showModal = false;
         session()->flash('message', $message);
         $this->dispatch('notify', type: 'success', title: 'Counter Saved', message: $message);
+    }
+
+    public function confirmToggleStatus(int $id): void
+    {
+        if (! auth()->user()?->hasPermission('Branch & Shift Operations', 'EDIT')) {
+            abort(403, 'Unauthorized action: You do not have permission to EDIT counters.');
+        }
+
+        $counter = Counter::findOrFail($id);
+
+        if ($counter->is_active) {
+            $hasOpenShift = CashierShift::where('counter_id', $id)->where('status', 'OPEN')->exists();
+            if ($hasOpenShift) {
+                $err = "Cannot deactivate Counter '{$counter->counter_name}': It currently has an active OPEN shift. Please close the shift first.";
+                session()->flash('error', $err);
+                $this->dispatch('notify', type: 'error', title: 'Cannot Deactivate Counter', message: $err);
+                return;
+            }
+        }
+
+        $this->statusToggleId = $counter->counter_id;
+        $this->statusToggleName = (string) $counter->counter_name;
+        $this->statusToggleCode = (string) $counter->counter_code;
+        $this->statusToggleNextActive = ! (bool) $counter->is_active;
+        $this->showStatusConfirmModal = true;
+    }
+
+    public function executeToggleStatus(): void
+    {
+        $id = $this->statusToggleId;
+        $this->showStatusConfirmModal = false;
+        $this->reset(['statusToggleId', 'statusToggleName', 'statusToggleCode', 'statusToggleNextActive']);
+
+        if ($id) {
+            $this->toggleStatus($id);
+        }
     }
 
     public function toggleStatus(int $id): void

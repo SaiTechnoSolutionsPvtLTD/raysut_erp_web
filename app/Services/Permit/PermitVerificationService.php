@@ -36,6 +36,8 @@ class PermitVerificationService
         $holderName = trim((string) ($data['holder_name'] ?? ''));
         if (empty($holderName)) {
             $errors['holder_name'][] = 'The permit holder name is required.';
+        } elseif (preg_match('/\d/', $holderName) || ! preg_match('/\p{L}/u', $holderName)) {
+            $errors['holder_name'][] = 'Holder name must contain letters only (numbers are not allowed).';
         }
 
         // 3. Verified At

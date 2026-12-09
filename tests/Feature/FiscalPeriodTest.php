@@ -141,8 +141,8 @@ test('close period is blocked with count when DRAFT journals exist in that perio
     Livewire::actingAs($this->admin)
         ->test(FiscalPeriodManagement::class)
         ->call('closePeriod', $decPeriod->fiscal_period_id)
-        ->assertSee('Cannot close December 2026: 1 draft journal dated in this period')
-        ->assertHasErrors('periodAction');
+        ->assertSee('Cannot close December 2026: 1 draft journal dated in this period must be posted or deleted first.')
+        ->assertSet('actionError', 'Cannot close December 2026: 1 draft journal dated in this period must be posted or deleted first.');
 
     expect($decPeriod->fresh()->status)->toBe('OPEN');
 

@@ -1,4 +1,4 @@
-<div x-data="{ open: @entangle('showModal') }" class="space-y-6">
+<div x-data="{ open: @entangle('showModal') }" class="space-y-6" style="padding-bottom: 4rem;">
     <!-- Single Row Header Banner (Title, Search, Filters & Action Button) -->
     <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
         <!-- Title & Subtitle -->
@@ -261,8 +261,9 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Display Sort Order</label>
-                            <input type="number" wire:model="sort_order" min="0" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-mono text-slate-800" placeholder="0">
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Display Sort Order *</label>
+                            <input type="number" wire:model="sort_order" min="0" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-mono text-slate-800" placeholder="1">
+                            <p class="text-[11px] text-slate-400 mt-1">Unique display order number.</p>
                             @error('sort_order') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>

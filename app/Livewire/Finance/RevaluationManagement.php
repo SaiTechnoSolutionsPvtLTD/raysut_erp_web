@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\JournalEntry;
 use App\Services\CurrencyService;
 use App\Services\ExchangeGainLossService;
@@ -12,7 +13,7 @@ use Livewire\Component;
 
 class RevaluationManagement extends Component
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HasFinanceNotifications;
 
     public string $as_of_date = '';
     public bool $showConfirmModal = false;
@@ -41,7 +42,7 @@ class RevaluationManagement extends Component
             abort(403);
         }
 
-        $this->validate([
+        $this->validateWithToast([
             'as_of_date' => ['required', 'date'],
         ]);
 
@@ -59,7 +60,7 @@ class RevaluationManagement extends Component
             abort(403);
         }
 
-        $this->validate([
+        $this->validateWithToast([
             'as_of_date' => ['required', 'date'],
         ]);
 

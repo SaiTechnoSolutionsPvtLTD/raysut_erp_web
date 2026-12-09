@@ -343,6 +343,49 @@ test('csv export streams valid CSV with BOM', function () {
         ->assertFileDownloaded();
 });
 
+test('pdf and excel exports download files and dashboard shows export buttons', function () {
+    $category = ProductCategory::firstOrCreate(['category_name' => 'Spirits']);
+    $uom = Uom::firstOrCreate(['uom_code' => 'BTL'], ['uom_name' => 'Bottle']);
+    $vat = TaxVatRate::firstOrCreate(['tax_name' => 'VAT 5%'], ['rate_percent' => 5.0, 'effective_from' => '2021-04-16']);
+
+    $prod = Product::create([
+        'sku_code' => 'EXP-PROD-02',
+        'barcode' => '3330002',
+        'product_name' => 'Export Test Gin',
+        'category_id' => $category->category_id,
+        'base_uom_id' => $uom->uom_id,
+        'tax_rate_id' => $vat->tax_rate_id,
+        'is_active' => true,
+    ]);
+
+    $batch = StockBatch::create([
+        'batch_number' => 'BATCH-EXP-02',
+        'product_id' => $prod->product_id,
+        'duty_status' => 'DUTY_PAID',
+        'cost_per_unit' => 15.000,
+        'expiry_date' => now()->addDays(10)->toDateString(),
+    ]);
+
+    WarehouseStock::create([
+        'warehouse_id' => $this->warehouse->warehouse_id,
+        'product_id' => $prod->product_id,
+        'batch_id' => $batch->batch_id,
+        'quantity_on_hand' => 4.0,
+        'quantity_available' => 4.0,
+        'quantity_reserved' => 0.0,
+    ]);
+
+    Livewire::actingAs($this->adminUser)
+        ->test(ExpiryDashboard::class)
+        ->assertSee('Export PDF')
+        ->assertSee('Export Excel')
+        ->assertDontSee('Export CSV')
+        ->call('exportPdf')
+        ->assertFileDownloaded()
+        ->call('exportExcel')
+        ->assertFileDownloaded();
+});
+
 test('retail checkout skips expired batches and throws if only expired remains', function () {
     WarehouseStock::query()->delete();
 

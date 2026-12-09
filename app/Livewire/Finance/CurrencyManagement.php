@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
@@ -16,7 +17,7 @@ use Livewire\WithPagination;
 
 class CurrencyManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     // Filters
     public string $search = '';
@@ -45,6 +46,15 @@ class CurrencyManagement extends Component
     public ?string $currencyToDeleteCode = null;
     #[Locked]
     public string $currencyToDeleteLabel = '';
+
+    // Status change confirmation modal state
+    public bool $showToggleStatusModal = false;
+    #[Locked]
+    public ?string $currencyToToggleCode = null;
+    #[Locked]
+    public string $currencyToToggleLabel = '';
+    #[Locked]
+    public bool $currencyToToggleNextActive = false;
 
     /**
      * Cached list of tables that contain a currency_code column for the current request.
@@ -178,7 +188,7 @@ class CurrencyManagement extends Component
                 return;
             }
 
-            $data = $this->validate();
+            $data = $this->validateWithToast();
 
             $oldValues = [
                 'currency_code' => $currency->currency_code,
@@ -196,16 +206,21 @@ class CurrencyManagement extends Component
                 'is_active' => (bool) $data['is_active'],
             ];
 
-            $currency->update($newValues);
+            try {
+                $currency->update($newValues);
 
-            $changes = $this->diffChanges($oldValues, $newValues);
-            $this->writeAuditLog('UPDATE', $newValues['currency_code'], $changes);
+                $changes = $this->diffChanges($oldValues, $newValues);
+                $this->writeAuditLog('UPDATE', $newValues['currency_code'], $changes);
+            } catch (\Throwable $e) {
+                $this->notifyError('Update Failed', 'Could not update currency: ' . $e->getMessage());
+                return;
+            }
 
             $msg = "Currency '{$newValues['currency_code']}' updated successfully.";
         } else {
             $this->authorize('create', Currency::class);
 
-            $data = $this->validate();
+            $data = $this->validateWithToast();
 
             $payload = [
                 'currency_code' => $data['currency_code'],
@@ -216,11 +231,16 @@ class CurrencyManagement extends Component
                 'is_active' => (bool) $data['is_active'],
             ];
 
-            $currency = Currency::create($payload);
+            try {
+                $currency = Currency::create($payload);
 
-            $this->writeAuditLog('CREATE', $currency->currency_code, [
-                'new' => $payload,
-            ]);
+                $this->writeAuditLog('CREATE', $currency->currency_code, [
+                    'new' => $payload,
+                ]);
+            } catch (\Throwable $e) {
+                $this->notifyError('Creation Failed', 'Could not create currency: ' . $e->getMessage());
+                return;
+            }
 
             $msg = "Currency '{$currency->currency_code}' created successfully.";
         }
@@ -234,6 +254,41 @@ class CurrencyManagement extends Component
             title: 'Operation Successful',
             message: $msg,
         );
+    }
+
+    public function confirmToggleStatus(string $code): void
+    {
+        $currency = Currency::findOrFail(strtoupper(trim($code)));
+        $this->authorize('update', $currency);
+
+        if ($currency->is_base && $currency->is_active) {
+            $this->notifyError('Action Blocked', "Base currency '{$currency->currency_code}' cannot be deactivated.");
+            return;
+        }
+
+        $this->currencyToToggleCode = $currency->currency_code;
+        $this->currencyToToggleLabel = "{$currency->currency_code} — {$currency->currency_name}";
+        $this->currencyToToggleNextActive = ! (bool) $currency->is_active;
+        $this->showToggleStatusModal = true;
+    }
+
+    public function closeToggleStatusModal(): void
+    {
+        $this->showToggleStatusModal = false;
+        $this->currencyToToggleCode = null;
+        $this->currencyToToggleLabel = '';
+        $this->currencyToToggleNextActive = false;
+    }
+
+    public function executeToggleStatus(): void
+    {
+        if (! $this->currencyToToggleCode) {
+            return;
+        }
+
+        $code = $this->currencyToToggleCode;
+        $this->closeToggleStatusModal();
+        $this->toggleStatus($code);
     }
 
     public function toggleStatus(string $code): void
@@ -254,11 +309,16 @@ class CurrencyManagement extends Component
         $oldStatus = (bool) $currency->is_active;
         $newStatus = ! $oldStatus;
 
-        $currency->update(['is_active' => $newStatus]);
+        try {
+            $currency->update(['is_active' => $newStatus]);
 
-        $this->writeAuditLog('UPDATE', $currency->currency_code, [
-            'is_active' => ['old' => $oldStatus, 'new' => $newStatus],
-        ]);
+            $this->writeAuditLog('UPDATE', $currency->currency_code, [
+                'is_active' => ['old' => $oldStatus, 'new' => $newStatus],
+            ]);
+        } catch (\Throwable $e) {
+            $this->notifyError('Status Update Failed', 'Could not update currency status: ' . $e->getMessage());
+            return;
+        }
 
         $statusLabel = $newStatus ? 'activated' : 'deactivated';
 
@@ -344,11 +404,19 @@ class CurrencyManagement extends Component
 
         $code = $currency->currency_code;
         $label = $this->currencyToDeleteLabel;
-        $currency->delete();
 
-        $this->writeAuditLog('DELETE', $code, [
-            'deleted' => $deletedData,
-        ]);
+        try {
+            $currency->delete();
+
+            $this->writeAuditLog('DELETE', $code, [
+                'deleted' => $deletedData,
+            ]);
+        } catch (\Throwable $e) {
+            $this->showDeleteModal = false;
+            $this->currencyToDeleteCode = null;
+            $this->notifyError('Deletion Failed', 'Could not delete currency: ' . $e->getMessage());
+            return;
+        }
 
         $this->showDeleteModal = false;
         $this->currencyToDeleteCode = null;

@@ -159,8 +159,8 @@ class Phase5DemoSeeder extends Seeder
                 12 => ['December 2026', '2026-12-01', '2026-12-31', 'OPEN'],
             ] as $pNum => [$pName, $pStart, $pEnd, $pStatus]) {
                 FiscalPeriod::firstOrCreate(
-                    ['fiscal_year_id' => $fy->fiscal_year_id, 'period_number' => $pNum],
-                    ['period_name' => $pName, 'start_date' => $pStart, 'end_date' => $pEnd, 'status' => $pStatus]
+                    ['fiscal_year_id' => $fy->fiscal_year_id, 'period_name' => $pName],
+                    ['start_date' => $pStart, 'end_date' => $pEnd, 'status' => $pStatus]
                 );
             }
 

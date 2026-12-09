@@ -92,7 +92,7 @@
 
             <!-- Add Quotation Button -->
             @if(auth()->user()?->hasPermission('Retail & Wholesale Sales', 'CREATE') || auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin') || auth()->user()?->hasRole('Branch Admin'))
-            <button wire:click="openCreateModal" @click="open = true" type="button" class="h-9 px-3 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1 shrink-0 cursor-pointer">
+            <button wire:click="openCreateModal" wire:loading.attr="disabled" wire:target="openCreateModal" type="button" class="h-9 px-3 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1 shrink-0 cursor-pointer disabled:opacity-50">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                 <span>Add Quotation</span>
             </button>
@@ -301,8 +301,22 @@
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
              style="display: none;">
             <div
-                 class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col"
-                 style="max-width: 1180px; max-height: 90vh;">
+                 class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col relative overflow-hidden"
+                 style="max-width: min(1240px, 96vw); max-height: 90vh;">
+
+                <!-- Blocking Modal Loader during Livewire data updates -->
+                <div wire:loading.flex
+                     wire:target.except="searchProducts, search, status_filter, branch_filter, date_from, date_to"
+                     class="absolute inset-0 z-50 items-center justify-center rounded-2xl select-none"
+                     style="display: none; background-color: rgba(255, 255, 255, 0.78); backdrop-filter: blur(2px); cursor: wait;">
+                    <div class="flex flex-col items-center gap-2.5 px-6 py-4 bg-white rounded-2xl border border-slate-200 shadow-lg">
+                        <svg class="w-6 h-6 animate-spin text-rmsc-red" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span class="text-xs font-semibold text-slate-700">Loading data, please wait...</span>
+                    </div>
+                </div>
                 
                 <!-- Modal Header -->
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
@@ -405,7 +419,7 @@
                                 <span>Quotation Line Items</span>
                                 <span class="font-mono text-[10px] px-2 py-0.5 bg-slate-100 rounded-md text-slate-600">{{ count($items) }} Rows</span>
                             </h4>
-                            <button type="button" wire:click="addItem" class="px-2.5 py-1 text-xs font-semibold text-rmsc-red hover:bg-red-50 border border-rmsc-red/30 rounded-lg transition flex items-center space-x-1">
+                            <button type="button" wire:click="addItem" wire:loading.attr="disabled" wire:target.except="searchProducts" class="px-2.5 py-1 text-xs font-semibold text-rmsc-red hover:bg-red-50 border border-rmsc-red/30 rounded-lg transition flex items-center space-x-1 cursor-pointer disabled:opacity-50">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                                 <span>Add Product</span>
                             </button>
@@ -416,26 +430,18 @@
                             <table class="w-full text-left text-xs">
                                 <thead class="bg-slate-50 uppercase text-[10px] font-semibold text-slate-500 border-b border-slate-200 tracking-wider">
                                     <tr>
-                                        <th class="py-2.5 px-3">Product / Item *</th>
-                                        <th class="py-2.5 px-2 w-32">Unit (Select) *</th>
-                                        <th class="py-2.5 px-2 text-right w-20">Qty *</th>
-                                        <th class="py-2.5 px-2 text-center w-36">Cartons / Loose</th>
-                                        <th class="py-2.5 px-2 text-right w-20">Base Qty</th>
-                                        <th class="py-2.5 px-2 text-right w-36">Unit Price (OMR) *</th>
-                                        <th class="py-2.5 px-2 text-right w-16">VAT %</th>
-                                        <th class="py-2.5 px-3 text-right w-24">Line Total</th>
-                                        <th class="py-2.5 px-2 text-center w-8"></th>
+                                        <th class="py-2.5 px-3" style="min-width: 240px;">Product / Item *</th>
+                                        <th class="py-2.5 px-2" style="min-width: 145px;">Unit (Select) *</th>
+                                        <th class="py-2.5 px-2 text-right" style="min-width: 90px;">Qty *</th>
+                                        <th class="py-2.5 px-2 text-center" style="min-width: 130px;">Cartons / Loose</th>
+                                        <th class="py-2.5 px-2 text-right" style="min-width: 75px;">Base Qty</th>
+                                        <th class="py-2.5 px-2 text-right" style="min-width: 160px;">Unit Price (OMR) *</th>
+                                        <th class="py-2.5 px-2 text-right" style="min-width: 65px;">VAT %</th>
+                                        <th class="py-2.5 px-3 text-right" style="min-width: 95px;">Line Total</th>
+                                        <th class="py-2.5 px-2 text-center w-10"></th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
-                                    @php
-                                        $productOptions = $products->map(fn($p) => [
-                                            'id' => $p->product_id,
-                                            'label' => $p->product_name,
-                                            'sublabel' => $p->sku_code,
-                                            'keywords' => $p->barcode,
-                                        ])->all();
-                                    @endphp
                                     @foreach($items as $idx => $row)
                                         @php
                                             $factor = (float)($row['conversion_factor'] ?? 1.0);
@@ -469,12 +475,23 @@
                                                     }
                                                 }
                                             }
+
+                                            $rowErrorMessages = collect([
+                                                "items.{$idx}.product_id",
+                                                "items.{$idx}.entered_uom_id",
+                                                "items.{$idx}.entered_quantity",
+                                                "items.{$idx}.quantity",
+                                                "items.{$idx}.entered_unit_price",
+                                                "items.{$idx}.unit_price",
+                                            ])->flatMap(fn ($f) => $errors->get($f))->unique()->values()->all();
                                         @endphp
-                                        <tr wire:key="line-item-{{ $idx }}" class="hover:bg-slate-50/50">
+                                        <tr wire:key="line-item-{{ $idx }}" class="hover:bg-slate-50/50 align-top">
                                             <!-- Product Select -->
-                                            <td class="px-3 py-2">
+                                            <td class="px-3 py-2.5 align-top">
                                                 <x-searchable-select wire:model.live="items.{{ $idx }}.product_id"
-                                                                     :options="$productOptions"
+                                                                     remote="true"
+                                                                     search-method="searchProducts"
+                                                                     :selected-label="$row['product_name'] ?? ''"
                                                                      placeholder="Select Product..."
                                                                      class="w-full h-8" />
                                                 @if(!empty($row['product_id']))
@@ -494,13 +511,12 @@
                                                         @endif
                                                     </div>
                                                 @endif
-                                                @error("items.{$idx}.product_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
                                             <!-- Unit Selector -->
-                                            <td class="px-2 py-2">
+                                            <td class="px-2 py-2.5 align-top">
                                                 @if(!empty($availUnits))
-                                                    <select wire:model.live="items.{{ $idx }}.entered_uom_id" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800 bg-white">
+                                                    <select wire:model.live="items.{{ $idx }}.entered_uom_id" class="w-full h-8 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs px-2 font-semibold text-slate-800 bg-white">
                                                         @foreach($availUnits as $u)
                                                             <option value="{{ $u['uom_id'] }}">
                                                                 {{ $u['display_code'] ?? $u['uom_code'] }} (×{{ $u['conversion_factor'] }})
@@ -508,70 +524,79 @@
                                                         @endforeach
                                                     </select>
                                                 @else
-                                                    <span class="text-[11px] text-slate-400 italic">Select Product</span>
+                                                    <span class="inline-block pt-1.5 text-[11px] text-slate-400 italic whitespace-nowrap">Select Product</span>
                                                 @endif
-                                                @error("items.{$idx}.entered_uom_id") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
                                             <!-- Entered Qty -->
-                                            <td class="px-2 py-2 text-right">
-                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $idx }}.entered_quantity" class="w-full text-right font-mono rounded-xl border {{ ($row['is_stock_item'] ?? true) && ($row['available_stock'] ?? null) !== null && (float)($row['quantity'] ?? 0) > (float)$row['available_stock'] ? 'border-rose-300 bg-rose-50' : 'border-slate-200' }} focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="1">
-                                                @error("items.{$idx}.entered_quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            <td class="px-2 py-2.5 text-right align-top">
+                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $idx }}.entered_quantity" class="w-full h-8 text-right font-mono rounded-xl border {{ ($row['is_stock_item'] ?? true) && ($row['available_stock'] ?? null) !== null && (float)($row['quantity'] ?? 0) > (float)$row['available_stock'] ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-200 text-slate-800' }} focus:border-rmsc-red focus:ring-rmsc-red text-xs px-2 font-semibold" placeholder="1">
                                             </td>
 
                                             <!-- Cartons / Loose (Live Breakdown) -->
-                                            <td class="px-2 py-2 text-center">
+                                            <td class="px-2 py-2.5 text-center align-top whitespace-nowrap">
                                                 @if(!empty($row['breakdown_formatted']))
-                                                    <span class="font-mono text-[11px] text-indigo-800 font-semibold bg-indigo-50/80 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
+                                                    <span class="mt-1 font-mono text-[11px] text-indigo-800 font-semibold bg-indigo-50/80 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
                                                         {{ $row['breakdown_formatted'] }}
                                                     </span>
                                                 @else
-                                                    <span class="text-slate-400 font-mono text-[11px]">-</span>
+                                                    <span class="inline-block pt-1.5 text-slate-400 font-mono text-[11px]">-</span>
                                                 @endif
                                             </td>
 
                                             <!-- Total Base Quantity (Read-Only) -->
-                                            <td class="px-2 py-2 text-right font-mono font-bold text-slate-800">
-                                                <span>{{ number_format((int)round((float)($row['quantity'] ?? 0)), 0) }}</span>
+                                            <td class="px-2 py-2.5 text-right font-mono font-bold text-slate-800 align-top whitespace-nowrap">
+                                                <span class="inline-block pt-1.5">{{ number_format((int)round((float)($row['quantity'] ?? 0)), 0) }}</span>
                                             </td>
 
                                             <!-- Unit Price (Per Carton if CTN or Per Base Unit) -->
-                                            <td class="px-2 py-2 text-right">
-                                                <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $idx }}.entered_unit_price" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0.000">
-                                                <div class="text-[10px] text-slate-400 font-mono mt-0.5 flex items-center justify-between">
+                                            <td class="px-2 py-2.5 text-right align-top">
+                                                <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $idx }}.entered_unit_price" class="w-full h-8 text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs px-2 font-semibold text-slate-800" placeholder="0.000">
+                                                <div class="text-[10px] text-slate-400 font-mono mt-1 flex items-center justify-between gap-2 whitespace-nowrap">
                                                     <span class="text-slate-500 font-medium">/ {{ $isCarton ? $cartonUomCode : $baseUomCode }}</span>
                                                     @if($counterpartText)
                                                         <span class="text-indigo-600 font-medium">{{ $counterpartText }}</span>
                                                     @endif
                                                 </div>
-                                                @if(($row['price_source'] ?? '') === 'CUSTOMER')
-                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 mt-1">Customer price</span>
-                                                @elseif(($row['price_source'] ?? '') === 'TIER')
-                                                    <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200 mt-1">Standard</span>
-                                                @endif
-                                                @error("items.{$idx}.entered_unit_price") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
-                                                @error("items.{$idx}.unit_price") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                                <div class="mt-0.5 flex justify-end">
+                                                    @if(($row['price_source'] ?? '') === 'CUSTOMER')
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">Customer price</span>
+                                                    @elseif(($row['price_source'] ?? '') === 'TIER')
+                                                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">Standard</span>
+                                                    @endif
+                                                </div>
                                             </td>
 
                                             <!-- VAT % -->
-                                            <td class="px-2 py-2 text-right font-mono text-slate-600">
-                                                {{ number_format($row['vat_rate'] ?? 5.0, 1) }}%
+                                            <td class="px-2 py-2.5 text-right font-mono text-slate-600 align-top whitespace-nowrap">
+                                                <span class="inline-block pt-1.5">{{ number_format($row['vat_rate'] ?? 5.0, 1) }}%</span>
                                             </td>
 
                                             <!-- Line Total -->
-                                            <td class="px-3 py-2 text-right font-mono font-semibold text-slate-900">
-                                                {{ number_format($row['line_total'] ?? 0, 3) }}
+                                            <td class="px-3 py-2.5 text-right font-mono font-semibold text-slate-900 align-top whitespace-nowrap">
+                                                <span class="inline-block pt-1.5">{{ number_format($row['line_total'] ?? 0, 3) }}</span>
                                             </td>
 
                                             <!-- Remove line -->
-                                            <td class="px-2 py-2 text-center">
+                                            <td class="px-2 py-2.5 text-center align-top">
                                                 @if(count($items) > 1)
-                                                    <button type="button" wire:click="removeItem({{ $idx }})" class="text-slate-400 hover:text-rmsc-red p-1 rounded transition cursor-pointer" title="Remove line">
+                                                    <button type="button" wire:click="removeItem({{ $idx }})" class="mt-0.5 text-slate-400 hover:text-rmsc-red p-1 rounded transition cursor-pointer" title="Remove line">
                                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                                     </button>
                                                 @endif
                                             </td>
                                         </tr>
+                                        @if(!empty($rowErrorMessages))
+                                            <tr wire:key="line-item-error-{{ $idx }}" style="background-color: #fff1f2;">
+                                                <td colspan="9" class="px-3 py-1.5 text-[11px] font-medium text-rmsc-red" style="white-space: normal;">
+                                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+                                                        @foreach($rowErrorMessages as $errMsg)
+                                                            <span>{{ $errMsg }}</span>
+                                                        @endforeach
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endif
                                     @endforeach
                                 </tbody>
                             </table>
@@ -637,11 +662,15 @@
 
                 <!-- Modal Sticky Footer -->
                 <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end space-x-3 rounded-b-2xl shrink-0">
-                    <button type="button" @click="open = false; $wire.closeModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer">
+                    <button type="button" @click="open = false; $wire.closeModal()" wire:loading.attr="disabled" wire:target.except="searchProducts" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer disabled:opacity-50">
                         Cancel
                     </button>
-                    <button type="submit" form="quotationForm" wire:loading.attr="disabled" wire:target="saveQuotation" class="px-5 py-2 text-xs font-semibold text-white bg-rmsc-red hover:bg-rmsc-red-dark rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50">
-                        {{ $isEdit ? 'Update Quotation' : 'Save Quotation' }}
+                    <button type="submit" form="quotationForm" wire:loading.attr="disabled" wire:target.except="searchProducts" class="px-5 py-2 text-xs font-semibold text-white bg-rmsc-red hover:bg-rmsc-red-dark rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50 inline-flex items-center gap-2">
+                        <svg wire:loading wire:target="saveQuotation" class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        <span>{{ $isEdit ? 'Update Quotation' : 'Save Quotation' }}</span>
                     </button>
                 </div>
             </div>
@@ -820,6 +849,22 @@
                         </button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Page-Level Blocking Loader when opening modals or running table row actions -->
+    <template x-teleport="body">
+        <div wire:loading.flex
+             wire:target="openCreateModal, editQuotation, openConvertModal, openRejectModal, confirmDeleteItem, sendQuotation, acceptQuotation, convertToSalesOrder, confirmReject, executeDeleteItem"
+             class="fixed inset-0 items-center justify-center select-none"
+             style="display: none; z-index: 70; background-color: rgba(15, 23, 42, 0.25); backdrop-filter: blur(2px); cursor: wait;">
+            <div class="flex flex-col items-center gap-2.5 px-6 py-4 bg-white rounded-2xl border border-slate-200 shadow-2xl">
+                <svg class="w-6 h-6 animate-spin text-rmsc-red" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                <span class="text-xs font-semibold text-slate-700">Loading quotation data...</span>
             </div>
         </div>
     </template>

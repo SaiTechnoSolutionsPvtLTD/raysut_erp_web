@@ -91,7 +91,7 @@ class StockTransfersTest extends TestCase
             ->set('destination_warehouse_id', (string) $this->destWh->warehouse_id)
             ->set('transfer_date', now()->format('Y-m-d'))
             ->set('items', [
-                ['batch_id' => (string) $this->batch->batch_id, 'quantity' => '50.00']
+                ['batch_id' => (string) $this->batch->batch_id, 'quantity' => '50']
             ])
             ->call('saveTransfer')
             ->assertHasNoErrors();

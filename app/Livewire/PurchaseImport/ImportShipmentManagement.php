@@ -50,6 +50,13 @@ class ImportShipmentManagement extends Component
     public int $itemToDeleteId = 0;
     public string $itemToDeleteNumber = '';
 
+    // Advance Stage Confirmation Modal State
+    public bool $showAdvanceModal = false;
+    public int $advanceShipmentId = 0;
+    public string $advanceShipmentRef = '';
+    public string $advanceCurrentStage = '';
+    public string $advanceNextStage = '';
+
     public array $standardPorts = [
         'Sohar Port Customs Station',
         'Port Sultan Qaboos (Muscat)',
@@ -264,6 +271,38 @@ class ImportShipmentManagement extends Component
         session()->flash('message', $this->isEdit ? 'Import Shipment updated successfully.' : 'Import Shipment registered successfully.');
         $this->dispatch('notify', type: 'success', title: 'Shipment Saved', message: "Shipment '{$this->shipment_ref}' saved successfully.");
         $this->showModal = false;
+    }
+
+    public function confirmAdvanceStage(int $id): void
+    {
+        if (! auth()->user()?->hasPermission('Purchase & Import', 'EDIT')) {
+            abort(403, 'Unauthorized action: You do not have permission to UPDATE shipment stages.');
+        }
+
+        $shipment = ImportShipment::findOrFail($id);
+        $stageOrder = ['ORDERED', 'IN_TRANSIT', 'CUSTOMS_CLEARANCE', 'DUTY_ASSESSMENT', 'RECEIVED'];
+        $currentIndex = array_search($shipment->stage, $stageOrder);
+
+        if ($currentIndex === false || $currentIndex >= count($stageOrder) - 1) {
+            return;
+        }
+
+        $this->advanceShipmentId = $shipment->shipment_id;
+        $this->advanceShipmentRef = $shipment->shipment_ref;
+        $this->advanceCurrentStage = str_replace('_', ' ', $shipment->stage);
+        $this->advanceNextStage = str_replace('_', ' ', $stageOrder[$currentIndex + 1]);
+        $this->showAdvanceModal = true;
+    }
+
+    public function executeAdvanceStage(): void
+    {
+        $id = $this->advanceShipmentId;
+        $this->showAdvanceModal = false;
+        $this->advanceShipmentId = 0;
+
+        if ($id > 0) {
+            $this->advanceStage($id);
+        }
     }
 
     public function advanceStage(int $id): void

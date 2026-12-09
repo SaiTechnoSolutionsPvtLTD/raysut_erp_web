@@ -38,6 +38,7 @@ class SupplierBill extends Model
         'foreign_amount',
         'base_amount',
         'paid_amount',
+        'debited_amount',
         'paid_foreign_amount',
         'status',
         'void_reason',
@@ -52,6 +53,7 @@ class SupplierBill extends Model
         'foreign_amount' => 'float',
         'base_amount' => 'float',
         'paid_amount' => 'float',
+        'debited_amount' => 'float',
         'paid_foreign_amount' => 'float',
     ];
 
@@ -92,14 +94,29 @@ class SupplierBill extends Model
             ->orderByDesc('payment_id');
     }
 
+    public function debitNotes(): HasMany
+    {
+        return $this->hasMany(SupplierDebitNote::class, 'bill_id', 'bill_id')
+            ->orderByDesc('note_date')
+            ->orderByDesc('note_id');
+    }
+
     public function getBalanceAmountAttribute(): float
     {
-        return round(max(0.0, (float) $this->base_amount - (float) $this->paid_amount), 3);
+        return round(max(0.0, (float) $this->base_amount - (float) $this->paid_amount - (float) ($this->debited_amount ?? 0)), 3);
     }
 
     public function getForeignBalanceAmountAttribute(): float
     {
-        return round(max(0.0, (float) $this->foreign_amount - (float) $this->paid_foreign_amount), 3);
+        if ($this->balance_amount < 0.0005) {
+            return 0.0;
+        }
+
+        $rate = (float) ($this->exchange_rate ?: 1.0);
+        $debited = round((float) ($this->debited_amount ?? 0), 3);
+        $debitedForeign = ($debited >= 0.0005 && $rate > 0) ? round($debited / $rate, 3) : 0.0;
+
+        return round(max(0.0, (float) $this->foreign_amount - (float) $this->paid_foreign_amount - $debitedForeign), 3);
     }
 
     public function hasActivePayments(): bool
@@ -115,21 +132,36 @@ class SupplierBill extends Model
         return $this->payments()->where('status', '!=', 'VOID')->exists();
     }
 
+    public function hasActiveDebitNotes(): bool
+    {
+        if (round((float) ($this->debited_amount ?? 0), 3) >= 0.0005) {
+            return true;
+        }
+
+        if ($this->relationLoaded('debitNotes')) {
+            return $this->debitNotes->contains(fn ($n) => $n->status === 'POSTED');
+        }
+
+        return $this->debitNotes()->where('status', 'POSTED')->exists();
+    }
+
     public function isEditable(): bool
     {
         return in_array($this->status, ['DRAFT', 'OPEN'], true)
-            && ! $this->hasActivePayments();
+            && ! $this->hasActivePayments()
+            && ! $this->hasActiveDebitNotes();
     }
 
     public function isVoidable(): bool
     {
         return $this->status !== 'VOID'
-            && ! $this->hasActivePayments();
+            && ! $this->hasActivePayments()
+            && ! $this->hasActiveDebitNotes();
     }
 
     public function isPayable(): bool
     {
         return in_array($this->status, ['OPEN', 'PARTIALLY_PAID'], true)
-            && ($this->foreign_balance_amount >= 0.0005 || $this->balance_amount >= 0.0005);
+            && $this->balance_amount >= 0.0005;
     }
 }

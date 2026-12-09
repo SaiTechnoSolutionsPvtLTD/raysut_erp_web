@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Finance;
 
+use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\Branch;
 use App\Models\Currency;
 use App\Models\GoodsReceiptNote;
@@ -20,14 +21,13 @@ use DomainException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class SupplierBillManagement extends Component
 {
-    use AuthorizesRequests, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
 
     // Filters
     public string $search = '';
@@ -513,10 +513,13 @@ class SupplierBillManagement extends Component
                 $basePaid = $isForeign ? round($payForeign * $settlementRate, 3) : $payForeign;
                 $isFinal = abs($payForeign - $remForeign) < 0.0005;
 
+                $debitedBase = round((float) ($lockedBill->debited_amount ?? 0), 3);
+                $maxSettleableBase = max(0.0, round((float) $lockedBill->base_amount - $debitedBase, 3));
+
                 if ($isFinal) {
                     $settledBase = $remBase;
                     $newPaidForeign = round((float) $lockedBill->foreign_amount, 3);
-                    $newPaidBase = round((float) $lockedBill->base_amount, 3);
+                    $newPaidBase = $maxSettleableBase;
                     $newStatus = 'PAID';
                 } else {
                     $realized = $isForeign
@@ -528,11 +531,10 @@ class SupplierBillManagement extends Component
                         round((float) $lockedBill->paid_foreign_amount + $payForeign, 3)
                     );
                     $newPaidBase = min(
-                        round((float) $lockedBill->base_amount, 3),
+                        $maxSettleableBase,
                         round((float) $lockedBill->paid_amount + $settledBase, 3)
                     );
-                    $newStatus = (round((float) $lockedBill->base_amount - $newPaidBase, 3) < 0.0005
-                        && round((float) $lockedBill->foreign_amount - $newPaidForeign, 3) < 0.0005)
+                    $newStatus = round((float) $lockedBill->base_amount - $newPaidBase - $debitedBase, 3) < 0.0005
                         ? 'PAID'
                         : 'PARTIALLY_PAID';
                 }
@@ -579,6 +581,10 @@ class SupplierBillManagement extends Component
         } catch (DomainException $e) {
             $this->addError('pay_foreign_amount', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Payment Blocked', message: $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            $this->notifyError('Payment Failed', 'Could not record payment: ' . $e->getMessage());
 
             return;
         }
@@ -703,14 +709,13 @@ class SupplierBillManagement extends Component
                     $newPaidBase = 0.0;
                 }
 
+                $debitedBase = round((float) ($freshBill->debited_amount ?? 0), 3);
+                $settledBaseAfterVoid = round($newPaidBase + $debitedBase, 3);
                 $newStatus = $freshBill->status;
                 if ($freshBill->status !== 'VOID') {
-                    if ($newPaidBase < 0.0005 && $newPaidForeign < 0.0005) {
+                    if ($settledBaseAfterVoid < 0.0005 && $newPaidForeign < 0.0005) {
                         $newStatus = 'OPEN';
-                    } elseif (
-                        round((float) $freshBill->base_amount - $newPaidBase, 3) < 0.0005
-                        && round((float) $freshBill->foreign_amount - $newPaidForeign, 3) < 0.0005
-                    ) {
+                    } elseif (round((float) $freshBill->base_amount - $settledBaseAfterVoid, 3) < 0.0005) {
                         $newStatus = 'PAID';
                     } else {
                         $newStatus = 'PARTIALLY_PAID';
@@ -728,6 +733,10 @@ class SupplierBillManagement extends Component
         } catch (DomainException $e) {
             $this->addError('void_payment_reason', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            $this->notifyError('Void Payment Failed', 'Could not void payment: ' . $e->getMessage());
 
             return;
         }
@@ -1055,6 +1064,7 @@ class SupplierBillManagement extends Component
 
                 $payload['bill_no'] = $sequenceService->generateNumber($branchId, 'SB');
                 $payload['paid_amount'] = 0.0;
+                $payload['debited_amount'] = 0.0;
                 $payload['paid_foreign_amount'] = 0.0;
                 $payload['status'] = 'OPEN';
                 $payload['created_by'] = $userId;
@@ -1064,6 +1074,10 @@ class SupplierBillManagement extends Component
         } catch (DomainException $e) {
             $this->addError('grn_id', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
+
+            return;
+        } catch (\Throwable $e) {
+            $this->notifyError('Save Failed', 'Could not save supplier bill: ' . $e->getMessage());
 
             return;
         }
@@ -1110,12 +1124,12 @@ class SupplierBillManagement extends Component
             return;
         }
 
-        if ($bill->hasActivePayments()) {
+        if ($bill->hasActivePayments() || $bill->hasActiveDebitNotes()) {
             $this->dispatch(
                 'notify',
                 type: 'error',
                 title: 'Action Blocked',
-                message: "Cannot void supplier bill {$bill->bill_no} because payments exist.",
+                message: "Cannot void supplier bill {$bill->bill_no} because payments or debit notes exist.",
             );
 
             return;
@@ -1139,8 +1153,8 @@ class SupplierBillManagement extends Component
         $bill = SupplierBill::findOrFail($this->voidingId);
         $this->ensureBranchAccessible($arLedgerService, $bill->branch_id);
 
-        if ($bill->hasActivePayments()) {
-            $msg = 'Cannot void a bill that already has payments recorded.';
+        if ($bill->hasActivePayments() || $bill->hasActiveDebitNotes()) {
+            $msg = 'Cannot void a bill that already has payments or debit notes recorded.';
             $this->addError('void_reason', $msg);
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
 
@@ -1184,6 +1198,10 @@ class SupplierBillManagement extends Component
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
 
             return;
+        } catch (\Throwable $e) {
+            $this->notifyError('Void Bill Failed', 'Could not void supplier bill: ' . $e->getMessage());
+
+            return;
         }
 
         $voidedBill = $bill->fresh();
@@ -1224,22 +1242,6 @@ class SupplierBillManagement extends Component
         $this->voidingBillNo = '';
         $this->void_reason = '';
         $this->resetValidation('void_reason');
-    }
-
-    protected function validateWithToast(array $rules, array $messages = []): array
-    {
-        try {
-            return $this->validate($rules, $messages);
-        } catch (ValidationException $e) {
-            $this->dispatch(
-                'notify',
-                type: 'error',
-                title: 'Validation Error',
-                message: 'Please fix the highlighted fields',
-            );
-
-            throw $e;
-        }
     }
 
     protected function resetForm(): void
@@ -1436,10 +1438,10 @@ class SupplierBillManagement extends Component
         $totalBilledOmr = round((float) (clone $activeMetricsQuery)->sum('base_amount'), 3);
         $totalPaidOmr = round((float) (clone $activeMetricsQuery)->sum('paid_amount'), 3);
         $openBillsQuery = (clone $activeMetricsQuery)->whereIn('status', ['OPEN', 'PARTIALLY_PAID']);
-        $openBalanceOmr = round((float) (clone $openBillsQuery)->selectRaw('COALESCE(SUM(base_amount - paid_amount), 0) as agg')->value('agg'), 3);
+        $openBalanceOmr = round((float) (clone $openBillsQuery)->selectRaw('COALESCE(SUM(base_amount - paid_amount - COALESCE(debited_amount, 0)), 0) as agg')->value('agg'), 3);
         $overdueBillsQuery = (clone $openBillsQuery)->whereDate('due_date', '<', $today);
         $overdueCount = (clone $overdueBillsQuery)->count();
-        $overdueBalanceOmr = round((float) (clone $overdueBillsQuery)->selectRaw('COALESCE(SUM(base_amount - paid_amount), 0) as agg')->value('agg'), 3);
+        $overdueBalanceOmr = round((float) (clone $overdueBillsQuery)->selectRaw('COALESCE(SUM(base_amount - paid_amount - COALESCE(debited_amount, 0)), 0) as agg')->value('agg'), 3);
 
         $bills = $baseQuery
             ->orderByDesc('bill_date')

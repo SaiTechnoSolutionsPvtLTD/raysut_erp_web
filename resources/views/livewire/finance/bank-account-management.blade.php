@@ -88,7 +88,7 @@
                             <td class="py-3 px-4 text-center whitespace-nowrap">
                                 @can('update', $b)
                                     <button type="button"
-                                            wire:click="toggleStatus({{ $b->bank_account_id }})"
+                                            wire:click="confirmToggleStatus({{ $b->bank_account_id }})"
                                             class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold cursor-pointer {{ $b->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
                                         <span class="w-1.5 h-1.5 rounded-full {{ $b->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
                                         {{ $b->is_active ? 'Active' : 'Inactive' }}
@@ -140,7 +140,7 @@
              x-transition.opacity.duration.150ms
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.closeModal()"
+            <div
                  class="bg-white rounded-2xl max-w-lg w-full mx-auto shadow-2xl border border-slate-200 overflow-hidden">
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
                     <h3 class="font-bold text-slate-900 text-base">{{ $isEdit ? 'Edit Bank Account' : 'Add Bank Account' }}</h3>
@@ -223,7 +223,7 @@
              x-transition.opacity.duration.150ms
              class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
-            <div @click.away="$wire.set('showDeleteModal', false)"
+            <div
                  class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden w-full mx-auto"
                  style="max-width: 400px;">
                 <div class="p-6 text-center">
@@ -236,6 +236,33 @@
                     <div class="flex items-center justify-center space-x-3">
                         <button type="button" @click="$wire.set('showDeleteModal', false)" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 cursor-pointer">Cancel</button>
                         <button type="button" wire:click="executeDelete" class="px-5 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold text-xs rounded-xl shadow-md cursor-pointer">Delete</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Status Change Confirmation Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showToggleStatusModal"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden w-full mx-auto"
+                 style="max-width: 400px;"
+                 role="alertdialog" aria-modal="true">
+                <div class="p-6 text-center">
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4 {{ $togglingNextActive ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600' }}">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+                    </div>
+                    <h3 class="text-base font-bold text-slate-900 mb-1">{{ $togglingNextActive ? 'Activate Bank Account?' : 'Deactivate Bank Account?' }}</h3>
+                    <p class="text-xs text-slate-500 mb-6">Are you sure you want to {{ $togglingNextActive ? 'activate' : 'deactivate' }} <span class="font-semibold text-slate-800">{{ $togglingLabel }}</span>?</p>
+
+                    <div class="flex items-center justify-center space-x-3">
+                        <button type="button" wire:click="closeToggleStatusModal" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 cursor-pointer">Cancel</button>
+                        <button type="button" wire:click="executeToggleStatus" class="px-5 py-2 text-white font-semibold text-xs rounded-xl shadow-md cursor-pointer {{ $togglingNextActive ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-amber-600 hover:bg-amber-700' }}">
+                            {{ $togglingNextActive ? 'Activate' : 'Deactivate' }}
+                        </button>
                     </div>
                 </div>
             </div>

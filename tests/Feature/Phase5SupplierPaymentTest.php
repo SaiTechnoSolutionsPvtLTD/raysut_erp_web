@@ -541,5 +541,5 @@ test('missing mapping logs FINANCE_POST_FAILED, saves payment cleanly, shows war
         ->assertSee($pmt->payment_no)
         ->assertSee('MISSING-MAP-PMT')
         ->assertSee($postedJv->journal_number)
-        ->assertSee('Void Payment');
+        ->assertSee('Void payment');
 });

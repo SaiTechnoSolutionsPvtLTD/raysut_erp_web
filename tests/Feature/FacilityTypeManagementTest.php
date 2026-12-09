@@ -264,7 +264,7 @@ test('narrowing applies_to is rejected when facility type is in use', function (
         'applies_to' => 'BOTH',
         'is_system'  => false,
         'is_active'  => true,
-        'sort_order' => 10,
+        'sort_order' => 70,
     ]);
 
     Branch::create([
@@ -293,7 +293,7 @@ test('narrowing applies_to is rejected when facility type is in use', function (
         'applies_to' => 'BOTH',
         'is_system'  => false,
         'is_active'  => true,
-        'sort_order' => 11,
+        'sort_order' => 71,
     ]);
 
     Warehouse::create([
@@ -405,4 +405,45 @@ test('new facility type dynamically appears in branch and warehouse dropdowns wi
         ->assertHasNoErrors();
 
     expect(Warehouse::where('warehouse_name', 'Muscat Aerodrome Hangar WH')->value('warehouse_type'))->toBe('AERODROME_HANGAR');
+});
+
+test('rejects duplicate display sort order on create and edit while keeping existing order valid', function () {
+    $this->seed();
+
+    $admin = User::where('username', 'admin')->firstOrFail();
+    $retail = FacilityType::where('type_code', 'RETAIL')->firstOrFail();
+    $wholesale = FacilityType::where('type_code', 'WHOLESALE')->firstOrFail();
+    $expectedNextOrder = ((int) FacilityType::max('sort_order')) + 1;
+
+    // 1. Create modal auto-suggests next available order & blocks duplicate sort_order
+    Livewire::actingAs($admin)
+        ->test(FacilityTypeManagement::class)
+        ->call('openCreateModal')
+        ->assertSet('sort_order', $expectedNextOrder)
+        ->set('type_code', 'DUPLICATE_ORDER_TYPE')
+        ->set('type_name', 'Duplicate Order Type')
+        ->set('applies_to', 'BRANCH')
+        ->set('sort_order', $retail->sort_order)
+        ->call('saveType')
+        ->assertHasErrors(['sort_order']);
+
+    expect(FacilityType::where('type_code', 'DUPLICATE_ORDER_TYPE')->exists())->toBeFalse();
+
+    // 2. Editing a type to another type's sort_order is blocked
+    Livewire::actingAs($admin)
+        ->test(FacilityTypeManagement::class)
+        ->call('editType', $retail->facility_type_id)
+        ->set('sort_order', $wholesale->sort_order)
+        ->call('saveType')
+        ->assertHasErrors(['sort_order']);
+
+    // 3. Editing a type while keeping its own sort_order succeeds
+    Livewire::actingAs($admin)
+        ->test(FacilityTypeManagement::class)
+        ->call('editType', $retail->facility_type_id)
+        ->set('type_name', 'Retail Flagship Branch')
+        ->call('saveType')
+        ->assertHasNoErrors();
+
+    expect($retail->fresh()->type_name)->toBe('Retail Flagship Branch');
 });

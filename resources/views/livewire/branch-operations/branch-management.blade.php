@@ -202,24 +202,25 @@
              x-transition:leave="transition ease-in duration-150"
              x-transition:leave-start="opacity-100 scale-100"
              x-transition:leave-end="opacity-0 scale-95"
-             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             class="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
              style="display: none;">
             <div 
-                 class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative"
-                 style="max-width: 672px;">
-                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl">
+                 class="bg-white rounded-2xl max-w-2xl w-full mx-auto shadow-2xl border border-slate-200 transform transition-all relative flex flex-col overflow-hidden"
+                 style="max-width: 672px; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem);">
+                <div class="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
                     <h3 class="font-bold text-slate-900 text-base">{{ $isEdit ? 'Edit Branch' : 'Create Branch' }}</h3>
-                    <button type="button" @click="open = false; $wire.closeModal()" class="text-slate-400 hover:text-slate-600 transition">
+                    <button type="button" @click="open = false; $wire.closeModal()" class="text-slate-400 hover:text-slate-600 transition cursor-pointer">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
 
-                <form wire:submit.prevent="saveBranch" class="p-6 space-y-4">
+                <form wire:submit.prevent="saveBranch" class="flex-1 min-h-0 flex flex-col">
+                    <div class="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1 min-h-0">
                     <!-- Code & Name -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Code *</label>
-                            <input type="text" wire:model="branch_code" readonly class="w-full rounded-xl border-slate-200 bg-slate-100/90 text-slate-600 font-mono text-sm cursor-not-allowed shadow-2xs focus:ring-0 focus:border-slate-200" placeholder="Auto-generated (e.g. BR-001)">
+                            <input type="text" wire:model="branch_code" readonly class="w-full h-9 px-3 rounded-xl border-slate-200 bg-slate-100/90 text-slate-600 font-mono text-sm cursor-not-allowed shadow-2xs focus:ring-0 focus:border-slate-200" placeholder="Auto-generated (e.g. BR-001)">
                             <p class="text-[11px] text-slate-400 mt-1 flex items-center">
                                 <svg class="w-3.5 h-3.5 mr-1 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                                 <span>System Auto-Generated Code (Read-Only)</span>
@@ -228,19 +229,19 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Name *</label>
-                            <input type="text" wire:model.blur="branch_name" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900" placeholder="e.g. Muscat HQ, Salalah Depot">
+                            <input type="text" wire:model.blur="branch_name" class="w-full h-9 px-3 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-semibold text-slate-900" placeholder="e.g. Muscat HQ, Salalah Depot">
                             @error('branch_name') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
                     <!-- Type & City -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <div class="flex items-center justify-between mb-1">
                                 <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Facility Type *</label>
                                 <a href="{{ route('system.facility-types') }}" class="text-[11px] text-rmsc-red hover:underline font-semibold flex items-center gap-0.5">Manage types &rarr;</a>
                             </div>
-                            <select wire:model="branch_type" class="min-w-0 w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
+                            <select wire:model="branch_type" class="min-w-0 w-full h-9 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800 pl-3 pr-9 truncate">
                                 @foreach($branchTypes as $ft)
                                     <option value="{{ $ft->type_code }}">
                                         {{ $ft->type_name }} ({{ $ft->type_code }}){{ !$ft->is_active ? ' - [Inactive]' : '' }}
@@ -251,7 +252,7 @@
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">City / Region</label>
-                            <input type="text" wire:model.blur="city" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800" placeholder="e.g. Muscat, Salalah, Sohar">
+                            <input type="text" wire:model.blur="city" class="w-full h-9 px-3 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm font-medium text-slate-800" placeholder="e.g. Muscat, Salalah, Sohar">
                             @error('city') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -259,12 +260,12 @@
                     <!-- Address -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Full Address / Location Details</label>
-                        <textarea wire:model.blur="address" rows="3" class="w-full rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm text-slate-800" placeholder="Enter physical street address or GPS coordinates..."></textarea>
+                        <textarea wire:model.blur="address" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-sm text-slate-800" placeholder="Enter physical street address or GPS coordinates..."></textarea>
                         @error('address') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <!-- Status -->
-                    <div class="pt-2">
+                    <div class="pt-1">
                         <label class="inline-flex items-center cursor-pointer">
                             <input type="checkbox" wire:model="is_active" class="rounded border-slate-300 text-rmsc-red focus:ring-rmsc-red">
                             <span class="ml-2 text-xs font-semibold text-slate-700">Active Status</span>
@@ -274,25 +275,25 @@
                     <!-- POS Counters (edit mode only) -->
                     @if($isEdit)
                         @if(in_array($branch_type, ['RETAIL', 'MIXED', 'GROCERY']))
-                            <div class="pt-4 border-t border-slate-100 space-y-3">
+                            <div class="pt-3 border-t border-slate-100 space-y-2.5">
                                 <div class="flex items-center justify-between">
                                     <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">POS Counters</h4>
                                     <span class="text-[11px] font-mono font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md">{{ $counters->count() }} Registered</span>
                                 </div>
 
                                 @if(session()->has('counter_message'))
-                                    <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800">{{ session('counter_message') }}</div>
+                                    <div class="p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-semibold text-emerald-800">{{ session('counter_message') }}</div>
                                 @endif
                                 @if(session()->has('counter_error'))
-                                    <div class="p-2.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-rmsc-red">{{ session('counter_error') }}</div>
+                                    <div class="p-2 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-rmsc-red">{{ session('counter_error') }}</div>
                                 @endif
 
-                                <div class="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                                     @forelse($counters as $cnt)
-                                        <div wire:key="counter-{{ $cnt->counter_id }}" class="p-3 bg-slate-50 rounded-xl border border-slate-200/60 flex items-center justify-between text-xs">
+                                        <div wire:key="counter-{{ $cnt->counter_id }}" class="px-3 py-2 bg-slate-50 rounded-xl border border-slate-200/60 flex items-center justify-between text-xs">
                                             <div>
                                                 <span class="font-mono font-bold text-slate-800">{{ $cnt->counter_code }}</span>
-                                                <p class="text-slate-500 font-medium">{{ $cnt->counter_name }}</p>
+                                                <span class="text-slate-500 font-medium ml-2">{{ $cnt->counter_name }}</span>
                                             </div>
                                             <div class="flex items-center gap-1.5">
                                                 <button type="button" wire:click="toggleCounter({{ $cnt->counter_id }})" class="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer {{ $cnt->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600' }}">
@@ -311,37 +312,40 @@
                                 </div>
 
                                 <!-- Quick Add Counter (Enter adds the counter, it does not submit the branch form) -->
-                                <div class="p-3 bg-slate-50/70 border border-slate-200/70 rounded-xl space-y-2.5">
+                                <div class="p-2.5 bg-slate-50/70 border border-slate-200/70 rounded-xl space-y-2">
                                     <h5 class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Add New POS Counter</h5>
-                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        <div>
-                                            <input type="text" wire:model="new_counter_code" wire:keydown.enter.prevent="addCounter" placeholder="Code (e.g. CNT-01)" class="w-full h-9 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono">
-                                            @error('new_counter_code') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                    <div class="flex flex-col sm:flex-row items-stretch sm:items-start gap-2">
+                                        <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                            <div>
+                                                <input type="text" wire:model="new_counter_code" wire:keydown.enter.prevent="addCounter" placeholder="Code (CNT-01)" class="w-full h-9 px-2.5 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono">
+                                                @error('new_counter_code') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            </div>
+                                            <div>
+                                                <input type="text" wire:model="new_counter_name" wire:keydown.enter.prevent="addCounter" placeholder="Name (Checkout 1)" class="w-full h-9 px-2.5 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs">
+                                                @error('new_counter_name') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            </div>
+                                            <div>
+                                                <input type="text" wire:model="new_counter_terminal_id" wire:keydown.enter.prevent="addCounter" placeholder="Terminal ID / IP" class="w-full h-9 px-2.5 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono">
+                                                @error('new_counter_terminal_id') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                            </div>
                                         </div>
-                                        <div>
-                                            <input type="text" wire:model="new_counter_name" wire:keydown.enter.prevent="addCounter" placeholder="Name (e.g. Checkout 1)" class="w-full h-9 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs">
-                                            @error('new_counter_name') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
-                                        </div>
-                                        <div>
-                                            <input type="text" wire:model="new_counter_terminal_id" wire:keydown.enter.prevent="addCounter" placeholder="Terminal ID / IP (optional)" class="w-full h-9 rounded-lg border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono">
-                                            @error('new_counter_terminal_id') <span class="text-[11px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
-                                        </div>
+                                        <button type="button" wire:click="addCounter" class="h-9 px-3.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition cursor-pointer shrink-0 whitespace-nowrap">+ Add Counter</button>
                                     </div>
-                                    <button type="button" wire:click="addCounter" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition cursor-pointer">+ Add Counter</button>
                                 </div>
                             </div>
                         @else
-                            <div class="pt-4 border-t border-slate-100">
-                                <div class="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-500">
+                            <div class="pt-3 border-t border-slate-100">
+                                <div class="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-500">
                                     <span class="font-semibold text-slate-700">Note:</span> POS counters can only be configured for <strong class="text-slate-800">Retail</strong>, <strong class="text-slate-800">Grocery</strong> or <strong class="text-slate-800">Mixed</strong> facilities.
                                 </div>
                             </div>
                         @endif
                     @endif
+                    </div>
 
-                    <div class="pt-4 border-t border-slate-100 flex justify-end space-x-3">
-                        <button type="button" @click="open = false; $wire.closeModal()" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition">Cancel</button>
-                        <button type="submit" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-md transition">{{ $isEdit ? 'Update Branch' : 'Save Branch' }}</button>
+                    <div class="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex justify-end space-x-3 shrink-0 rounded-b-2xl">
+                        <button type="button" @click="open = false; $wire.closeModal()" class="px-4 py-2 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl hover:bg-slate-50 transition cursor-pointer">Cancel</button>
+                        <button type="submit" class="px-5 py-2 bg-rmsc-red hover:bg-rmsc-red-dark text-white font-semibold text-xs rounded-xl shadow-md transition cursor-pointer">{{ $isEdit ? 'Update Branch' : 'Save Branch' }}</button>
                     </div>
                 </form>
             </div>

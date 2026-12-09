@@ -266,6 +266,15 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/vouchers/{journal}/print', \App\Http\Controllers\Finance\VoucherPrintController::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('vouchers.print');
+    Route::get('/cheques', \App\Livewire\Finance\ChequeManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheques');
+    Route::get('/bank-reconciliation', \App\Livewire\Finance\BankReconciliation::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('bank-reconciliation');
+    Route::get('/bank-reconciliation/{reconciliation}/print', \App\Http\Controllers\Finance\BankReconciliationPrintController::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('bank-reconciliation.print');
     Route::get('/opening-balances', \App\Livewire\Finance\OpeningBalanceEntry::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('opening-balances');
@@ -287,18 +296,30 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/ar-ageing/excel', [\App\Http\Controllers\Finance\ArAgeingExportController::class, 'excel'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('ar-ageing.excel');
+    Route::get('/credit-notes', \App\Livewire\Finance\CreditNoteManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('credit-notes');
+    Route::get('/credit-notes/{note}/print', [\App\Http\Controllers\Finance\CreditDebitNotePrintController::class, 'creditNote'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('credit-notes.print');
     Route::get('/supplier-bills', \App\Livewire\Finance\SupplierBillManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('supplier-bills');
+    Route::get('/debit-notes', \App\Livewire\Finance\DebitNoteManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('debit-notes');
+    Route::get('/debit-notes/{note}/print', [\App\Http\Controllers\Finance\CreditDebitNotePrintController::class, 'debitNote'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('debit-notes.print');
     Route::get('/supplier-ledger', \App\Livewire\Finance\SupplierLedger::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('supplier-ledger');
-    Route::get('/supplier-ledger/print', [\App\Http\Controllers\Finance\ApLedgerPrintController::class, 'supplierLedger'])
+    Route::get('/supplier-ledger/pdf', [\App\Http\Controllers\Finance\SupplierLedgerExportController::class, 'pdf'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
-        ->name('supplier-ledger.print');
-    Route::get('/supplier-ledger/csv', [\App\Http\Controllers\Finance\ApLedgerPrintController::class, 'supplierLedgerCsv'])
+        ->name('supplier-ledger.pdf');
+    Route::get('/supplier-ledger/excel', [\App\Http\Controllers\Finance\SupplierLedgerExportController::class, 'excel'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
-        ->name('supplier-ledger.csv');
+        ->name('supplier-ledger.excel');
     Route::get('/ap-ageing', \App\Livewire\Finance\ApAgeingReport::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('ap-ageing');
@@ -320,6 +341,12 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/reports/vat-return/print', \App\Http\Controllers\Finance\VatReturnPrintController::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('reports.vat-return.print');
+    Route::get('/reports/vat-return/pdf', [\App\Http\Controllers\Finance\VatReturnExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.vat-return.pdf');
+    Route::get('/reports/vat-return/excel', [\App\Http\Controllers\Finance\VatReturnExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.vat-return.excel');
     Route::get('/reports/cash-bank-book', \App\Livewire\Finance\CashBankBook::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('reports.cash-bank-book');
@@ -395,6 +422,12 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/reports/control-account-summary/print', [\App\Http\Controllers\Finance\FinancialStatementPrintController::class, 'controlAccountSummary'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('reports.control-account-summary.print');
+    Route::get('/reports/control-account-summary/pdf', [\App\Http\Controllers\Finance\ControlAccountSummaryExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.control-account-summary.pdf');
+    Route::get('/reports/control-account-summary/excel', [\App\Http\Controllers\Finance\ControlAccountSummaryExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.control-account-summary.excel');
 });
 
 // Phase 3 Exit Demo & Walkthrough Routes

@@ -73,7 +73,7 @@ function ensureExitPeriods(): void
 
     foreach ($months as $monthNum => $cfg) {
         FiscalPeriod::updateOrCreate(
-            ['fiscal_year_id' => $fy->fiscal_year_id, 'period_number' => $monthNum],
+            ['fiscal_year_id' => $fy->fiscal_year_id, 'period_name' => $cfg['name']],
             [
                 'period_name' => $cfg['name'],
                 'start_date' => $cfg['start'],
@@ -420,7 +420,7 @@ test('end-to-end Phase 5 finance integration reconciles all statements, sub-ledg
         ->set('pay_foreign_amount', '400.000')
         ->set('pay_exchange_rate', '0.380000')
         ->set('pay_reference', 'SWIFT-USD-400')
-        ->call('savePayment')
+        ->call('recordPayment')
         ->assertHasNoErrors();
 
     // 6. POS shift + sale (2 * 10.000 = 20.000 + 1.000 VAT = 21.000 Cash)
@@ -544,20 +544,20 @@ test('end-to-end Phase 5 finance integration reconciles all statements, sub-ledg
     $vatReturn = app(VatReturnService::class)->build('2026-12-01', '2026-12-31');
     expect(round((float) $vatReturn['totals']['output_vat'], 3))->toBe(6.000)
         ->and(round((float) $vatReturn['totals']['input_vat'], 3))->toBe(10.000)
-        ->and(abs((float) $vatReturn['totals']['output_diff']))->toBeLessThan(0.001)
-        ->and(abs((float) $vatReturn['totals']['input_diff']))->toBeLessThan(0.001);
+        ->and(abs((float) $vatReturn['reconciliation']['output_diff']))->toBeLessThan(0.001)
+        ->and(abs((float) $vatReturn['reconciliation']['input_diff']))->toBeLessThan(0.001);
 
     // G. Cash & Bank Book Summary matches GL closing balances
     $cb = app(CashBankDayBookService::class)->cashBankSummary('2026-12-01', '2026-12-31');
     $cbByCode = collect($cb['rows'])->keyBy('account_code');
-    $glCash = round((float) $statements->glEnquiry($this->accounts['1110'], '2026-12-01', '2026-12-31')['closing_balance'], 3);
-    $glBank = round((float) $statements->glEnquiry($this->accounts['1120'], '2026-12-01', '2026-12-31')['closing_balance'], 3);
+    $glCash = round((float) $statements->glEnquiry($this->accounts['1110'], '2026-12-01', '2026-12-31')['totals']['closing_balance'], 3);
+    $glBank = round((float) $statements->glEnquiry($this->accounts['1120'], '2026-12-01', '2026-12-31')['totals']['closing_balance'], 3);
     expect(round((float) $cbByCode['1110']['closing'], 3))->toBe($glCash)
         ->and(round((float) $cbByCode['1120']['closing'], 3))->toBe($glBank);
 
     // H. Day Book excluding cancelled omits the voided 10.000 voucher
-    $dayBookActive = app(CashBankDayBookService::class)->dayBook('2026-12-01', '2026-12-31', null, null, null, false);
-    $activeIds = collect($dayBookActive['entries']->items())->pluck('journal_id')->all();
+    $dayBookActive = app(CashBankDayBookService::class)->dayBook('2026-12-01', '2026-12-31', '', '', false);
+    $activeIds = collect($dayBookActive['days'])->flatMap(fn ($d) => collect($d['entries'])->pluck('journal_id'))->all();
     expect($activeIds)->not->toContain($toCancel->journal_id);
 });
 
