@@ -147,7 +147,7 @@ class QuotationManagement extends Component
 
             $user = auth()->user();
             $this->resetValidation();
-            $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'packing_charge', 'packing_vat_amount', 'payment_term_name']);
+            $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'packing_charge', 'is_packing_manual', 'packing_vat_amount', 'payment_term_name']);
             $this->isEdit = false;
             $this->valid_until = now()->addDays(30)->toDateString();
             $this->payment_terms_days = 30;
@@ -201,9 +201,42 @@ class QuotationManagement extends Component
         }
     }
 
-    public function updatedPackingCharge(): void
+    public function getCanOverridePackingProperty(): bool
     {
+        return app(\App\Services\LandedCostService::class)->canOverridePacking(auth()->user());
+    }
+
+    public function getPackingBreakdownProperty(): array
+    {
+        return app(\App\Services\LandedCostService::class)->calculatePackingBreakdown($this->items);
+    }
+
+    public function updatedPackingCharge($val): void
+    {
+        if (! $this->canOverridePacking) {
+            $this->is_packing_manual = false;
+            $this->recalculateTotals();
+            $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: 'You do not have permission to manually override packing charges.');
+            return;
+        }
+
+        $this->packing_charge = ($val === '' || $val === null) ? 0.0 : round((float) $val, 3);
+        $this->is_packing_manual = true;
         $this->recalculateTotals();
+    }
+
+    public function updatedIsPackingManual($val): void
+    {
+        if ($val && ! $this->canOverridePacking) {
+            $this->is_packing_manual = false;
+            $this->recalculateTotals();
+            $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: 'You do not have permission to manually override packing charges.');
+            return;
+        }
+
+        if (! $val) {
+            $this->recalculateTotals();
+        }
     }
 
     public function updatedPackingVatRate(): void
@@ -663,15 +696,13 @@ class QuotationManagement extends Component
         $pCharge = (float) $this->packing_charge;
         $pVatRate = (float) $this->packing_vat_rate;
 
-        // Auto packing: recalculate if not manually set
-        if (! $this->is_packing_manual && count($this->items) > 0) {
+        // Auto packing: recalculate from product carton rates unless manually overridden
+        if (! $this->is_packing_manual) {
             /** @var \App\Services\LandedCostService $lcs */
             $lcs = app(\App\Services\LandedCostService::class);
-            $auto = $lcs->autoPackingChargeFromItems($this->items);
-            if ($auto > 0) {
-                $this->packing_charge = $auto;
-                $pCharge = $auto;
-            }
+            $auto = count($this->items) > 0 ? $lcs->autoPackingChargeFromItems($this->items) : 0.0;
+            $this->packing_charge = $auto;
+            $pCharge = $auto;
         }
 
         $pVatAmount = round($pCharge * ($pVatRate / 100), 3);
@@ -859,7 +890,7 @@ class QuotationManagement extends Component
     {
         $this->showModal = false;
         $this->resetValidation();
-        $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'packing_vat_amount', 'payment_term_name']);
+        $this->reset(['quotation_id', 'quote_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'is_packing_manual', 'packing_vat_amount', 'payment_term_name']);
         $this->prepared_by = auth()->id();
         $this->packing_vat_rate = 5.0;
         $this->isEdit = false;

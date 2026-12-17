@@ -58,6 +58,8 @@ class JournalService
                 JournalLine::create([
                     'journal_id' => $journal->journal_id,
                     'account_id' => $line['account_id'],
+                    'supplier_id' => $line['supplier_id'] ?? null,
+                    'customer_id' => $line['customer_id'] ?? null,
                     'currency_code' => $line['currency_code'],
                     'exchange_rate' => $line['exchange_rate'],
                     'foreign_debit' => $line['foreign_debit'],
@@ -115,6 +117,8 @@ class JournalService
                 JournalLine::create([
                     'journal_id' => $journal->journal_id,
                     'account_id' => $line['account_id'],
+                    'supplier_id' => $line['supplier_id'] ?? null,
+                    'customer_id' => $line['customer_id'] ?? null,
                     'currency_code' => $line['currency_code'],
                     'exchange_rate' => $line['exchange_rate'],
                     'foreign_debit' => $line['foreign_debit'],
@@ -229,9 +233,12 @@ class JournalService
             $prefix = match (strtoupper((string) $journal->source_type)) {
                 'CASH_PAYMENT' => 'CPV',
                 'BANK_PAYMENT' => 'BPV',
+                'CASH_RECEIPT', 'BANK_RECEIPT' => 'RCV',
                 'CONTRA' => 'CTR',
                 'PETTY_CASH' => 'PCV',
                 'OPENING_BALANCE' => 'OPB',
+                'SJV' => 'SJV',
+                'CUSTOMER_PAYMENT' => 'RCT',
                 default => 'JV',
             };
 
@@ -306,6 +313,8 @@ class JournalService
                 JournalLine::create([
                     'journal_id' => $reversing->journal_id,
                     'account_id' => $line->account_id,
+                    'supplier_id' => $line->supplier_id,
+                    'customer_id' => $line->customer_id,
                     'currency_code' => $lineCurrency,
                     'exchange_rate' => $isBase ? 1.0 : ($line->exchange_rate ?: 1.0),
                     'foreign_debit' => $isBase ? null : $line->foreign_credit,
@@ -433,7 +442,12 @@ class JournalService
                 throw new DomainException("Line {$lineNum}: Tax base and tax amount must be stored as positive magnitudes.");
             }
 
+            $supplierId = ! empty($line['supplier_id']) ? (int) $line['supplier_id'] : null;
+            $customerId = ! empty($line['customer_id']) ? (int) $line['customer_id'] : null;
+
             $taxMeta = [
+                'supplier_id' => $supplierId,
+                'customer_id' => $customerId,
                 'tax_rate_id' => $taxRateId,
                 'tax_base' => $taxBase,
                 'tax_amount' => $taxAmount,

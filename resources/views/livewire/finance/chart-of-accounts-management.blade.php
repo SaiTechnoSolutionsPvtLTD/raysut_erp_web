@@ -9,8 +9,8 @@
     $tone = fn ($code) => $palette[strtoupper((string) $code)] ?? ['#475569', '#47556912'];
 
     $sectionList = collect($sections);
-    $grandTotal  = (int) $sectionList->sum('total_count');
-    $countByType = $sectionList->mapWithKeys(fn ($s) => [(string) $s['type']->account_type_id => (int) $s['total_count']]);
+    $countByType = collect($countByType ?? []);
+    $grandTotal  = (int) $countByType->sum();
     $typeIds     = $sectionList->map(fn ($s) => $s['type']->account_type_id)->values();
     $hasFilters  = $search || $type_filter || $status_filter !== '';
     $distTotal   = collect($allTypes)->sum(fn ($t) => (int) $countByType->get((string) $t->account_type_id, 0));
@@ -163,6 +163,12 @@
 
         .coa-field { display: flex; flex-direction: column; gap: .35rem; }
         .coa-field label, .coa-label-sm { font-size: .72rem; font-weight: 700; color: #334155; }
+        .coa-label-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+        .coa-inline-spin { display: inline-flex; align-items: center; gap: .3rem; font-size: .68rem; font-weight: 600; color: #e11d2e; }
+        .coa-inline-spin svg { width: .78rem; height: .78rem; animation: coa-spin .65s linear infinite; }
+        .coa-select.is-updating { opacity: .6; pointer-events: none; }
+        .coa-solid:disabled { opacity: .6; cursor: not-allowed; }
+        @keyframes coa-spin { to { transform: rotate(360deg); } }
         .coa-input, .coa-select { width: 100%; height: 2.4rem; padding: 0 .8rem; border-radius: .6rem; border: 1px solid var(--line); background: #fff; font-size: .8rem; font-weight: 500; color: var(--ink); outline: none; font-family: inherit; transition: border-color .15s ease, box-shadow .15s ease; }
         .coa-input.is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
         .coa-input:focus, .coa-select:focus { border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
@@ -232,12 +238,12 @@
             <p class="coa-sub">{{ $grandTotal }} {{ \Illuminate\Support\Str::plural('account', $grandTotal) }} across {{ $sectionList->count() }} {{ \Illuminate\Support\Str::plural('type', $sectionList->count()) }}. Header accounts group their children, posting accounts take journal lines.</p>
         </div>
 
-        @can('create', App\Models\ChartOfAccount::class)
+        @if($canCreateAccount)
             <button wire:click="openCreateModal" @click="open = true" type="button" class="coa-btn">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M12 4v16m8-8H4"/></svg>
                 <span>Add account</span>
             </button>
-        @endcan
+        @endif
     </div>
 
     {{-- ============ Panel: distribution, type tabs, toolbar ============ --}}
@@ -367,12 +373,15 @@
                                 @if($acc->is_system)
                                     <svg class="coa-lock" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>System account</title><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
                                 @endif
+                                @if($acc->cost_nature)
+                                    <span style="margin-left: .4rem; padding: .1rem .4rem; border-radius: .35rem; font-size: .62rem; font-weight: 700; background: {{ $acc->cost_nature === 'DIRECT' ? '#fff1f2' : '#fef3c7' }}; color: {{ $acc->cost_nature === 'DIRECT' ? '#be123c' : '#b45309' }};">{{ $acc->cost_nature }}</span>
+                                @endif
                             </div>
 
                             <div class="coa-c coa-group">{{ $acc->group?->group_name ?? '' }}</div>
 
                             <div class="coa-c">
-                                @can('update', $acc)
+                                @if($canUpdateAccount)
                                     <button type="button"
                                             wire:click="confirmToggleStatus({{ $acc->account_id }})"
                                             class="coa-switch {{ $acc->is_active ? 'is-on' : '' }}"
@@ -381,21 +390,21 @@
                                             title="{{ $acc->is_active ? 'Active: click to deactivate' : 'Inactive: click to activate' }}"></button>
                                 @else
                                     <span class="coa-dot {{ $acc->is_active ? 'is-on' : '' }}" title="{{ $acc->is_active ? 'Active' : 'Inactive' }}"></span>
-                                @endcan
+                                @endif
                             </div>
 
                             <div class="coa-c is-end">
                                 <div class="coa-acts">
-                                    @can('update', $acc)
+                                    @if($canUpdateAccount)
                                         <button type="button" wire:click="openEditModal({{ $acc->account_id }})" @click="open = true" class="coa-icon" title="Edit account" aria-label="Edit account">
                                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                         </button>
-                                    @endcan
-                                    @can('delete', $acc)
+                                    @endif
+                                    @if($canDeleteAccount)
                                         <button type="button" wire:click="confirmDelete({{ $acc->account_id }})" class="coa-icon is-danger" title="Delete account" aria-label="Delete account">
                                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                         </button>
-                                    @endcan
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -411,6 +420,11 @@
                 @endif
             </div>
         @endforelse
+        @if(isset($paginator) && $paginator->hasPages())
+            <div class="coa-panel" style="padding: .75rem 1rem;">
+                {{ $paginator->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- ============ Create / Edit modal ============ --}}
@@ -454,7 +468,13 @@
 
                         <div class="coa-code-name">
                             <div class="coa-field">
-                                <label>Account code *</label>
+                                <div class="coa-label-row">
+                                    <label>Account code *</label>
+                                    <span wire:loading.inline-flex wire:target="account_type_id, parent_account_id, is_group" class="coa-inline-spin" style="display: none;">
+                                        <svg fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                                        Updating...
+                                    </span>
+                                </div>
                                 <input type="text"
                                        wire:model="account_code"
                                        {{ (! $isEdit || $is_system) ? 'readonly' : '' }}
@@ -475,7 +495,13 @@
                         </div>
 
                         <div class="coa-field">
-                            <span class="coa-label-sm">Account type *</span>
+                            <div class="coa-label-row">
+                                <span class="coa-label-sm">Account type *</span>
+                                <span wire:loading.inline-flex wire:target="account_type_id" class="coa-inline-spin" style="display: none;">
+                                    <svg fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                                    Loading category...
+                                </span>
+                            </div>
                             <div class="coa-types">
                                 @foreach($allTypes as $t)
                                     @php [$tc] = $tone($t->type_code); @endphp
@@ -494,7 +520,10 @@
                         <div class="coa-two">
                             <div class="coa-field">
                                 <label>Account group (optional)</label>
-                                <select wire:model="account_group_id" class="coa-select">
+                                <select wire:model="account_group_id"
+                                        wire:loading.class="is-updating"
+                                        wire:target="account_type_id"
+                                        class="coa-select">
                                     <option value="">None (top of type)</option>
                                     @foreach($availableGroups as $g)
                                         <option value="{{ $g->account_group_id }}">{{ $g->group_name }}</option>
@@ -504,7 +533,10 @@
                             </div>
                             <div class="coa-field">
                                 <label>Parent header account (optional)</label>
-                                <select wire:model.live="parent_account_id" class="coa-select">
+                                <select wire:model.live="parent_account_id"
+                                        wire:loading.class="is-updating"
+                                        wire:target="account_type_id"
+                                        class="coa-select">
                                     <option value="">None (top-level account)</option>
                                     @foreach($availableParents as $p)
                                         <option value="{{ $p->account_id }}">{{ $p->account_code }} - {{ $p->account_name }}</option>
@@ -514,6 +546,18 @@
                             </div>
                         </div>
                         <span class="coa-hint" style="margin-top: -.5rem">Only header accounts of the same type can be a parent.</span>
+
+                        @if(strtoupper((string) ($selType?->type_code ?? '')) === 'EXPENSE')
+                            <div class="coa-field">
+                                <label>Cost classification (Profit &amp; Loss)</label>
+                                <select wire:model="cost_nature" class="coa-select">
+                                    <option value="">Auto (inherit from parent / account group)</option>
+                                    <option value="DIRECT">Direct Cost (Cost of Sales / COGS)</option>
+                                    <option value="INDIRECT">Indirect Cost (Operating / Overhead Expense)</option>
+                                </select>
+                                @error('cost_nature') <span class="coa-err">{{ $message }}</span> @enderror
+                            </div>
+                        @endif
 
                         <div class="coa-field">
                             <span class="coa-label-sm">Account kind</span>
@@ -543,7 +587,13 @@
 
                     <div class="coa-dialog-foot">
                         <button type="button" @click="open = false; $wire.closeModal()" class="coa-ghost">Cancel</button>
-                        <button type="submit" class="coa-solid">{{ $isEdit ? 'Update account' : 'Save account' }}</button>
+                        <button type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="save, account_type_id, parent_account_id, is_group"
+                                class="coa-solid">
+                            <span wire:loading.remove wire:target="save">{{ $isEdit ? 'Update account' : 'Save account' }}</span>
+                            <span wire:loading wire:target="save" style="display: none;">Saving...</span>
+                        </button>
                     </div>
                 </form>
             </div>

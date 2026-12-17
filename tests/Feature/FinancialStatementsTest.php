@@ -97,6 +97,8 @@ test('permissions enforce VIEW on all 4 Financial Statement reports and print ro
         ['finance.reports.gl-enquiry.excel', ['account_id' => $cashId]],
         ['finance.reports.profit-loss', []],
         ['finance.reports.profit-loss.print', []],
+        ['finance.reports.profit-loss.pdf', []],
+        ['finance.reports.profit-loss.excel', []],
         ['finance.reports.balance-sheet', []],
         ['finance.reports.balance-sheet.print', []],
         ['finance.reports.balance-sheet.pdf', []],
@@ -500,12 +502,32 @@ test('multi-transaction scenario produces exact Trial Balance, GL Enquiry (posti
     ]));
     $glExcel->assertOk();
     expect((string) $glExcel->headers->get('content-disposition'))->toContain('gl_enquiry_1110_20261101_20261203.xlsx');
+    expect(method_exists(ProfitAndLossReport::class, 'exportCsv'))->toBeFalse();
     Livewire::actingAs($this->admin)
         ->test(ProfitAndLossReport::class)
         ->set('date_from', '2026-12-01')
         ->set('date_to', '2026-12-03')
-        ->call('exportCsv')
-        ->assertStatus(200);
+        ->assertSee('Export PDF')
+        ->assertSee('Export Excel')
+        ->assertDontSee('Export CSV')
+        ->assertDontSee('Print (A4)');
+
+    $pnlPdf = $this->actingAs($this->admin)->get(route('finance.reports.profit-loss.pdf', [
+        'date_from' => '2026-12-01',
+        'date_to' => '2026-12-03',
+        'branch_filter' => $this->branch->branch_id,
+    ]));
+    $pnlPdf->assertOk()->assertHeader('content-type', 'application/pdf');
+    expect($pnlPdf->getContent())->toStartWith('%PDF-');
+
+    $pnlExcel = $this->actingAs($this->admin)->get(route('finance.reports.profit-loss.excel', [
+        'date_from' => '2026-12-01',
+        'date_to' => '2026-12-03',
+        'branch_filter' => $this->branch->branch_id,
+    ]));
+    $pnlExcel->assertOk();
+    expect((string) $pnlExcel->headers->get('content-disposition'))->toContain('profit_and_loss_20261201_to_20261203.xlsx');
+
     expect(method_exists(BalanceSheetReport::class, 'exportCsv'))->toBeFalse();
     Livewire::actingAs($this->admin)
         ->test(BalanceSheetReport::class)

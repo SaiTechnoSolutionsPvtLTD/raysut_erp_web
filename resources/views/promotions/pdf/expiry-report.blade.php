@@ -30,55 +30,6 @@
             line-height: 1.3;
         }
 
-        .header-tbl {
-            width: 100%;
-            border-collapse: collapse;
-            border-bottom: 2px solid #0f172a;
-            margin-bottom: 8px;
-        }
-
-        .header-tbl td {
-            vertical-align: middle;
-            padding-bottom: 6px;
-        }
-
-        .brand-logo {
-            width: 40px;
-            height: 40px;
-            border: 1px solid #cbd5e1;
-        }
-
-        .company-name {
-            font-size: 12.5pt;
-            font-weight: bold;
-            color: #0f172a;
-            margin: 0;
-        }
-
-        .company-addr {
-            font-size: 7.5pt;
-            color: #475569;
-            margin: 2px 0 0 0;
-        }
-
-        .report-title-cell {
-            text-align: right;
-        }
-
-        .report-title {
-            font-size: 13pt;
-            font-weight: bold;
-            color: #991b1b;
-            margin: 0;
-            text-transform: uppercase;
-        }
-
-        .report-sub {
-            font-size: 7.8pt;
-            color: #475569;
-            margin: 2px 0 0 0;
-        }
-
         .meta-box {
             width: 100%;
             border-collapse: collapse;
@@ -194,25 +145,12 @@
     </style>
 </head>
 <body>
-    <table class="header-tbl">
-        <tr>
-            @if(! empty($logoDataUri))
-                <td style="width: 48px;">
-                    <img src="{{ $logoDataUri }}" alt="Company Logo" class="brand-logo">
-                </td>
-            @endif
-            <td>
-                <p class="company-name">{{ $companyName }}</p>
-                @if(! empty($companyAddress))
-                    <p class="company-addr">{{ $companyAddress }}</p>
-                @endif
-            </td>
-            <td class="report-title-cell">
-                <p class="report-title">{{ $title }}</p>
-                <p class="report-sub">As of {{ $asOfDate }}</p>
-            </td>
-        </tr>
-    </table>
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title ?? 'Stock Expiry Report',
+        'docSubtitle' => ! empty($asOfDate) ? 'As of ' . $asOfDate : null,
+    ])
 
     <table class="meta-box">
         <tr>

@@ -25,7 +25,8 @@ class ArAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
      */
     public function __construct(
         protected array $report,
-        protected string $filtersSummary = 'Customer: All Customers | Branch: All Accessible Branches'
+        protected string $filtersSummary = 'Customer: All Customers | Branch: All Accessible Branches',
+        protected bool $hasCustomerFilter = false
     ) {}
 
     public function title(): string
@@ -77,6 +78,54 @@ class ArAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
             round((float) $totals['total'], 3),
         ];
 
+        $channel = strtoupper((string) ($this->report['channel'] ?? 'ALL'));
+        if ($channel === 'ALL' && ! $this->hasCustomerFilter && ! empty($this->report['channels'])) {
+            $rows[] = [''];
+            $rows[] = ['Channel Split Breakdown'];
+
+            foreach (['WHOLESALE', 'RETAIL'] as $secKey) {
+                $sec = $this->report['channels'][$secKey] ?? null;
+                if (! $sec) {
+                    continue;
+                }
+                $rows[] = [$sec['label'] . ' Receivables'];
+                foreach ($sec['rows'] as $row) {
+                    $rows[] = [
+                        (string) $row['customer_code'],
+                        (string) $row['customer_name'],
+                        (int) $row['invoice_count'],
+                        round((float) $row['current'], 3),
+                        round((float) $row['days_1_30'], 3),
+                        round((float) $row['days_31_60'], 3),
+                        round((float) $row['days_60_plus'], 3),
+                        round((float) $row['total'], 3),
+                    ];
+                }
+                $st = $sec['totals'];
+                $rows[] = [
+                    $sec['label'] . ' Subtotal',
+                    '',
+                    (int) $st['invoice_count'],
+                    round((float) $st['current'], 3),
+                    round((float) $st['days_1_30'], 3),
+                    round((float) $st['days_31_60'], 3),
+                    round((float) $st['days_60_plus'], 3),
+                    round((float) $st['total'], 3),
+                ];
+            }
+
+            $rows[] = [
+                'Grand Total',
+                '',
+                (int) $totals['invoice_count'],
+                round((float) $totals['current'], 3),
+                round((float) $totals['days_1_30'], 3),
+                round((float) $totals['days_31_60'], 3),
+                round((float) $totals['days_60_plus'], 3),
+                round((float) $totals['total'], 3),
+            ];
+        }
+
         return $rows;
     }
 
@@ -98,6 +147,7 @@ class ArAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
                 $totalRowIdx = 6 + count($this->report['rows']);
+                $lastRowIdx = count($this->array());
 
                 // Header block styling (Rows 1-3)
                 $sheet->mergeCells('A1:H1');
@@ -125,10 +175,10 @@ class ArAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
                 // Freeze header block and table column headers (Rows 1-5)
                 $sheet->freezePane('A6');
 
-                // Number alignment & formats across data + totals rows
-                if ($totalRowIdx >= 6) {
-                    $sheet->getStyle("C6:H{$totalRowIdx}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("D6:H{$totalRowIdx}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
+                // Number alignment & formats across data + totals + split summary rows
+                if ($lastRowIdx >= 6) {
+                    $sheet->getStyle("C6:H{$lastRowIdx}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("D6:H{$lastRowIdx}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
                 }
 
                 // Totals row styling

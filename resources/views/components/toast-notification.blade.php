@@ -70,7 +70,8 @@ x-init="
         addToast({ type: 'error', title: 'Submission Failed', message: '{{ session('error') }}' });
     @endif
 "
-class="fixed top-5 right-5 z-[9999] flex flex-col space-y-3 max-w-sm sm:max-w-md w-full pointer-events-none px-4 sm:px-0">
+class="fixed top-5 right-5 flex flex-col space-y-3 max-w-sm sm:max-w-md w-full pointer-events-none px-4 sm:px-0"
+style="z-index: 999999;">
     
     <template x-for="toast in toasts" :key="toast.id">
         <div x-show="true"

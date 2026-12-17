@@ -17,14 +17,14 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
 {
     public const NUM_FORMAT_OMR = '#,##0.000';
 
-    /** @var array<int, int> */
-    protected array $sectionRows = [];
+    /** @var array<int, string> */
+    protected array $sectionRanges = [];
 
-    /** @var array<int, int> */
-    protected array $subtotalRows = [];
+    /** @var array<int, string> */
+    protected array $subtotalRanges = [];
 
-    /** @var array<int, int> */
-    protected array $grandTotalRows = [];
+    /** @var array<int, string> */
+    protected array $grandTotalRanges = [];
 
     protected int $lastRow = 4;
 
@@ -41,85 +41,125 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
 
     public function generator(): Generator
     {
-        yield ['Balance Sheet — Statement of Financial Position'];
+        $liabFirst = (bool) config('finance.balance_sheet_liabilities_first', true);
+        $leftBanner = $liabFirst ? 'LIABILITIES & EQUITY' : 'ASSETS';
+        $rightBanner = $liabFirst ? 'ASSETS' : 'LIABILITIES & EQUITY';
+
+        yield ["Balance Sheet — Statement of Financial Position ({$leftBanner} | {$rightBanner})"];
         yield ["As of: {$this->report['as_of']} | FY Start: {$this->report['fy_start']} | Branch: {$this->branchLabel} | All amounts in {$this->baseCode}"];
         yield [''];
-        yield ['Section / Group', 'Account Code', 'Account Name', "Balance ({$this->baseCode})"];
+        yield [
+            'Section / Group',
+            'Account Code',
+            'Account Name',
+            "Balance ({$this->baseCode})",
+            '',
+            'Section / Group',
+            'Account Code',
+            'Account Name',
+            "Balance ({$this->baseCode})",
+        ];
 
-        $row = 4;
-
-        $emitSection = function (string $title, $groups) use (&$row) {
-            $row++;
-            $this->sectionRows[] = $row;
-            yield [$title, '', '', ''];
+        $buildSectionRows = function (string $title, $groups): array {
+            $lines = [['type' => 'section', 'cells' => [$title, '', '', '']]];
 
             foreach ($groups as $g) {
                 foreach ($g['accounts'] as $acct) {
-                    $row++;
-                    yield [
-                        (string) $g['group_name'],
-                        (string) $acct['account_code'],
-                        (string) $acct['account_name'],
-                        round((float) $acct['balance'], 3),
+                    $lines[] = [
+                        'type' => 'data',
+                        'cells' => [
+                            (string) $g['group_name'],
+                            (string) $acct['account_code'],
+                            (string) $acct['account_name'],
+                            round((float) $acct['balance'], 3),
+                        ],
                     ];
                 }
 
-                $row++;
-                $this->subtotalRows[] = $row;
-                yield [
-                    'Subtotal — ' . $g['group_name'],
-                    '',
-                    '',
-                    round((float) $g['subtotal'], 3),
+                $lines[] = [
+                    'type' => 'subtotal',
+                    'cells' => [
+                        'Subtotal — ' . $g['group_name'],
+                        '',
+                        '',
+                        round((float) $g['subtotal'], 3),
+                    ],
                 ];
             }
+
+            return $lines;
         };
 
         $t = $this->report['totals'];
 
-        yield from $emitSection('ASSETS', $this->report['asset_groups']);
-        $row++;
-        $this->grandTotalRows[] = $row;
-        yield ['TOTAL ASSETS', '', '', round((float) $t['assets'], 3)];
+        $liabEqLines = array_merge(
+            $buildSectionRows('LIABILITIES', $this->report['liability_groups']),
+            [['type' => 'subtotal', 'cells' => ['Total Liabilities', '', '', round((float) $t['liabilities'], 3)]]],
+            [['type' => 'blank', 'cells' => ['', '', '', '']]],
+            $buildSectionRows('EQUITY', $this->report['equity_groups']),
+            [[
+                'type' => 'data',
+                'cells' => [
+                    'Current Year Profit / (Loss)',
+                    'CY-PNL',
+                    "{$this->report['fy_start']} to {$this->report['as_of']}",
+                    round((float) $t['current_year_profit'], 3),
+                ],
+            ]],
+            [['type' => 'subtotal', 'cells' => ['Total Equity (incl. CY P&L)', '', '', round((float) $t['equity_total'], 3)]]]
+        );
 
-        $row++;
-        yield [''];
+        $assetLines = $buildSectionRows('ASSETS', $this->report['asset_groups']);
 
-        yield from $emitSection('LIABILITIES', $this->report['liability_groups']);
-        $row++;
-        $this->subtotalRows[] = $row;
-        yield ['Total Liabilities', '', '', round((float) $t['liabilities'], 3)];
+        $leftSide = $liabFirst
+            ? ['lines' => $liabEqLines, 'total' => ['TOTAL LIABILITIES & EQUITY', '', '', round((float) $t['liabilities_and_equity'], 3)]]
+            : ['lines' => $assetLines, 'total' => ['TOTAL ASSETS', '', '', round((float) $t['assets'], 3)]];
 
-        $row++;
-        yield [''];
+        $rightSide = $liabFirst
+            ? ['lines' => $assetLines, 'total' => ['TOTAL ASSETS', '', '', round((float) $t['assets'], 3)]]
+            : ['lines' => $liabEqLines, 'total' => ['TOTAL LIABILITIES & EQUITY', '', '', round((float) $t['liabilities_and_equity'], 3)]];
 
-        yield from $emitSection('EQUITY', $this->report['equity_groups']);
-        $row++;
-        yield [
-            'Current Year Profit / (Loss)',
-            'CY-PNL',
-            "{$this->report['fy_start']} to {$this->report['as_of']}",
-            round((float) $t['current_year_profit'], 3),
-        ];
+        $maxLines = max(count($leftSide['lines']), count($rightSide['lines']));
+        $row = 4;
 
-        $row++;
-        $this->subtotalRows[] = $row;
-        yield ['Total Equity (incl. CY P&L)', '', '', round((float) $t['equity_total'], 3)];
+        $trackStyle = function (?string $type, string $range): void {
+            if ($type === 'section') {
+                $this->sectionRanges[] = $range;
+            } elseif ($type === 'subtotal') {
+                $this->subtotalRanges[] = $range;
+            }
+        };
 
-        $row++;
-        yield [''];
+        for ($i = 0; $i < $maxLines; $i++) {
+            $l = $leftSide['lines'][$i] ?? ['type' => 'blank', 'cells' => ['', '', '', '']];
+            $r = $rightSide['lines'][$i] ?? ['type' => 'blank', 'cells' => ['', '', '', '']];
+            $row++;
 
-        $row++;
-        $this->grandTotalRows[] = $row;
-        yield ['TOTAL LIABILITIES & EQUITY', '', '', round((float) $t['liabilities_and_equity'], 3)];
+            $trackStyle($l['type'], "A{$row}:D{$row}");
+            $trackStyle($r['type'], "F{$row}:I{$row}");
 
+            yield array_merge($l['cells'], [''], $r['cells']);
+        }
+
+        // Aligned grand total row across both sides
         $row++;
-        $this->subtotalRows[] = $row;
+        $this->grandTotalRanges[] = "A{$row}:D{$row}";
+        $this->grandTotalRanges[] = "F{$row}:I{$row}";
+        yield array_merge($leftSide['total'], [''], $rightSide['total']);
+
+        // Reconciliation status row
+        $row++;
+        $this->subtotalRanges[] = "A{$row}:D{$row}";
         yield [
             'Difference (Assets - L&E)',
             '',
             $t['is_balanced'] ? 'BALANCED' : 'UNBALANCED',
             round((float) $t['difference'], 3),
+            '',
+            '',
+            '',
+            '',
+            '',
         ];
 
         $this->lastRow = $row;
@@ -129,6 +169,7 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
     {
         return [
             'D' => self::NUM_FORMAT_OMR,
+            'I' => self::NUM_FORMAT_OMR,
         ];
     }
 
@@ -138,8 +179,8 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
 
-                $sheet->mergeCells('A1:D1');
-                $sheet->mergeCells('A2:D2');
+                $sheet->mergeCells('A1:I1');
+                $sheet->mergeCells('A2:I2');
                 $sheet->getStyle('A1')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 14, 'color' => ['argb' => 'FF0F172A']],
                 ]);
@@ -147,25 +188,32 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
                     'font' => ['size' => 10, 'color' => ['argb' => 'FF475569']],
                 ]);
 
-                $sheet->getStyle('A4:D4')->applyFromArray([
+                $headerStyle = [
                     'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
                         'startColor' => ['argb' => 'FF1E293B'],
                     ],
                     'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
-                ]);
+                ];
+                $sheet->getStyle('A4:D4')->applyFromArray($headerStyle);
+                $sheet->getStyle('F4:I4')->applyFromArray($headerStyle);
                 $sheet->getStyle('D4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sheet->getStyle('I4')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sheet->getColumnDimension('E')->setAutoSize(false)->setWidth(3);
                 $sheet->getRowDimension(4)->setRowHeight(22);
                 $sheet->freezePane('A5');
 
                 $end = max(5, $this->lastRow);
                 $sheet->getStyle("B5:B{$end}")->getNumberFormat()->setFormatCode('@');
+                $sheet->getStyle("G5:G{$end}")->getNumberFormat()->setFormatCode('@');
                 $sheet->getStyle("D5:D{$end}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                 $sheet->getStyle("D5:D{$end}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
+                $sheet->getStyle("I5:I{$end}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $sheet->getStyle("I5:I{$end}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
 
-                foreach ($this->sectionRows as $r) {
-                    $sheet->getStyle("A{$r}:D{$r}")->applyFromArray([
+                foreach ($this->sectionRanges as $range) {
+                    $sheet->getStyle($range)->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
                         'fill' => [
                             'fillType' => Fill::FILL_SOLID,
@@ -174,8 +222,8 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
                     ]);
                 }
 
-                foreach ($this->subtotalRows as $r) {
-                    $sheet->getStyle("A{$r}:D{$r}")->applyFromArray([
+                foreach ($this->subtotalRanges as $range) {
+                    $sheet->getStyle($range)->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
                         'fill' => [
                             'fillType' => Fill::FILL_SOLID,
@@ -187,8 +235,8 @@ class BalanceSheetExport implements FromGenerator, WithTitle, WithColumnFormatti
                     ]);
                 }
 
-                foreach ($this->grandTotalRows as $r) {
-                    $sheet->getStyle("A{$r}:D{$r}")->applyFromArray([
+                foreach ($this->grandTotalRanges as $range) {
+                    $sheet->getStyle($range)->applyFromArray([
                         'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
                         'fill' => [
                             'fillType' => Fill::FILL_SOLID,

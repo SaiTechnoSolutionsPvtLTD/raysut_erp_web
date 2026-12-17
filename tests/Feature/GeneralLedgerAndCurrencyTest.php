@@ -343,4 +343,53 @@ class GeneralLedgerAndCurrencyTest extends TestCase
         $this->assertNull($line->foreign_credit);
         $this->assertEquals(45.125, (float) $line->debit);
     }
+
+    public function test_general_ledger_report_defaults_to_desc_and_toggles_asc_while_keeping_running_balance(): void
+    {
+        $journalService = app(JournalService::class);
+
+        $d1 = $journalService->createDraft([
+            'journal_date' => '2026-06-05',
+            'branch_id' => $this->branch->branch_id,
+            'narration' => 'First GL entry',
+        ], [
+            ['account_id' => $this->cashAccount->account_id, 'debit' => 100.000, 'credit' => 0],
+            ['account_id' => $this->salesAccount->account_id, 'debit' => 0, 'credit' => 100.000],
+        ], $this->superAdmin->user_id);
+        $p1 = $journalService->post($d1, $this->superAdmin->user_id);
+
+        $d2 = $journalService->createDraft([
+            'journal_date' => '2026-06-10',
+            'branch_id' => $this->branch->branch_id,
+            'narration' => 'Second GL entry',
+        ], [
+            ['account_id' => $this->cashAccount->account_id, 'debit' => 50.000, 'credit' => 0],
+            ['account_id' => $this->salesAccount->account_id, 'debit' => 0, 'credit' => 50.000],
+        ], $this->superAdmin->user_id);
+        $p2 = $journalService->post($d2, $this->superAdmin->user_id);
+
+        $this->actingAs($this->superAdmin);
+
+        Livewire::test(GeneralLedgerReport::class)
+            ->call('selectAccount', $this->cashAccount->account_id)
+            ->set('date_from', '2026-06-01')
+            ->set('date_to', '2026-06-30')
+            ->assertSet('sortDirection', 'desc')
+            ->assertViewHas('ledger', function ($ledger) use ($p1, $p2) {
+                $lines = $ledger['lines'];
+                return count($lines) === 2
+                    && $lines[0]['journal_number'] === $p2->journal_number
+                    && round((float) $lines[0]['running_balance'], 3) === 150.000
+                    && $lines[1]['journal_number'] === $p1->journal_number
+                    && round((float) $lines[1]['running_balance'], 3) === 100.000;
+            })
+            ->call('toggleSortDirection')
+            ->assertSet('sortDirection', 'asc')
+            ->assertViewHas('ledger', function ($ledger) use ($p1, $p2) {
+                $lines = $ledger['lines'];
+                return count($lines) === 2
+                    && $lines[0]['journal_number'] === $p1->journal_number
+                    && $lines[1]['journal_number'] === $p2->journal_number;
+            });
+    }
 }

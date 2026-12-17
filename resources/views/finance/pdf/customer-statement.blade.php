@@ -1,5 +1,14 @@
 @extends('finance.pdf.layout')
 
+@section('pdf_header')
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title,
+        'docSubtitle' => 'As of ' . $asOfDate,
+    ])
+@endsection
+
 @section('content')
     <table class="meta-box">
         <tr>
@@ -53,7 +62,7 @@
             @forelse($statement['rows'] as $row)
                 <tr>
                     <td>{{ $row['date'] }}</td>
-                    <td>{{ $row['type'] }}</td>
+                    <td>{{ $row['type_label'] ?? match(strtoupper((string) ($row['type'] ?? ''))) { 'RECEIPT', 'PAYMENT' => 'Receipt', 'CREDIT_NOTE' => 'Credit Note', 'INVOICE' => 'Invoice', default => $row['type'] } }}</td>
                     <td class="mono">{{ $row['reference'] }}</td>
                     <td>{{ $row['description'] }}</td>
                     <td>{{ $row['branch_name'] }}</td>

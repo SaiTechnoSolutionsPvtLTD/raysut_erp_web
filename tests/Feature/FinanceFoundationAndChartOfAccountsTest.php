@@ -310,10 +310,14 @@ class FinanceFoundationAndChartOfAccountsTest extends TestCase
             ->assertSet('showModal', true);
 
         $html = $component->html();
-        $this->assertStringContainsString('@click="$wire.set(\'account_type_id\', ' . $expenseType->account_type_id . ')"', $html);
-        $this->assertStringContainsString('@click="$wire.set(\'is_group\', false)"', $html);
-        $this->assertStringContainsString('@click="$wire.set(\'is_group\', true)"', $html);
-        $this->assertStringNotContainsString('wire:click="$set(', $html);
+        $modalStart = strpos($html, 'class="coa-dialog"');
+        $this->assertNotFalse($modalStart);
+        $modalHtml = substr($html, (int) $modalStart);
+
+        $this->assertStringContainsString('@click="$wire.set(\'account_type_id\', ' . $expenseType->account_type_id . ')"', $modalHtml);
+        $this->assertStringContainsString('@click="$wire.set(\'is_group\', false)"', $modalHtml);
+        $this->assertStringContainsString('@click="$wire.set(\'is_group\', true)"', $modalHtml);
+        $this->assertStringNotContainsString('wire:click="$set(', $modalHtml);
 
         $component
             ->set('account_type_id', $expenseType->account_type_id)

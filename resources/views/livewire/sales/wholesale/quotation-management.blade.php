@@ -303,20 +303,6 @@
             <div
                  class="bg-white rounded-2xl w-full mx-auto shadow-2xl border border-slate-200 flex flex-col relative overflow-hidden"
                  style="max-width: min(1240px, 96vw); max-height: 90vh;">
-
-                <!-- Blocking Modal Loader during Livewire data updates -->
-                <div wire:loading.flex
-                     wire:target.except="searchProducts, search, status_filter, branch_filter, date_from, date_to"
-                     class="absolute inset-0 z-50 items-center justify-center rounded-2xl select-none"
-                     style="display: none; background-color: rgba(255, 255, 255, 0.78); backdrop-filter: blur(2px); cursor: wait;">
-                    <div class="flex flex-col items-center gap-2.5 px-6 py-4 bg-white rounded-2xl border border-slate-200 shadow-lg">
-                        <svg class="w-6 h-6 animate-spin text-rmsc-red" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                        </svg>
-                        <span class="text-xs font-semibold text-slate-700">Loading data, please wait...</span>
-                    </div>
-                </div>
                 
                 <!-- Modal Header -->
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
@@ -363,7 +349,7 @@
                         <!-- Customer Select -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Customer *</label>
-                            <x-searchable-select wire:model.live="customer_id" :options="$customerSelectOptions" placeholder="Select Wholesale Customer..." class="w-full h-9 rounded-xl" :disabled="$isEdit" />
+                            <x-searchable-select wire:model.live="customer_id" :options="$customerSelectOptions" placeholder="Select Wholesale Customer..." emptyText="No matching customers" class="w-full h-9 rounded-xl" :disabled="$isEdit" />
                             @error('customer_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -371,7 +357,7 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Origin Branch *</label>
                             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-                                <x-searchable-select wire:model="branch_id" :options="$branchSelectOptions" placeholder="Select Branch..." class="w-full h-9 rounded-xl" :disabled="$isEdit" />
+                                <x-searchable-select wire:model="branch_id" :options="$branchSelectOptions" placeholder="Select Branch..." emptyText="No matching branches" class="w-full h-9 rounded-xl" :disabled="$isEdit" />
                             @else
                                 <input type="text" value="{{ auth()->user()?->defaultBranch?->branch_name ?? 'My Branch' }}" readonly class="w-full h-9 rounded-xl border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 cursor-not-allowed">
                             @endif
@@ -381,7 +367,7 @@
                         <!-- Prepared By Select (Key Account Manager / Commercial Officer) -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Prepared By (Account Manager) *</label>
-                            <x-searchable-select wire:model="prepared_by" :options="$userSelectOptions" placeholder="Select Prepared By..." class="w-full h-9 rounded-xl" />
+                            <x-searchable-select wire:model="prepared_by" :options="$userSelectOptions" placeholder="Select Prepared By..." emptyText="No matching staff" class="w-full h-9 rounded-xl" />
                             @error('prepared_by') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -603,31 +589,46 @@
                         </div>
 
                         <!-- Other Charges directly after items table -->
-                        <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/70">
-                            <div class="flex items-center justify-between mb-2">
+                        <div class="p-3 bg-slate-50/80 rounded-xl border border-slate-200/70 space-y-3">
+                            <div class="flex items-center justify-between">
                                 <span class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">Other Charges</span>
-                                <label class="flex items-center space-x-1.5 text-[10px] text-slate-600 cursor-pointer">
-                                    <input type="checkbox" wire:model.live="is_packing_manual" class="rounded border-slate-300 text-rmsc-red text-xs">
-                                    <span class="font-semibold">Manual Override</span>
-                                </label>
+                                @if($this->canOverridePacking)
+                                    <label class="flex items-center space-x-1.5 text-[10px] text-slate-600 cursor-pointer">
+                                        <input type="checkbox" wire:model.live="is_packing_manual" class="rounded border-slate-300 text-rmsc-red text-xs">
+                                        <span class="font-semibold">Manual Override</span>
+                                    </label>
+                                @else
+                                    <span class="text-[10px] font-medium text-slate-400">Auto-calculated (override requires APPROVE permission)</span>
+                                @endif
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <div class="flex items-center justify-between mb-1">
                                         <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider">Packing Charges (OMR)</label>
                                         @if(!$is_packing_manual)
-                                            <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 rounded">Auto (Cartons × Rate)</span>
+                                            <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 rounded">Auto (Per Product &times; Qty)</span>
                                         @endif
                                     </div>
-                                    <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="packing_charge" @if(!$is_packing_manual) readonly @endif placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 @if(!$is_packing_manual) bg-slate-100/70 @else bg-white focus:border-rmsc-red focus:ring-rmsc-red @endif">
+                                    <input type="number" step="0.001" min="0" wire:model.blur="packing_charge" @if(!$this->canOverridePacking) readonly @endif placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 {{ !$this->canOverridePacking ? 'bg-slate-100/70' : 'bg-white focus:border-rmsc-red focus:ring-rmsc-red' }}">
                                     @error('packing_charge') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider mb-1">VAT on Packing Charges (%)</label>
-                                    <input type="number" step="0.01" min="0" wire:model.live.debounce.300ms="packing_vat_rate" placeholder="5.00" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
+                                    <input type="number" step="0.01" min="0" wire:model.blur="packing_vat_rate" placeholder="5.00" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
                                     @error('packing_vat_rate') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                             </div>
+                            @if(!$is_packing_manual && !empty($this->packingBreakdown['lines']))
+                                <div class="pt-2 border-t border-slate-200/70 space-y-1">
+                                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Per-Line Packing Breakdown</div>
+                                    @foreach($this->packingBreakdown['lines'] as $pLine)
+                                        <div class="flex items-center justify-between text-[11px] font-mono text-slate-600">
+                                            <span class="truncate pr-2">{{ $pLine['product_name'] }} ({{ rtrim(rtrim(number_format($pLine['quantity'], 2, '.', ''), '0'), '.') }} &divide; {{ rtrim(rtrim(number_format($pLine['carton_factor'], 2, '.', ''), '0'), '.') }} &times; {{ number_format($pLine['rate_per_carton'], 3) }})</span>
+                                            <span class="font-semibold text-slate-800 shrink-0">{{ number_format($pLine['packing_charge'], 3) }} OMR</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
 
                         <!-- Live Totals Summary Card -->
@@ -849,22 +850,6 @@
                         </button>
                     </div>
                 </div>
-            </div>
-        </div>
-    </template>
-
-    <!-- Page-Level Blocking Loader when opening modals or running table row actions -->
-    <template x-teleport="body">
-        <div wire:loading.flex
-             wire:target="openCreateModal, editQuotation, openConvertModal, openRejectModal, confirmDeleteItem, sendQuotation, acceptQuotation, convertToSalesOrder, confirmReject, executeDeleteItem"
-             class="fixed inset-0 items-center justify-center select-none"
-             style="display: none; z-index: 70; background-color: rgba(15, 23, 42, 0.25); backdrop-filter: blur(2px); cursor: wait;">
-            <div class="flex flex-col items-center gap-2.5 px-6 py-4 bg-white rounded-2xl border border-slate-200 shadow-2xl">
-                <svg class="w-6 h-6 animate-spin text-rmsc-red" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span class="text-xs font-semibold text-slate-700">Loading quotation data...</span>
             </div>
         </div>
     </template>

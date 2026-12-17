@@ -11,6 +11,7 @@
         open: false,
         q: '',
         st: '',
+        aq: '',
         cf: { show: false, title: '', msg: '', btn: '', run: null },
         onlyFilled: false,
         ask(title, msg, btn, run) { this.cf = { show: true, title: title, msg: msg, btn: btn, run: run } },
@@ -18,6 +19,10 @@
         filled(id) {
             const a = $wire.amounts ? $wire.amounts[id] : null;
             return !!a && ((parseFloat(a.debit) || 0) > 0 || (parseFloat(a.credit) || 0) > 0);
+        },
+        matches(text) {
+            const s = this.aq.trim().toLowerCase();
+            return s === '' || text.includes(s);
         }
      }"
      @keydown.escape.window="if (cf.show) { cf.show = false } else if ($wire.showCancelModal) { $wire.closeCancelModal() } else if (open) { open = false }">
@@ -61,6 +66,17 @@
         .jm-w-md  { max-width: 28rem; }
         .jm-w-sm  { max-width: 24rem; }
 
+        /* Fixed-size New Opening Balance dialog: header + footer stay put, only the body scrolls */
+        .jm-dialog.jm-fixed {
+            width: min(56rem, 100%);
+            height: min(46rem, calc(100vh - 2rem));
+        }
+        .jm-dialog.jm-fixed .jm-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+        }
+
         .jm-dialog .jm-head,
         .jm-dialog .jm-foot { flex: none; }
         .jm-dialog .jm-body { padding: 1.5rem; }
@@ -77,7 +93,8 @@
         .jm-scroll { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
         .jm-scroll::-webkit-scrollbar { display: none; }
         .jm-scroll > table { min-width: 40rem; }
-        .jm-grid-wrap { max-height: clamp(11rem, 34vh, 17.5rem); overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+        /* Fixed height (not max-height) so the grid never shrinks or grows while searching */
+        .jm-grid-wrap { height: clamp(11rem, 34vh, 17.5rem); overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
         .jm-grid-wrap::-webkit-scrollbar { display: none; }
         .jm-grid-wrap thead th { position: sticky; top: 0; z-index: 1; background: #f8fafc; }
 
@@ -88,6 +105,7 @@
             .jm-overlay { padding: .5rem; }
             .jm-dialog { border-radius: 1rem 1rem .75rem .75rem; }
             .jm-dialog .jm-body { padding: 1rem; }
+            .jm-dialog.jm-fixed { height: calc(100vh - 1rem); }
         }
         @media (prefers-reduced-motion: reduce) {
             .jm-overlay, .jm-dialog { animation: none !important; }
@@ -161,6 +179,11 @@
     @if($formError && ! $this->canCreate)
         <div class="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold">{{ $formError }}</div>
     @endif
+
+    <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50 text-sky-900 text-xs font-medium flex items-start gap-2.5">
+        <svg class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>Customer and supplier opening balances are loaded with outstanding invoices and bills in the data migration step</span>
+    </div>
 
     <!-- Posted Opening Balance Vouchers Table -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -248,7 +271,7 @@
     @if($this->canCreate)
         <template x-teleport="body">
         <div x-show="open" x-cloak style="display: none;" class="jm-overlay">
-            <div class="jm-dialog jm-w-4xl" role="dialog" aria-modal="true" aria-label="New opening balance">
+            <div class="jm-dialog jm-w-4xl jm-fixed" role="dialog" aria-modal="true" aria-label="New opening balance">
                 <!-- Modal Header -->
                 <div class="jm-head flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50/75">
                     <div>
@@ -372,11 +395,12 @@
                             <h4 class="font-heading font-semibold text-sm text-slate-900">Account Balances</h4>
 
                             <div class="flex items-center gap-2 flex-wrap">
+                                {{-- Client-side search: filters rows in the browser, no server round trip per keystroke --}}
                                 <div class="relative w-56">
                                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 z-10">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                     </div>
-                                    <input type="text" wire:model.live.debounce.250ms="search" placeholder="Search code or account name..."
+                                    <input type="text" x-model="aq" placeholder="Search code or account name..."
                                            style="padding-left: 2.25rem !important;"
                                            class="w-56 h-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red/20">
                                 </div>
@@ -414,7 +438,7 @@
                                     <tbody class="divide-y divide-slate-100 font-normal">
                                         @forelse($accounts as $acc)
                                             <tr wire:key="ob-acc-{{ $acc->account_id }}"
-                                                x-show="!onlyFilled || filled({{ $acc->account_id }})"
+                                                x-show="(!onlyFilled || filled({{ $acc->account_id }})) && matches(@js(strtolower($acc->account_code . ' ' . $acc->account_name)))"
                                                 class="hover:bg-slate-50/50">
                                                 <td class="py-2 px-3 font-mono font-semibold text-slate-900">{{ $acc->account_code }}</td>
                                                 <td class="py-2 px-3 text-slate-700">{{ $acc->account_name }}</td>
@@ -425,14 +449,14 @@
                                                 </td>
                                                 <td class="py-1.5 px-3">
                                                     <input type="number" step="0.001" min="0"
-                                                           wire:model.live.debounce.300ms="amounts.{{ $acc->account_id }}.debit"
+                                                           wire:model.blur="amounts.{{ $acc->account_id }}.debit"
                                                            placeholder="0.000"
                                                            aria-label="Debit for {{ $acc->account_name }}"
                                                            class="w-full h-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 text-right font-mono focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red/20 px-2">
                                                 </td>
                                                 <td class="py-1.5 px-3">
                                                     <input type="number" step="0.001" min="0"
-                                                           wire:model.live.debounce.300ms="amounts.{{ $acc->account_id }}.credit"
+                                                           wire:model.blur="amounts.{{ $acc->account_id }}.credit"
                                                            placeholder="0.000"
                                                            aria-label="Credit for {{ $acc->account_name }}"
                                                            class="w-full h-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 text-right font-mono focus:border-rmsc-red focus:ring-1 focus:ring-rmsc-red/20 px-2">

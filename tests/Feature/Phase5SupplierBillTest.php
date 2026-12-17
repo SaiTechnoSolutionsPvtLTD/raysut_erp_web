@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Finance\SupplierBillManagement;
+use App\Livewire\PurchaseImport\GoodsReceiptManagement;
 use App\Models\AccountMapping;
 use App\Models\AuditLog;
 use App\Models\Branch;
@@ -21,6 +22,8 @@ use App\Models\Uom;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\AccountMappingService;
+use App\Services\DocumentSequenceService;
+use App\Services\FinancePostingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -181,31 +184,50 @@ test('supplier bills route and accounts sidebar entry render for authorized fina
         ->assertForbidden();
 });
 
-test('creating unlinked OMR bill auto-fills currency & due date, generates SB number, posts Inventory vs Payable, and audits', function () {
+test('posting OMR GRN auto-creates supplier bill with currency, due date, SB number, GRN accrual journal, and audit log', function () {
+    $po = PurchaseOrder::create([
+        'po_number' => 'PO-AUTO-OMR-01',
+        'supplier_id' => $this->supplierOmr->supplier_id,
+        'warehouse_id' => $this->warehouse->warehouse_id,
+        'order_date' => '2026-12-03',
+        'currency_code' => 'OMR',
+        'status' => 'APPROVED',
+        'created_by' => $this->admin->user_id,
+    ]);
+
+    PurchaseOrderItem::create([
+        'po_id' => $po->po_id,
+        'product_id' => $this->product->product_id,
+        'entered_uom_id' => $this->uom->uom_id,
+        'entered_quantity' => 10,
+        'conversion_factor' => 1.0,
+        'quantity_ordered' => 10,
+        'quantity_received' => 0,
+        'unit_cost' => 25.050,
+    ]);
+
     Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
+        ->test(GoodsReceiptManagement::class)
         ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierOmr->supplier_id)
-        ->assertSet('currency_code', 'OMR')
-        ->assertSet('exchange_rate', '1.000000')
-        ->assertSet('due_date', '2027-01-02') // 2026-12-03 + 30 days
-        ->set('supplier_bill_ref', 'VND-OMR-001')
-        ->set('foreign_amount', '250.500')
-        ->call('save')
+        ->set('grn_number', 'GRN-AUTO-OMR-01')
+        ->set('po_id', (string) $po->po_id)
+        ->set('warehouse_id', (string) $this->warehouse->warehouse_id)
+        ->set('received_date', '2026-12-03')
+        ->call('saveGrn')
         ->assertHasNoErrors();
 
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-OMR-001')->firstOrFail();
+    $grn = GoodsReceiptNote::where('grn_number', 'GRN-AUTO-OMR-01')->firstOrFail();
+    $bill = SupplierBill::where('grn_id', $grn->grn_id)->firstOrFail();
 
     expect($bill->bill_no)->toStartWith('SB-')
         ->and($bill->status)->toBe('OPEN')
+        ->and($bill->due_date->toDateString())->toBe('2027-01-02') // 2026-12-03 + 30 days
         ->and((float) $bill->base_amount)->toBe(250.500)
         ->and((float) $bill->paid_amount)->toBe(0.0);
 
     $journal = JournalEntry::with('lines')
-        ->where('source_type', 'SUPPLIER_BILL')
-        ->where('source_id', $bill->bill_id)
+        ->where('source_type', 'GOODS_RECEIPT')
+        ->where('source_id', $grn->grn_id)
         ->where('status', 'POSTED')
         ->first();
 
@@ -223,29 +245,49 @@ test('creating unlinked OMR bill auto-fills currency & due date, generates SB nu
     expect(AuditLog::where('record_table', 'supplier_bills')->where('record_id', $bill->bill_id)->exists())->toBeTrue();
 });
 
-test('creating unlinked foreign currency bill stores exchange rate, foreign amounts, and posts foreign journal lines', function () {
+test('posting foreign currency GRN auto-creates bill with exchange rate, foreign amounts, and foreign journal lines', function () {
+    $po = PurchaseOrder::create([
+        'po_number' => 'PO-AUTO-USD-01',
+        'supplier_id' => $this->supplierUsd->supplier_id,
+        'warehouse_id' => $this->warehouse->warehouse_id,
+        'order_date' => '2026-12-03',
+        'currency_code' => 'USD',
+        'status' => 'APPROVED',
+        'created_by' => $this->admin->user_id,
+    ]);
+
+    PurchaseOrderItem::create([
+        'po_id' => $po->po_id,
+        'product_id' => $this->product->product_id,
+        'entered_uom_id' => $this->uom->uom_id,
+        'entered_quantity' => 100,
+        'conversion_factor' => 1.0,
+        'quantity_ordered' => 100,
+        'quantity_received' => 0,
+        'unit_cost' => 10.000,
+    ]);
+
     Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
+        ->test(GoodsReceiptManagement::class)
         ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierUsd->supplier_id)
-        ->assertSet('currency_code', 'USD')
-        ->assertSet('exchange_rate', '0.385000')
-        ->assertSet('due_date', '2027-01-17') // 2026-12-03 + 45 days
-        ->set('supplier_bill_ref', 'VND-USD-100')
-        ->set('foreign_amount', '1000.000')
-        ->call('save')
+        ->set('grn_number', 'GRN-AUTO-USD-01')
+        ->set('po_id', (string) $po->po_id)
+        ->set('warehouse_id', (string) $this->warehouse->warehouse_id)
+        ->set('received_date', '2026-12-03')
+        ->call('saveGrn')
         ->assertHasNoErrors();
 
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-USD-100')->firstOrFail();
-    expect((float) $bill->foreign_amount)->toBe(1000.000)
+    $grn = GoodsReceiptNote::where('grn_number', 'GRN-AUTO-USD-01')->firstOrFail();
+    $bill = SupplierBill::where('grn_id', $grn->grn_id)->firstOrFail();
+
+    expect($bill->due_date->toDateString())->toBe('2027-01-17') // 2026-12-03 + 45 days
+        ->and((float) $bill->foreign_amount)->toBe(1000.000)
         ->and((float) $bill->exchange_rate)->toBe(0.385000)
         ->and((float) $bill->base_amount)->toBe(385.000);
 
     $journal = JournalEntry::with('lines')
-        ->where('source_type', 'SUPPLIER_BILL')
-        ->where('source_id', $bill->bill_id)
+        ->where('source_type', 'GOODS_RECEIPT')
+        ->where('source_id', $grn->grn_id)
         ->where('status', 'POSTED')
         ->firstOrFail();
 
@@ -264,20 +306,8 @@ test('creating unlinked foreign currency bill stores exchange rate, foreign amou
 test('bill linked to GRN with matching currency, foreign amount, and exchange rate posts nothing to avoid double counting', function () {
     $grn = createGrnFixtureForBill($this->supplierUsd, $this->warehouse, $this->product, $this->uom, $this->admin, 100, 10.000, '2026-12-01');
 
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierUsd->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-MATCH-GRN')
-        ->set('foreign_amount', '1000.000')
-        ->set('exchange_rate', '0.385000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-MATCH-GRN')->firstOrFail();
+    $res = app(FinancePostingService::class)->syncAutoSupplierBillForGrn($grn, $this->admin->user_id);
+    $bill = $res['bill'];
 
     expect($bill->grn_id)->toBe($grn->grn_id)
         ->and(JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->count())->toBe(0);
@@ -288,28 +318,25 @@ test('bill linked to GRN where only exchange rate differs posts OMR difference t
     $grn = createGrnFixtureForBill($this->supplierUsd, $this->warehouse, $this->product, $this->uom, $this->admin, 100, 10.000, '2026-12-01');
 
     // Rate increased to 0.390 -> bill is 390.000 OMR (FX loss of 5.000 OMR)
-    ExchangeRate::create([
+    $bill = SupplierBill::create([
+        'bill_no' => app(DocumentSequenceService::class)->generateNumber($this->branchMain->branch_id, 'SB'),
+        'supplier_bill_ref' => 'VND-FX-LOSS',
+        'supplier_id' => $this->supplierUsd->supplier_id,
+        'po_id' => $grn->po_id,
+        'grn_id' => $grn->grn_id,
+        'branch_id' => $this->branchMain->branch_id,
+        'bill_date' => '2026-12-03',
+        'due_date' => '2027-01-17',
         'currency_code' => 'USD',
-        'rate_to_base' => 0.390000,
-        'rate_date' => '2026-12-03',
-        'source' => 'TEST',
-        'is_active' => true,
+        'exchange_rate' => 0.390000,
+        'foreign_amount' => 1000.000,
+        'base_amount' => 390.000,
+        'paid_amount' => 0.0,
+        'status' => 'OPEN',
+        'created_by' => $this->admin->user_id,
     ]);
+    app(FinancePostingService::class)->postSupplierBill($bill);
 
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierUsd->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-FX-LOSS')
-        ->set('foreign_amount', '1000.000')
-        ->assertSet('exchange_rate', '0.390000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-FX-LOSS')->firstOrFail();
     $journal = JournalEntry::with('lines')
         ->where('source_type', 'SUPPLIER_BILL')
         ->where('source_id', $bill->bill_id)
@@ -331,20 +358,25 @@ test('bill linked to GRN where foreign amount differs posts OMR difference betwe
     // GRN = 1000 USD @ 0.385 = 385.000 OMR; bill = 1100 USD @ 0.385 = 423.500 OMR (+38.500 OMR)
     $grn = createGrnFixtureForBill($this->supplierUsd, $this->warehouse, $this->product, $this->uom, $this->admin, 100, 10.000, '2026-12-01');
 
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierUsd->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-AMT-DIFF')
-        ->set('foreign_amount', '1100.000')
-        ->set('exchange_rate', '0.385000')
-        ->call('save')
-        ->assertHasNoErrors();
+    $bill = SupplierBill::create([
+        'bill_no' => app(DocumentSequenceService::class)->generateNumber($this->branchMain->branch_id, 'SB'),
+        'supplier_bill_ref' => 'VND-AMT-DIFF',
+        'supplier_id' => $this->supplierUsd->supplier_id,
+        'po_id' => $grn->po_id,
+        'grn_id' => $grn->grn_id,
+        'branch_id' => $this->branchMain->branch_id,
+        'bill_date' => '2026-12-03',
+        'due_date' => '2027-01-17',
+        'currency_code' => 'USD',
+        'exchange_rate' => 0.385000,
+        'foreign_amount' => 1100.000,
+        'base_amount' => 423.500,
+        'paid_amount' => 0.0,
+        'status' => 'OPEN',
+        'created_by' => $this->admin->user_id,
+    ]);
+    app(FinancePostingService::class)->postSupplierBill($bill);
 
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-AMT-DIFF')->firstOrFail();
     $journal = JournalEntry::with('lines')
         ->where('source_type', 'SUPPLIER_BILL')
         ->where('source_id', $bill->bill_id)
@@ -363,48 +395,32 @@ test('bill linked to GRN where foreign amount differs posts OMR difference betwe
         ->and((float) $apLine->foreign_credit)->toBe(100.000);
 });
 
-test('enforces one active bill per GRN, allows re-billing after void, and handles edit/void guards', function () {
+test('enforces one active bill per GRN, allows edit of due date and notes only, and handles void guards', function () {
     $grn = createGrnFixtureForBill($this->supplierOmr, $this->warehouse, $this->product, $this->uom, $this->admin, 10, 10.000, '2026-12-01');
 
-    // Create bill for 120.000 OMR (20.000 variance over 100.000 GRN)
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierOmr->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-FIRST')
-        ->set('foreign_amount', '120.000')
-        ->call('save')
-        ->assertHasNoErrors();
+    $postingService = app(FinancePostingService::class);
+    $firstSync = $postingService->syncAutoSupplierBillForGrn($grn, $this->admin->user_id);
+    $secondSync = $postingService->syncAutoSupplierBillForGrn($grn, $this->admin->user_id);
 
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-FIRST')->firstOrFail();
+    $bill = $firstSync['bill'];
+    expect($firstSync['action'])->toBe('created')
+        ->and($secondSync['action'])->toBe('existing')
+        ->and(SupplierBill::where('grn_id', $grn->grn_id)->where('status', '!=', 'VOID')->count())->toBe(1);
 
-    // Second active bill on same GRN is rejected
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierOmr->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-SECOND')
-        ->set('foreign_amount', '120.000')
-        ->call('save')
-        ->assertHasErrors(['grn_id']);
-
-    // Edit first bill while OPEN with paid_amount == 0 -> old journal reversed & new journal posted for 30.000
+    // Edit bill allows updating due_date and notes only (amount unchanged)
     Livewire::actingAs($this->admin)
         ->test(SupplierBillManagement::class)
         ->call('openEditModal', $bill->bill_id)
-        ->set('foreign_amount', '130.000')
+        ->set('due_date', '2027-02-01')
+        ->set('notes', 'Updated payment terms per supplier agreement')
+        ->set('foreign_amount', '999.000')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->where('status', 'REVERSED')->count())->toBe(1);
-    $reposted = JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->where('status', 'POSTED')->firstOrFail();
-    expect((float) $reposted->total_debit)->toBe(30.000);
+    $bill->refresh();
+    expect($bill->due_date->toDateString())->toBe('2027-02-01')
+        ->and($bill->notes)->toBe('Updated payment terms per supplier agreement')
+        ->and((float) $bill->foreign_amount)->toBe(100.000);
 
     // Simulate partial payment -> edit & void are blocked
     $bill->update(['paid_amount' => 50.000, 'status' => 'PARTIALLY_PAID']);
@@ -416,7 +432,7 @@ test('enforces one active bill per GRN, allows re-billing after void, and handle
         ->call('openVoidModal', $bill->bill_id)
         ->assertSet('showVoidModal', false);
 
-    // Reset payment & void with empty reason -> rejected; void with valid reason -> succeeds and reverses journal
+    // Reset payment & void with empty reason -> rejected; void with valid reason -> succeeds
     $bill->update(['paid_amount' => 0.000, 'status' => 'OPEN']);
 
     Livewire::actingAs($this->admin)
@@ -431,46 +447,55 @@ test('enforces one active bill per GRN, allows re-billing after void, and handle
 
     $bill->refresh();
     expect($bill->status)->toBe('VOID')
-        ->and($bill->void_reason)->toBe('Duplicate supplier reference entered')
-        ->and(JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->where('status', 'POSTED')->count())->toBe(0)
-        ->and(JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->where('status', 'REVERSED')->count())->toBe(2);
+        ->and($bill->void_reason)->toBe('Duplicate supplier reference entered');
 
-    // After void, the GRN can be billed again
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierOmr->supplier_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('supplier_bill_ref', 'VND-REBILL')
-        ->set('foreign_amount', '115.000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    expect(SupplierBill::where('supplier_bill_ref', 'VND-REBILL')->exists())->toBeTrue();
+    // After void, re-syncing the GRN recreates a fresh bill
+    $recreated = $postingService->syncAutoSupplierBillForGrn($grn, $this->admin->user_id);
+    expect($recreated['action'])->toBe('created')
+        ->and($recreated['bill']->bill_id)->not->toBe($bill->bill_id);
 });
 
-test('missing account mapping logs FINANCE_POST_FAILED without blocking supplier bill save', function () {
+test('missing account mapping logs FINANCE_POST_FAILED without blocking GRN or auto-created bill', function () {
     AccountMapping::where('module_code', 'PURCHASE')->where('mapping_key', 'PAYABLE')->delete();
     app(AccountMappingService::class)->clearCache();
 
+    $po = PurchaseOrder::create([
+        'po_number' => 'PO-NOMAP-SB',
+        'supplier_id' => $this->supplierOmr->supplier_id,
+        'warehouse_id' => $this->warehouse->warehouse_id,
+        'order_date' => '2026-12-03',
+        'currency_code' => 'OMR',
+        'status' => 'APPROVED',
+        'created_by' => $this->admin->user_id,
+    ]);
+
+    PurchaseOrderItem::create([
+        'po_id' => $po->po_id,
+        'product_id' => $this->product->product_id,
+        'entered_uom_id' => $this->uom->uom_id,
+        'entered_quantity' => 5,
+        'conversion_factor' => 1.0,
+        'quantity_ordered' => 5,
+        'quantity_received' => 0,
+        'unit_cost' => 19.000,
+    ]);
+
     Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
+        ->test(GoodsReceiptManagement::class)
         ->call('openCreateModal')
-        ->set('branch_id', (string) $this->branchMain->branch_id)
-        ->set('bill_date', '2026-12-03')
-        ->set('supplier_id', (string) $this->supplierOmr->supplier_id)
-        ->set('supplier_bill_ref', 'VND-NO-MAP')
-        ->set('foreign_amount', '95.000')
-        ->call('save')
+        ->set('grn_number', 'GRN-NOMAP-SB')
+        ->set('po_id', (string) $po->po_id)
+        ->set('warehouse_id', (string) $this->warehouse->warehouse_id)
+        ->set('received_date', '2026-12-03')
+        ->call('saveGrn')
         ->assertHasNoErrors();
 
-    $bill = SupplierBill::where('supplier_bill_ref', 'VND-NO-MAP')->firstOrFail();
+    $grn = GoodsReceiptNote::where('grn_number', 'GRN-NOMAP-SB')->firstOrFail();
+    $bill = SupplierBill::where('grn_id', $grn->grn_id)->firstOrFail();
 
     expect((float) $bill->base_amount)->toBe(95.000)
-        ->and(JournalEntry::where('source_type', 'SUPPLIER_BILL')->where('source_id', $bill->bill_id)->exists())->toBeFalse()
-        ->and(AuditLog::where('action', 'FINANCE_POST_FAILED')->where('record_table', 'supplier_bills')->where('record_id', $bill->bill_id)->exists())->toBeTrue();
+        ->and(JournalEntry::where('source_type', 'GOODS_RECEIPT')->where('source_id', $grn->grn_id)->exists())->toBeFalse()
+        ->and(AuditLog::where('action', 'FINANCE_POST_FAILED')->where('record_table', 'goods_receipt_notes')->where('record_id', $grn->grn_id)->exists())->toBeTrue();
 });
 
 test('branch scoped finance user only views and manages supplier bills in their accessible branch', function () {

@@ -75,91 +75,7 @@ class SalesOrderService
                 'created_by' => $user->user_id,
             ]);
 
-            $subtotal = 0.0;
-            $vatTotal = 0.0;
-
-            foreach ($itemsData as $item) {
-                $product = Product::with('taxRate', 'uom')->findOrFail($item['product_id']);
-                $qty = (float) $item['quantity'];
-
-                $enteredUomId = !empty($item['entered_uom_id']) ? (int) $item['entered_uom_id'] : null;
-                $enteredQty = isset($item['entered_quantity']) ? (float) $item['entered_quantity'] : null;
-                $factor = 1.0;
-
-                if ($enteredUomId && $enteredQty !== null) {
-                    if ($enteredUomId === (int) $product->base_uom_id) {
-                        $factor = 1.0;
-                    } else {
-                        $cartonConv = app(\App\Services\UomConversionService::class)->getCartonConversion($product);
-                        if ($cartonConv && (int)$cartonConv['uom_id'] === $enteredUomId) {
-                            $factor = (float)$cartonConv['factor'];
-                        } elseif (!empty($item['conversion_factor'])) {
-                            $factor = (float)$item['conversion_factor'];
-                        }
-                    }
-                    $qty = (int) round($enteredQty * $factor);
-                } else {
-                    $enteredUomId = $product->base_uom_id;
-                    $enteredQty = $qty;
-                    $factor = !empty($item['conversion_factor']) ? (float)$item['conversion_factor'] : 1.0;
-                }
-
-                if ($qty <= 0) {
-                    throw new Exception("Quantity for product {$product->product_name} must be greater than zero.");
-                }
-
-                $unitPrice = isset($item['unit_price'])
-                    ? (float) $item['unit_price']
-                    : $this->resolveWholesalePrice($product->product_id, $qty, $customer->customer_id);
-
-                $vatRate = isset($item['vat_rate'])
-                    ? (float) $item['vat_rate']
-                    : (float) ($product->taxRate?->rate_percent ?? 5.0);
-
-                $lineSubtotal = round($qty * $unitPrice, 3);
-                $vatAmount = round($lineSubtotal * ($vatRate / 100), 3);
-                $lineTotal = round($lineSubtotal + $vatAmount, 3);
-
-                SalesOrderItem::create([
-                    'order_id' => $order->order_id,
-                    'product_id' => $product->product_id,
-                    'uom_id' => $item['uom_id'] ?? $product->base_uom_id,
-                    'quantity' => $qty,
-                    'entered_uom_id' => $enteredUomId,
-                    'entered_quantity' => $enteredQty,
-                    'conversion_factor' => $factor,
-                    'unit_price' => $unitPrice,
-                    'vat_rate' => $vatRate,
-                    'vat_amount' => $vatAmount,
-                    'line_total' => $lineTotal,
-                    'quantity_reserved' => 0,
-                    'quantity_dispatched' => 0,
-                ]);
-
-                $subtotal += $lineSubtotal;
-                $vatTotal += $vatAmount;
-            }
-
-            $isPackingManual = !empty($data['is_packing_manual']);
-            if ($isPackingManual) {
-                $packingCharge = (float) ($data['packing_charge'] ?? 0);
-            } else {
-                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
-                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
-            }
-
-            $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
-            $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
-            $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
-
-            $order->is_packing_manual = $isPackingManual;
-            $order->packing_charge = $packingCharge;
-            $order->packing_vat_rate = $packingVatRate;
-            $order->packing_vat_amount = $packingVatAmount;
-            $order->subtotal = $subtotal;
-            $order->vat_total = round($vatTotal + $packingVatAmount, 3);
-            $order->grand_total = round($subtotal + $packingCharge + $order->vat_total, 3);
-            $order->save();
+            $this->persistOrderItemsAndTotals($order, $customer, $data, $itemsData, $user);
 
             AuditLog::create([
                 'user_id' => $user->user_id,
@@ -177,6 +93,209 @@ class SalesOrderService
 
             return $order->load(['items.product', 'items.uom', 'customer', 'branch', 'warehouse']);
         });
+    }
+
+    /**
+     * Update a DRAFT sales order and re-validate warehouse stock and customer credit status.
+     */
+    public function update(SalesOrder $order, array $data, array $itemsData, User $user): SalesOrder
+    {
+        if ($order->status !== 'DRAFT') {
+            throw new Exception("Sales Order {$order->so_no} is {$order->status} and cannot be edited. Only DRAFT sales orders can be edited.");
+        }
+
+        if (empty($itemsData)) {
+            throw new Exception('A sales order must contain at least one line item.');
+        }
+
+        return DB::transaction(function () use ($order, $data, $itemsData, $user) {
+            $branchId = (int) ($data['branch_id'] ?? $order->branch_id);
+            $customer = Customer::findOrFail($data['customer_id'] ?? $order->customer_id);
+            $warehouseId = (int) ($data['warehouse_id'] ?? $order->warehouse_id);
+            $warehouse = Warehouse::findOrFail($warehouseId);
+
+            $isHarbor = ($order->order_channel === 'HARBOR');
+            if ($isHarbor && $warehouse->warehouse_type !== 'DUTY_FREE_BONDED') {
+                throw new Exception("Harbor sales orders must fulfill from a bonded warehouse ({$warehouse->warehouse_name}).");
+            }
+            if (! $isHarbor && $warehouse->warehouse_type === 'DUTY_FREE_BONDED') {
+                throw new Exception("Wholesale sales orders cannot fulfill from bonded warehouse ({$warehouse->warehouse_name}). Only duty-paid domestic warehouses are allowed.");
+            }
+
+            $order->customer_id = $customer->customer_id;
+            $order->branch_id = $branchId;
+            $order->warehouse_id = $warehouse->warehouse_id;
+            $order->payment_terms_days = $data['payment_terms_days'] ?? $order->payment_terms_days;
+            if (array_key_exists('notes', $data)) {
+                $order->notes = $data['notes'];
+            }
+
+            $order->items()->delete();
+            $this->persistOrderItemsAndTotals($order, $customer, $data, $itemsData, $user);
+
+            // Re-validate available warehouse stock per product (duty-paid for wholesale, bonded for harbor).
+            $dutyStatusRequired = $isHarbor ? 'DUTY_FREE_BONDED' : 'DUTY_PAID';
+            $typeLabel = $isHarbor ? 'duty-free bonded' : 'duty-paid';
+            $requestedByProduct = [];
+            foreach ($order->items()->with('product')->get() as $savedItem) {
+                if (! ($savedItem->product?->is_stock_item ?? true)) {
+                    continue;
+                }
+                $pid = (int) $savedItem->product_id;
+                $requestedByProduct[$pid] = ($requestedByProduct[$pid] ?? 0.0) + (float) $savedItem->quantity;
+            }
+
+            foreach ($requestedByProduct as $pid => $neededQty) {
+                $totalAvailable = (float) WarehouseStock::join('stock_batches', 'warehouse_stock.batch_id', '=', 'stock_batches.batch_id')
+                    ->where('warehouse_stock.warehouse_id', $warehouse->warehouse_id)
+                    ->where('warehouse_stock.product_id', $pid)
+                    ->where('warehouse_stock.quantity_available', '>', 0)
+                    ->where('stock_batches.duty_status', $dutyStatusRequired)
+                    ->where(function ($q) {
+                        $q->whereNull('stock_batches.expiry_date')
+                            ->orWhere('stock_batches.expiry_date', '>=', now()->toDateString());
+                    })
+                    ->sum('warehouse_stock.quantity_available');
+
+                if ($totalAvailable < $neededQty) {
+                    $prodName = Product::find($pid)?->product_name ?? "Product #{$pid}";
+                    throw new Exception("Insufficient {$typeLabel} stock available for '{$prodName}' in warehouse {$warehouse->warehouse_name}. Required: {$neededQty}, Available: {$totalAvailable}.");
+                }
+            }
+
+            // Re-validate credit status on updated total and clear any stale override.
+            if ($order->order_channel === 'ECOMMERCE') {
+                $order->credit_check_status = 'PASSED';
+            } else {
+                $creditCheck = $this->creditService->check($customer, (float) $order->grand_total);
+                $order->credit_check_status = $creditCheck['allowed'] ? 'PASSED' : 'BLOCKED';
+            }
+            $order->credit_override_by = null;
+            $order->credit_override_at = null;
+            $order->credit_override_reason = null;
+            $order->save();
+
+            AuditLog::create([
+                'user_id' => $user->user_id,
+                'module_name' => 'Retail & Wholesale Sales',
+                'action' => 'UPDATE',
+                'record_table' => 'sales_orders',
+                'record_id' => $order->order_id,
+                'details_json' => [
+                    'so_no' => $order->so_no,
+                    'customer' => $customer->customer_name,
+                    'grand_total' => $order->grand_total,
+                    'credit_check_status' => $order->credit_check_status,
+                ],
+                'ip_address' => request()->ip(),
+            ]);
+
+            return $order->load(['items.product', 'items.uom', 'customer', 'branch', 'warehouse']);
+        });
+    }
+
+    /**
+     * Persist sales order line items and compute subtotal, packing charge, VAT, and grand total.
+     */
+    protected function persistOrderItemsAndTotals(SalesOrder $order, Customer $customer, array $data, array $itemsData, User $user): void
+    {
+        $subtotal = 0.0;
+        $vatTotal = 0.0;
+
+        foreach ($itemsData as $item) {
+            $product = Product::with('taxRate', 'uom')->findOrFail($item['product_id']);
+            $qty = (float) $item['quantity'];
+
+            $enteredUomId = !empty($item['entered_uom_id']) ? (int) $item['entered_uom_id'] : null;
+            $enteredQty = isset($item['entered_quantity']) ? (float) $item['entered_quantity'] : null;
+            $factor = 1.0;
+
+            if ($enteredUomId && $enteredQty !== null) {
+                if ($enteredUomId === (int) $product->base_uom_id) {
+                    $factor = 1.0;
+                } else {
+                    $cartonConv = app(\App\Services\UomConversionService::class)->getCartonConversion($product);
+                    if ($cartonConv && (int) $cartonConv['uom_id'] === $enteredUomId) {
+                        $factor = (float) $cartonConv['factor'];
+                    } elseif (!empty($item['conversion_factor'])) {
+                        $factor = (float) $item['conversion_factor'];
+                    }
+                }
+                $qty = (int) round($enteredQty * $factor);
+            } else {
+                $enteredUomId = $product->base_uom_id;
+                $enteredQty = $qty;
+                $factor = !empty($item['conversion_factor']) ? (float) $item['conversion_factor'] : 1.0;
+            }
+
+            if ($qty <= 0) {
+                throw new Exception("Quantity for product {$product->product_name} must be greater than zero.");
+            }
+
+            $unitPrice = isset($item['unit_price'])
+                ? (float) $item['unit_price']
+                : $this->resolveWholesalePrice($product->product_id, $qty, $customer->customer_id);
+
+            $vatRate = isset($item['vat_rate'])
+                ? (float) $item['vat_rate']
+                : (float) ($product->taxRate?->rate_percent ?? 5.0);
+
+            $lineSubtotal = round($qty * $unitPrice, 3);
+            $vatAmount = round($lineSubtotal * ($vatRate / 100), 3);
+            $lineTotal = round($lineSubtotal + $vatAmount, 3);
+
+            SalesOrderItem::create([
+                'order_id' => $order->order_id,
+                'product_id' => $product->product_id,
+                'uom_id' => $item['uom_id'] ?? $product->base_uom_id,
+                'quantity' => $qty,
+                'entered_uom_id' => $enteredUomId,
+                'entered_quantity' => $enteredQty,
+                'conversion_factor' => $factor,
+                'unit_price' => $unitPrice,
+                'vat_rate' => $vatRate,
+                'vat_amount' => $vatAmount,
+                'line_total' => $lineTotal,
+                'quantity_reserved' => 0,
+                'quantity_dispatched' => 0,
+            ]);
+
+            $subtotal += $lineSubtotal;
+            $vatTotal += $vatAmount;
+        }
+
+        $lcs = app(\App\Services\LandedCostService::class);
+        $autoPacking = $lcs->autoPackingChargeFromItems($itemsData);
+        $isEcommerce = (($data['order_channel'] ?? $order->order_channel) === 'ECOMMERCE');
+        $isPackingManual = ! empty($data['is_packing_manual']);
+
+        if ($isPackingManual) {
+            if (! $isEcommerce && ! $lcs->canOverridePacking($user)) {
+                throw new Exception('Permission denied: You do not have permission to manually override packing charges.');
+            }
+            $packingCharge = round((float) ($data['packing_charge'] ?? 0), 3);
+        } elseif (! array_key_exists('is_packing_manual', $data) && $autoPacking <= 0 && (float) ($data['packing_charge'] ?? 0) > 0) {
+            if (! $isEcommerce && ! $lcs->canOverridePacking($user)) {
+                throw new Exception('Permission denied: You do not have permission to manually override packing charges.');
+            }
+            $isPackingManual = true;
+            $packingCharge = round((float) $data['packing_charge'], 3);
+        } else {
+            $packingCharge = $autoPacking;
+        }
+
+        $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
+        $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
+        $packingVatAmount = round($packingCharge * ($packingVatRate / 100), 3);
+
+        $order->is_packing_manual = $isPackingManual;
+        $order->packing_charge = $packingCharge;
+        $order->packing_vat_rate = $packingVatRate;
+        $order->packing_vat_amount = $packingVatAmount;
+        $order->subtotal = $subtotal;
+        $order->vat_total = round($vatTotal + $packingVatAmount, 3);
+        $order->grand_total = round($subtotal + $packingCharge + $order->vat_total, 3);
+        $order->save();
     }
 
     /**

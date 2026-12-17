@@ -1,5 +1,14 @@
 @extends('finance.pdf.layout')
 
+@section('pdf_header')
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title,
+        'docSubtitle' => 'As of ' . $asOfDate,
+    ])
+@endsection
+
 @section('content')
     @php $t = $report['totals']; @endphp
 
@@ -32,100 +41,5 @@
         </div>
     @endif
 
-    <table class="data-tbl">
-        <thead>
-            <tr>
-                <th style="width: 16%;">Code</th>
-                <th style="width: 60%;">Account / Group</th>
-                <th class="r" style="width: 24%;">Balance ({{ $baseCode }})</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr style="background: #e2e8f0; font-weight: bold;"><td colspan="3">ASSETS</td></tr>
-            @forelse($report['asset_groups'] as $g)
-                <tr style="background: #f8fafc; font-weight: bold;">
-                    <td class="mono">{{ $g['group_code'] }}</td>
-                    <td colspan="2">{{ $g['group_name'] }}</td>
-                </tr>
-                @foreach($g['accounts'] as $a)
-                    <tr>
-                        <td class="mono">{{ $a['account_code'] }}</td>
-                        <td style="padding-left: 16px;">{{ $a['account_name'] }}</td>
-                        <td class="r mono">{{ number_format((float) $a['balance'], 3) }}</td>
-                    </tr>
-                @endforeach
-                <tr style="background: #f8fafc; font-weight: bold;">
-                    <td></td>
-                    <td>Subtotal — {{ $g['group_name'] }}</td>
-                    <td class="r mono">{{ number_format((float) $g['subtotal'], 3) }}</td>
-                </tr>
-            @empty
-                <tr><td colspan="3" class="empty-row">No asset balances recorded as of {{ $report['as_of'] }}.</td></tr>
-            @endforelse
-            <tr style="background: #f1f5f9; font-weight: bold;">
-                <td></td>
-                <td>TOTAL ASSETS</td>
-                <td class="r mono">{{ number_format((float) $t['assets'], 3) }}</td>
-            </tr>
-
-            <tr style="background: #e2e8f0; font-weight: bold;"><td colspan="3">LIABILITIES</td></tr>
-            @forelse($report['liability_groups'] as $g)
-                <tr style="background: #f8fafc; font-weight: bold;">
-                    <td class="mono">{{ $g['group_code'] }}</td>
-                    <td colspan="2">{{ $g['group_name'] }}</td>
-                </tr>
-                @foreach($g['accounts'] as $a)
-                    <tr>
-                        <td class="mono">{{ $a['account_code'] }}</td>
-                        <td style="padding-left: 16px;">{{ $a['account_name'] }}</td>
-                        <td class="r mono">{{ number_format((float) $a['balance'], 3) }}</td>
-                    </tr>
-                @endforeach
-                <tr style="background: #f8fafc; font-weight: bold;">
-                    <td></td>
-                    <td>Subtotal — {{ $g['group_name'] }}</td>
-                    <td class="r mono">{{ number_format((float) $g['subtotal'], 3) }}</td>
-                </tr>
-            @empty
-                <tr><td colspan="3" class="empty-row">No liability balances recorded as of {{ $report['as_of'] }}.</td></tr>
-            @endforelse
-            <tr style="background: #f8fafc; font-weight: bold;">
-                <td></td>
-                <td>Total Liabilities</td>
-                <td class="r mono">{{ number_format((float) $t['liabilities'], 3) }}</td>
-            </tr>
-
-            <tr style="background: #e2e8f0; font-weight: bold;"><td colspan="3">EQUITY</td></tr>
-            @foreach($report['equity_groups'] as $g)
-                <tr style="background: #f8fafc; font-weight: bold;">
-                    <td class="mono">{{ $g['group_code'] }}</td>
-                    <td colspan="2">{{ $g['group_name'] }}</td>
-                </tr>
-                @foreach($g['accounts'] as $a)
-                    <tr>
-                        <td class="mono">{{ $a['account_code'] }}</td>
-                        <td style="padding-left: 16px;">{{ $a['account_name'] }}</td>
-                        <td class="r mono">{{ number_format((float) $a['balance'], 3) }}</td>
-                    </tr>
-                @endforeach
-            @endforeach
-            <tr>
-                <td class="mono">CY-PNL</td>
-                <td style="padding-left: 16px;">Current Year Profit / (Loss) ({{ $report['fy_start'] }} to {{ $report['as_of'] }})</td>
-                <td class="r mono {{ $t['current_year_profit'] < 0 ? 'overdue' : 'credit' }}">{{ number_format((float) $t['current_year_profit'], 3) }}</td>
-            </tr>
-            <tr style="background: #f8fafc; font-weight: bold;">
-                <td></td>
-                <td>Total Equity</td>
-                <td class="r mono">{{ number_format((float) $t['equity_total'], 3) }}</td>
-            </tr>
-        </tbody>
-        <tfoot>
-            <tr>
-                <td></td>
-                <td>TOTAL LIABILITIES &amp; EQUITY</td>
-                <td class="r mono">{{ number_format((float) $t['liabilities_and_equity'], 3) }}</td>
-            </tr>
-        </tfoot>
-    </table>
+    @include('finance.reports._balance-sheet-two-col', ['report' => $report, 'baseCode' => $baseCode])
 @endsection

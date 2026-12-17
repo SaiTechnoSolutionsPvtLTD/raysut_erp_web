@@ -15,6 +15,7 @@ class CustomerPayment extends Model
     protected $primaryKey = 'payment_id';
 
     protected $fillable = [
+        'receipt_no',
         'invoice_id',
         'customer_id',
         'amount',
@@ -38,6 +39,17 @@ class CustomerPayment extends Model
     public function setPaymentMethodAttribute($value): void
     {
         $this->attributes['method'] = $value;
+    }
+
+    public function displayReceiptNo(): string
+    {
+        if (! empty($this->receipt_no)) {
+            return (string) $this->receipt_no;
+        }
+
+        $ref = trim((string) ($this->reference ?? ''));
+
+        return $ref !== '' ? $ref : "RCT-#{$this->payment_id}";
     }
 
     public function invoice(): BelongsTo

@@ -161,12 +161,18 @@ class CustomerManagement extends Component
         ]);
 
         DB::transaction(function () {
+            $segment = strtoupper(trim($this->customer_segment));
+            $customerType = in_array($segment, ['RETAIL', 'GROCERY', 'ECOMMERCE'], true)
+                ? 'RETAIL'
+                : 'WHOLESALE';
+
             $customer = Customer::updateOrCreate(
                 ['customer_id' => $this->customer_id],
                 [
                     'customer_code' => $this->customer_code,
                     'customer_name' => trim($this->customer_name),
-                    'customer_segment' => strtoupper(trim($this->customer_segment)),
+                    'customer_segment' => $segment,
+                    'customer_type' => $customerType,
                     'phone' => $this->phone ? trim($this->phone) : null,
                     'email' => $this->email ? strtolower(trim($this->email)) : null,
                     'oman_card_no' => $this->oman_card_no ? trim($this->oman_card_no) : null,

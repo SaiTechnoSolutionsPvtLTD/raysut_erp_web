@@ -307,21 +307,8 @@ test('end-to-end Phase 5 finance integration reconciles all statements, sub-ledg
         ->assertHasNoErrors();
 
     $localGrn = GoodsReceiptNote::where('grn_number', 'GRN-P5-LOC-01')->firstOrFail();
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('supplier_id', (string) $localSupplier->supplier_id)
-        ->set('po_id', (string) $localPo->po_id)
-        ->set('grn_id', (string) $localGrn->grn_id)
-        ->set('branch_id', (string) $this->branch->branch_id)
-        ->set('supplier_bill_ref', 'LOC-BILL-01')
-        ->set('bill_date', '2026-12-02')
-        ->set('due_date', '2027-01-01')
-        ->set('currency_code', 'OMR')
-        ->set('exchange_rate', '1.000000')
-        ->set('foreign_amount', '100.000')
-        ->call('save')
-        ->assertHasNoErrors();
+    $localBill = SupplierBill::where('grn_id', $localGrn->grn_id)->where('status', '!=', 'VOID')->firstOrFail();
+    expect((float) $localBill->base_amount)->toBe(100.000);
 
     // Post an Input VAT expense entry (200.000 net + 10.000 Input VAT = 210.000 paid from Bank)
     $vatJvDraft = $journalService->createDraft([
@@ -394,23 +381,8 @@ test('end-to-end Phase 5 finance integration reconciles all statements, sub-ledg
         ->assertHasNoErrors();
 
     $usdGrn = GoodsReceiptNote::where('grn_number', 'GRN-P5-USD-01')->firstOrFail();
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('supplier_id', (string) $usdSupplier->supplier_id)
-        ->set('po_id', (string) $usdPo->po_id)
-        ->set('grn_id', (string) $usdGrn->grn_id)
-        ->set('branch_id', (string) $this->branch->branch_id)
-        ->set('supplier_bill_ref', 'USD-INV-9001')
-        ->set('bill_date', '2026-12-02')
-        ->set('due_date', '2027-01-16')
-        ->set('currency_code', 'USD')
-        ->set('exchange_rate', '0.385000')
-        ->set('foreign_amount', '1000.000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $usdBill = SupplierBill::where('supplier_id', $usdSupplier->supplier_id)->firstOrFail();
+    $usdBill = SupplierBill::where('grn_id', $usdGrn->grn_id)->where('status', '!=', 'VOID')->firstOrFail();
+    expect((float) $usdBill->base_amount)->toBe(385.000);
     // Pay $400 @ 0.380000 (cash paid 152.000, settled AP 154.000 => realized FX gain 2.000 OMR)
     Livewire::actingAs($this->admin)
         ->test(SupplierBillManagement::class)

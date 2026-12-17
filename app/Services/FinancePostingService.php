@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\Branch;
 use App\Models\CashierShift;
+use App\Models\ChartOfAccount;
 use App\Models\CustomerPayment;
 use App\Models\DutyAssessment;
 use App\Models\GoodsReceiptNote;
@@ -12,6 +14,7 @@ use App\Models\RetailSale;
 use App\Models\SalesInvoice;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use Carbon\Carbon;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -338,8 +341,10 @@ class FinancePostingService
 
     /**
      * Post a customer payment against a sales invoice to the General Ledger.
+     *
+     * @param  array{source_type?: string, debit_account_id?: int|null, journal_date?: string|null, payee_name?: string|null, reference_no?: string|null, cheque_no?: string|null, cheque_date?: string|null, narration?: string|null}  $options
      */
-    public function postCustomerPayment(CustomerPayment $payment): ?JournalEntry
+    public function postCustomerPayment(CustomerPayment $payment, array $options = []): ?JournalEntry
     {
         $payment->loadMissing(['invoice.salesOrder', 'customer']);
 
@@ -356,18 +361,24 @@ class FinancePostingService
         $rawChannel = strtoupper((string) ($invoice->order_channel ?: $invoice->salesOrder?->order_channel ?: 'WHOLESALE'));
         $module = $this->mappingService->normalizeModule($rawChannel);
 
-        $journalDate = $payment->received_at ? $payment->received_at->toDateString() : now()->toDateString();
+        $journalDate = ! empty($options['journal_date'])
+            ? (string) $options['journal_date']
+            : ($payment->received_at ? $payment->received_at->toDateString() : now()->toDateString());
         $baseCode = $this->currencyService->getBaseCurrencyCode();
 
         $method = strtoupper(trim((string) ($payment->method ?: 'CASH')));
         $debitKey = $method === 'CASH' ? 'CASH' : 'BANK';
 
-        $debitAccount = $this->mappingService->account($module, $debitKey);
+        $debitAccount = ! empty($options['debit_account_id'])
+            ? ChartOfAccount::findOrFail((int) $options['debit_account_id'])
+            : $this->mappingService->account($module, $debitKey);
         $receivableAccount = $this->mappingService->account($module, 'RECEIVABLE');
 
         $ref = trim((string) ($payment->reference ?? ''));
-        $refLabel = $ref !== '' ? $ref : (string) $payment->payment_id;
-        $narration = "Payment {$refLabel} for invoice {$invoice->invoice_no}";
+        $receiptLabel = trim((string) ($payment->receipt_no ?? '')) ?: ($ref !== '' ? $ref : (string) $payment->payment_id);
+        $defaultNarration = "Payment Receipt {$receiptLabel} for invoice {$invoice->invoice_no}";
+        $narration = ! empty($options['narration']) ? trim((string) $options['narration']) : $defaultNarration;
+        $sourceType = ! empty($options['source_type']) ? strtoupper(trim((string) $options['source_type'])) : 'CUSTOMER_PAYMENT';
 
         $lines = [
             [
@@ -379,6 +390,7 @@ class FinancePostingService
             ],
             [
                 'account_id' => $receivableAccount->account_id,
+                'customer_id' => (int) $payment->customer_id,
                 'currency_code' => $baseCode,
                 'debit' => 0.0,
                 'credit' => $amount,
@@ -386,13 +398,24 @@ class FinancePostingService
             ],
         ];
 
-        return $this->postJournal([
+        $header = [
             'journal_date' => $journalDate,
             'branch_id' => $invoice->branch_id,
-            'source_type' => 'CUSTOMER_PAYMENT',
+            'source_type' => $sourceType,
             'source_id' => (int) $payment->payment_id,
+            'reference_no' => $options['reference_no'] ?? ($payment->receipt_no ?: ($ref !== '' ? $ref : null)),
             'narration' => $narration,
-        ], $lines, $payment->received_by);
+        ];
+
+        if (! empty($options['payee_name'])) {
+            $header['payee_name'] = (string) $options['payee_name'];
+        }
+        if (! empty($options['cheque_no'])) {
+            $header['cheque_no'] = (string) $options['cheque_no'];
+            $header['cheque_date'] = ! empty($options['cheque_date']) ? (string) $options['cheque_date'] : null;
+        }
+
+        return $this->postJournal($header, $lines, $payment->received_by);
     }
 
     /**
@@ -956,9 +979,202 @@ class FinancePostingService
     }
 
     /**
-     * Post a Supplier Payment (AP settlement, Cash/Bank credit, and realized FX gain/loss) to the GL.
+     * Auto-create or adjust the linked Supplier Bill from a posted GRN (idempotent; max one active bill per GRN).
+     *
+     * @return array{action: 'created'|'adjusted'|'voided'|'existing', bill: SupplierBill}|null
      */
-    public function postSupplierPayment(SupplierPayment $payment): ?JournalEntry
+    public function syncAutoSupplierBillForGrn(GoodsReceiptNote $grn, ?int $userId = null, ?string $adjustmentReason = null): ?array
+    {
+        $grn->loadMissing(['purchaseOrder.supplier', 'purchaseOrder.warehouse', 'warehouse', 'items.poItem']);
+
+        $val = $this->resolveGrnValuation($grn);
+        if ($val === null) {
+            if ($adjustmentReason !== null) {
+                $voided = $this->voidBillsForGrn((int) $grn->grn_id, (string) $grn->grn_number, $adjustmentReason, $userId);
+                if (! empty($voided)) {
+                    return ['action' => 'voided', 'bill' => $voided[0]];
+                }
+            }
+
+            return null;
+        }
+
+        $po = $grn->purchaseOrder;
+        $supplier = $po?->supplier;
+        if (! $supplier) {
+            throw new DomainException("Missing supplier on Purchase Order for GRN {$grn->grn_number}.");
+        }
+
+        $branchId = (int) ($val['branchId']
+            ?: $grn->warehouse?->branch_id
+            ?: $po?->warehouse?->branch_id
+            ?: Branch::value('branch_id')
+            ?: 1);
+
+        $billDate = $val['journalDate'];
+        $terms = max(0, (int) ($supplier->payment_terms_days ?? 0));
+        $dueDate = Carbon::parse($billDate)->addDays($terms)->toDateString();
+        $currency = $val['poCurrency'];
+        $rate = round((float) $val['rate'], 6);
+        $foreignAmount = round((float) $val['foreignTotal'], 3);
+        $baseAmount = round((float) $val['baseTotal'], 3);
+        $actorId = $userId ?? $grn->received_by;
+
+        return DB::transaction(function () use (
+            $grn,
+            $po,
+            $supplier,
+            $branchId,
+            $billDate,
+            $dueDate,
+            $currency,
+            $rate,
+            $foreignAmount,
+            $baseAmount,
+            $adjustmentReason,
+            $actorId
+        ) {
+            $existing = SupplierBill::where('grn_id', $grn->grn_id)
+                ->where('status', '!=', 'VOID')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                $unchanged = abs((float) $existing->foreign_amount - $foreignAmount) < 0.0005
+                    && abs((float) $existing->base_amount - $baseAmount) < 0.0005
+                    && strtoupper((string) $existing->currency_code) === $currency
+                    && abs((float) $existing->exchange_rate - $rate) < 0.000001
+                    && (int) $existing->branch_id === $branchId
+                    && (int) $existing->supplier_id === (int) $supplier->supplier_id;
+
+                if ($unchanged) {
+                    return ['action' => 'existing', 'bill' => $existing];
+                }
+
+                if (! $existing->isEditable() || $existing->hasActiveDebitNotes()) {
+                    throw new DomainException("Cannot adjust linked supplier bill {$existing->bill_no} because payments or debit notes already exist.");
+                }
+
+                $this->guard(
+                    fn () => $this->reverseSupplierBill($existing, $adjustmentReason ?: "GRN {$grn->grn_number} updated", $actorId),
+                    [
+                        'event' => 'supplier_bill_grn_reverse',
+                        'record_table' => 'supplier_bills',
+                        'record_id' => (int) $existing->bill_id,
+                        'bill_no' => $existing->bill_no,
+                    ]
+                );
+
+                $existing->update([
+                    'supplier_id' => (int) $supplier->supplier_id,
+                    'po_id' => $grn->po_id,
+                    'branch_id' => $branchId,
+                    'bill_date' => $billDate,
+                    'due_date' => $dueDate,
+                    'currency_code' => $currency,
+                    'exchange_rate' => $rate,
+                    'foreign_amount' => $foreignAmount,
+                    'base_amount' => $baseAmount,
+                ]);
+
+                $freshBill = $existing->fresh();
+                $this->guard(
+                    fn () => $this->postSupplierBill($freshBill),
+                    [
+                        'event' => 'supplier_bill_grn_adjust',
+                        'record_table' => 'supplier_bills',
+                        'record_id' => (int) $freshBill->bill_id,
+                        'bill_no' => $freshBill->bill_no,
+                    ]
+                );
+
+                return ['action' => 'adjusted', 'bill' => $freshBill->fresh()];
+            }
+
+            $billNo = app(DocumentSequenceService::class)->generateNumber($branchId, 'SB');
+
+            $bill = SupplierBill::create([
+                'bill_no' => $billNo,
+                'supplier_bill_ref' => (string) $grn->grn_number,
+                'supplier_id' => (int) $supplier->supplier_id,
+                'po_id' => $grn->po_id,
+                'grn_id' => (int) $grn->grn_id,
+                'branch_id' => $branchId,
+                'bill_date' => $billDate,
+                'due_date' => $dueDate,
+                'currency_code' => $currency,
+                'exchange_rate' => $rate,
+                'foreign_amount' => $foreignAmount,
+                'base_amount' => $baseAmount,
+                'paid_amount' => 0.0,
+                'debited_amount' => 0.0,
+                'paid_foreign_amount' => 0.0,
+                'status' => 'OPEN',
+                'notes' => "Auto-created from GRN {$grn->grn_number}" . ($po ? " (PO {$po->po_number})" : ''),
+                'created_by' => $actorId,
+            ]);
+
+            $this->guard(
+                fn () => $this->postSupplierBill($bill),
+                [
+                    'event' => 'supplier_bill_auto_post',
+                    'record_table' => 'supplier_bills',
+                    'record_id' => (int) $bill->bill_id,
+                    'bill_no' => $bill->bill_no,
+                ]
+            );
+
+            return ['action' => 'created', 'bill' => $bill->fresh()];
+        });
+    }
+
+    /**
+     * Void active supplier bills linked to a deleted or zeroed GRN and reverse their bill journals.
+     *
+     * @return array<int, SupplierBill>
+     */
+    public function voidBillsForGrn(int $grnId, string $grnNumber, string $reason, ?int $userId = null): array
+    {
+        $bills = SupplierBill::where('grn_id', $grnId)
+            ->where('status', '!=', 'VOID')
+            ->get();
+
+        $voided = [];
+
+        foreach ($bills as $bill) {
+            if ($bill->hasActivePayments() || $bill->hasActiveDebitNotes()) {
+                throw new DomainException("Cannot void linked bill {$bill->bill_no} for GRN {$grnNumber} because active payments or debit notes exist.");
+            }
+
+            $bill->update([
+                'status' => 'VOID',
+                'void_reason' => $reason,
+                'notes' => trim(($bill->notes ? $bill->notes . "\n" : '') . "Voided automatically: {$reason}"),
+            ]);
+
+            $fresh = $bill->fresh();
+            $this->guard(
+                fn () => $this->reverseSupplierBill($fresh, $reason, $userId),
+                [
+                    'event' => 'supplier_bill_grn_void',
+                    'record_table' => 'supplier_bills',
+                    'record_id' => (int) $fresh->bill_id,
+                    'bill_no' => $fresh->bill_no,
+                ]
+            );
+
+            $voided[] = $fresh;
+        }
+
+        return $voided;
+    }
+
+    /**
+     * Post a Supplier Payment (AP settlement, Cash/Bank credit, and realized FX gain/loss) to the GL.
+     *
+     * @param  array{source_type?: string, credit_account_id?: int|null, payee_name?: string|null, reference_no?: string|null, cheque_no?: string|null, cheque_date?: string|null, narration?: string|null}  $options
+     */
+    public function postSupplierPayment(SupplierPayment $payment, array $options = []): ?JournalEntry
     {
         if ($payment->status === 'VOID') {
             return null;
@@ -990,7 +1206,9 @@ class FinancePostingService
         $payableAccount = $this->mappingService->account('PURCHASE', 'PAYABLE');
         $method = strtoupper(trim((string) ($payment->method ?: 'CASH')));
         $creditKey = $method === 'CASH' ? 'CASH' : 'BANK';
-        $creditAccount = $this->mappingService->account('PURCHASE', $creditKey);
+        $creditAccount = ! empty($options['credit_account_id'])
+            ? ChartOfAccount::findOrFail((int) $options['credit_account_id'])
+            : $this->mappingService->account('PURCHASE', $creditKey);
 
         $billLabel = $bill?->bill_no ?: "Bill #{$payment->bill_id}";
         $refSuffix = $payment->reference ? " ({$payment->reference})" : '';
@@ -999,6 +1217,7 @@ class FinancePostingService
         $payableLine = $isForeign
             ? [
                 'account_id' => $payableAccount->account_id,
+                'supplier_id' => (int) $payment->supplier_id,
                 'currency_code' => $currency,
                 'exchange_rate' => $billRate,
                 'foreign_debit' => $foreignPaid,
@@ -1009,6 +1228,7 @@ class FinancePostingService
             ]
             : [
                 'account_id' => $payableAccount->account_id,
+                'supplier_id' => (int) $payment->supplier_id,
                 'currency_code' => $baseCode,
                 'debit' => $settledBase,
                 'credit' => 0.0,
@@ -1047,13 +1267,28 @@ class FinancePostingService
             }
         }
 
-        return $this->postJournal([
+        $sourceType = ! empty($options['source_type']) ? strtoupper(trim((string) $options['source_type'])) : 'SUPPLIER_PAYMENT';
+        $defaultNarration = "Supplier payment {$payment->payment_no} for {$billLabel}{$refSuffix}";
+        $header = [
             'journal_date' => $journalDate,
             'branch_id' => $payment->branch_id ?: $bill?->branch_id,
-            'source_type' => 'SUPPLIER_PAYMENT',
+            'source_type' => $sourceType,
             'source_id' => (int) $payment->payment_id,
-            'narration' => "Supplier payment {$payment->payment_no} for {$billLabel}{$refSuffix}",
-        ], $lines, $payment->paid_by);
+            'narration' => ! empty($options['narration']) ? trim((string) $options['narration']) : $defaultNarration,
+        ];
+
+        if (! empty($options['payee_name'])) {
+            $header['payee_name'] = (string) $options['payee_name'];
+        }
+        if (! empty($options['reference_no'])) {
+            $header['reference_no'] = (string) $options['reference_no'];
+        }
+        if (! empty($options['cheque_no'])) {
+            $header['cheque_no'] = (string) $options['cheque_no'];
+            $header['cheque_date'] = ! empty($options['cheque_date']) ? (string) $options['cheque_date'] : null;
+        }
+
+        return $this->postJournal($header, $lines, $payment->paid_by);
     }
 
     /**

@@ -241,24 +241,12 @@
 <div class="lnc">
 
     {{-- ===== Header ===== --}}
-    <table class="lnc-head box">
-        <tr>
-            <td>
-                <div class="lnc-co-name">{{ $co['name'] }}</div>
-                <div class="lnc-co-line">{{ $co['address'] }}</div>
-                <div class="lnc-co-line">VAT No: {{ $co['vat_no'] }}</div>
-                @if($co['phone'])<div class="lnc-co-line">Phone: {{ $co['phone'] }}</div>@endif
-                @if($co['email'])<div class="lnc-co-line">Email: {{ $co['email'] }}</div>@endif
-            </td>
-            <td class="lnc-logo" style="width: 190px;">
-                @if($logoUrl)
-                    <img src="{{ $logoUrl }}" alt="" onerror="this.style.display='none'">
-                @endif
-            </td>
-        </tr>
-    </table>
-
-    <div class="lnc-title">WHOLESALE QUOTATION</div>
+    @include('partials.pdf-document-header', [
+        'useLncClasses' => true,
+        'co' => $co,
+        'logoUrl' => $logoUrl,
+        'docTitle' => 'WHOLESALE QUOTATION',
+    ])
 
     {{-- ===== Meta grid ===== --}}
     <table class="lnc-meta">
@@ -359,26 +347,12 @@
     </table>
 
     {{-- ===== Other Charges (directly after items) ===== --}}
-    @if($packingCharge > 0)
-    <table class="lnc-items" style="border-top: 0; margin-top: -1px;">
-        <thead>
-            <tr>
-                <th colspan="5" style="text-align: left; background: #E5E5E5; padding: 3px 6px;">Other Charges</th>
-                <th style="width: 36px;">per</th>
-                <th style="width: 52px;">VAT Rate</th>
-                <th style="width: 70px;">Amount</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td colspan="5" class="b">Packing charge</td>
-                <td class="c">LS</td>
-                <td class="c num">{{ number_format($packingVatRate, 1) }}%</td>
-                <td class="r num">{{ number_format($packingCharge, 3) }}</td>
-            </tr>
-        </tbody>
-    </table>
-    @endif
+    @include('sales.wholesale.print.partials.other-charges', [
+        'items' => $quotation->items,
+        'packingCharge' => $packingCharge,
+        'packingVatRate' => $packingVatRate,
+        'isPackingManual' => (bool) ($quotation->is_packing_manual ?? false),
+    ])
 
     {{-- ===== Words + tax summary | totals ===== --}}
     <table class="lnc-sum">

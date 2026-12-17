@@ -1,5 +1,14 @@
 @extends('finance.pdf.layout')
 
+@section('pdf_header')
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title,
+        'docSubtitle' => 'As of ' . $asOfDate,
+    ])
+@endsection
+
 @section('content')
     <table class="meta-box">
         <tr>
@@ -45,6 +54,7 @@
                 <th class="r">Days overdue</th>
                 <th class="r">Total</th>
                 <th class="r">Paid</th>
+                <th class="r">Credited</th>
                 <th class="r">Balance</th>
                 <th>Status</th>
             </tr>
@@ -58,12 +68,13 @@
                     <td class="r {{ $inv['days_overdue'] > 0 ? 'overdue' : '' }}">{{ $inv['days_overdue'] }}</td>
                     <td class="r mono">{{ number_format((float) $inv['grand_total'], 3) }}</td>
                     <td class="r mono credit">{{ number_format((float) $inv['amount_paid'], 3) }}</td>
+                    <td class="r mono">{{ number_format((float) ($inv['credited_amount'] ?? 0), 3) }}</td>
                     <td class="r mono"><strong>{{ number_format((float) $inv['balance'], 3) }}</strong></td>
                     <td>{{ str_replace('_', ' ', $inv['status']) }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" class="empty-row">No outstanding invoices for this customer.</td>
+                    <td colspan="9" class="empty-row">No outstanding invoices for this customer.</td>
                 </tr>
             @endforelse
         </tbody>
@@ -73,6 +84,7 @@
                     <td colspan="4" class="r">Totals</td>
                     <td class="r mono">{{ number_format((float) $totals['grand_total'], 3) }}</td>
                     <td class="r mono credit">{{ number_format((float) $totals['amount_paid'], 3) }}</td>
+                    <td class="r mono">{{ number_format((float) ($totals['credited_amount'] ?? 0), 3) }}</td>
                     <td class="r mono">{{ number_format((float) $totals['balance'], 3) }}</td>
                     <td></td>
                 </tr>

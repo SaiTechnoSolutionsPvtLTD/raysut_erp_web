@@ -26,6 +26,7 @@ class ChartOfAccount extends Model
         'account_group_id',
         'parent_account_id',
         'is_group',
+        'cost_nature',
         'is_active',
         'is_system',
     ];

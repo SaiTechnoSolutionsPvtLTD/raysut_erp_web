@@ -476,18 +476,16 @@ test('supplier ledger OMR balance equals PURCHASE PAYABLE GL balance for supplie
 
     $grn = GoodsReceiptNote::where('grn_number', 'GRN-APL-GL-01')->firstOrFail();
 
-    // 2. GRN-linked Supplier Bill for $1,000 at higher invoice rate 0.390 => 390.000 OMR (variance +5.000 posted to 2110)
-    $grnBill = createBillForApLedger($this->supplierUsd, $this->branchA, $this->admin, [
-        'bill_no' => 'SB-APL-GRN-01',
-        'po_id' => $po->po_id,
-        'grn_id' => $grn->grn_id,
-        'bill_date' => '2026-12-01',
-        'due_date' => '2026-12-31',
-        'currency_code' => 'USD',
+    // 2. Auto-created GRN-linked Supplier Bill for $1,000 adjusted to higher invoice rate 0.390 => 390.000 OMR (variance +5.000 posted to 2110)
+    $grnBill = SupplierBill::where('grn_id', $grn->grn_id)
+        ->where('status', '!=', 'VOID')
+        ->firstOrFail();
+    $grnBill->update([
         'exchange_rate' => 0.390000,
-        'foreign_amount' => 1000.000,
         'base_amount' => 390.000,
     ]);
+    $grnBill = $grnBill->fresh();
+    app(FinancePostingService::class)->postSupplierBill($grnBill);
 
     // 3. Standalone USD Supplier Bill ($500 @ 0.385 = 192.500 OMR)
     createBillForApLedger($this->supplierUsd, $this->branchA, $this->admin, [
@@ -569,4 +567,88 @@ test('supplier ledger OMR balance equals PURCHASE PAYABLE GL balance for supplie
     expect($subledgerBalance)->toBe(426.500)
         ->and($statement['closing_balance'])->toBe(426.500)
         ->and(round((float) $glPayable, 3))->toBe($subledgerBalance);
+});
+
+test('AP Ageing Detail tab replaces Export CSV with PDF and Excel exports matching detail bills', function () {
+    $b1 = createBillForApLedger($this->supplierOmr, $this->branchA, $this->admin, [
+        'bill_date' => '2026-11-01',
+        'due_date' => '2026-11-20',
+        'foreign_amount' => 120.000,
+        'base_amount' => 120.000,
+    ]);
+    $b2 = createBillForApLedger($this->supplierUsd, $this->branchA, $this->admin, [
+        'bill_date' => '2026-12-01',
+        'due_date' => '2026-12-31',
+        'foreign_amount' => 500.000,
+        'exchange_rate' => 0.385000,
+        'base_amount' => 192.500,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(ApAgeingReport::class)
+        ->call('setTab', 'detail')
+        ->set('as_of_date', '2026-12-02')
+        ->assertSee($b1->bill_no)
+        ->assertSee($b2->bill_no)
+        ->assertSee('Export PDF')
+        ->assertSee('Export Excel')
+        ->assertDontSee('Export CSV');
+
+    $pdfRes = $this->actingAs($this->admin)
+        ->get(route('finance.ap-ageing.pdf', ['tab' => 'detail', 'as_of_date' => '2026-12-02']));
+    $pdfRes->assertOk()->assertHeader('content-type', 'application/pdf');
+    expect($pdfRes->getContent())->toStartWith('%PDF-');
+
+    $excelRes = $this->actingAs($this->admin)
+        ->get(route('finance.ap-ageing.excel', ['tab' => 'detail', 'as_of_date' => '2026-12-02']));
+    $excelRes->assertOk()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $tmp = tempnam(sys_get_temp_dir(), 'ap_ageing_det_');
+    file_put_contents($tmp, $excelRes->getFile() ? file_get_contents($excelRes->getFile()->getPathname()) : $excelRes->getContent());
+    $wb = IOFactory::load($tmp);
+    @unlink($tmp);
+
+    $sheet = $wb->getSheet(0);
+    expect($sheet->getTitle())->toBe('AP Ageing Detail')
+        ->and($sheet->getCell('A6')->getValue())->toBe($b1->bill_no)
+        ->and($sheet->getCell('A7')->getValue())->toBe($b2->bill_no)
+        ->and($sheet->getCell('A8')->getValue())->toBe('Totals')
+        ->and(round((float) $sheet->getCell('L8')->getValue(), 3))->toBe(312.500);
+});
+
+test('SupplierLedger defaults to DESC order and toggles ASC/DESC while preserving running balance', function () {
+    $bOld = createBillForApLedger($this->supplierOmr, $this->branchA, $this->admin, [
+        'bill_date' => '2026-12-01',
+        'due_date' => '2026-12-31',
+        'foreign_amount' => 100.000,
+        'base_amount' => 100.000,
+    ]);
+    $bNew = createBillForApLedger($this->supplierOmr, $this->branchA, $this->admin, [
+        'bill_date' => '2026-12-02',
+        'due_date' => '2027-01-01',
+        'foreign_amount' => 50.000,
+        'base_amount' => 50.000,
+    ]);
+
+    Livewire::actingAs($this->admin)
+        ->test(SupplierLedger::class)
+        ->call('selectSupplier', $this->supplierOmr->supplier_id)
+        ->assertSet('sortDirection', 'desc')
+        ->assertViewHas('statement', function ($stmt) use ($bOld, $bNew) {
+            $rows = $stmt['rows']->values();
+            return $rows->count() === 2
+                && $rows[0]['reference'] === $bNew->bill_no
+                && round((float) $rows[0]['running_balance'], 3) === 150.000
+                && $rows[1]['reference'] === $bOld->bill_no
+                && round((float) $rows[1]['running_balance'], 3) === 100.000;
+        })
+        ->call('setSortDirection', 'asc')
+        ->assertSet('sortDirection', 'asc')
+        ->assertViewHas('statement', function ($stmt) use ($bOld, $bNew) {
+            $rows = $stmt['rows']->values();
+            return $rows->count() === 2
+                && $rows[0]['reference'] === $bOld->bill_no
+                && $rows[1]['reference'] === $bNew->bill_no;
+        });
 });

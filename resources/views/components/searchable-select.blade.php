@@ -1,7 +1,7 @@
 @props([
     'options' => [],
     'placeholder' => 'Select Product...',
-    'emptyText' => 'No matching products',
+    'emptyText' => 'No matching results',
     'disabled' => false,
     'clearable' => true,
     'maxResults' => 50,
@@ -131,6 +131,17 @@
 
          syncFromNative() {
              if (this.$refs.nativeSelect) {
+                 this.disabled = !!this.$refs.nativeSelect.disabled;
+                 if (!this.remote) {
+                     this.options = Array.from(this.$refs.nativeSelect.options)
+                         .filter(o => String(o.value) !== '')
+                         .map(o => ({
+                             id: String(o.value),
+                             label: (o.textContent || '').trim(),
+                             sublabel: o.dataset.sublabel || null,
+                             keywords: o.dataset.keywords || null,
+                         }));
+                 }
                  const val = this.$refs.nativeSelect.value;
                  if (val !== this.selectedId) {
                      this.selectedId = (val !== null && val !== undefined) ? String(val) : '';
@@ -369,7 +380,10 @@
             <option value="{{ $currentValue }}" selected>{{ $selectedLabel }}</option>
         @else
             @foreach($formattedOptions as $opt)
-                <option value="{{ $opt['id'] }}" @selected((string)($currentValue ?? '') === (string)$opt['id'])>
+                <option value="{{ $opt['id'] }}"
+                        data-sublabel="{{ $opt['sublabel'] ?? '' }}"
+                        data-keywords="{{ $opt['keywords'] ?? '' }}"
+                        @selected((string)($currentValue ?? '') === (string)$opt['id'])>
                     {{ $opt['label'] }}
                 </option>
             @endforeach

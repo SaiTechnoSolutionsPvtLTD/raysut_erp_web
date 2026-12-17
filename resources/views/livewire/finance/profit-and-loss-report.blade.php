@@ -163,10 +163,10 @@
 
         // ---------- Statement sections ----------
         $sections = [
-            ['key' => 'income_groups', 'tab' => 'income', 'title' => 'Income',                 'total' => 'Total income',                  'amt' => 'income', 'pct' => 'income_pct', 'color' => $C['income']],
-            ['key' => 'cogs_groups',   'tab' => 'cogs',   'title' => 'Cost of sales',          'total' => 'Total cost of sales',           'amt' => 'cogs',   'pct' => 'cogs_pct',   'color' => $C['cogs'],  'after' => 'gp'],
-            ['key' => 'opex_groups',   'tab' => 'opex',   'title' => 'Operating expenses',     'total' => 'Total operating expenses',      'amt' => 'opex',   'pct' => 'opex_pct',   'color' => $C['opex']],
-            ['key' => 'other_groups',  'tab' => 'other',  'title' => 'Other income / (expense)', 'total' => 'Total other income / (expense)', 'amt' => 'other', 'pct' => 'other_pct', 'color' => $C['other']],
+            ['key' => 'cogs_groups',   'tab' => 'cogs',   'title' => 'Direct costs',            'total' => 'Total direct costs',            'amt' => 'direct_costs',   'pct' => 'direct_costs_pct',   'color' => $C['cogs']],
+            ['key' => 'opex_groups',   'tab' => 'opex',   'title' => 'Indirect costs',          'total' => 'Total indirect costs',          'amt' => 'indirect_costs', 'pct' => 'indirect_costs_pct', 'color' => $C['opex']],
+            ['key' => 'income_groups', 'tab' => 'income', 'title' => 'Sales & operating income','total' => 'Total operating income',        'amt' => 'income',         'pct' => 'income_pct',         'color' => $C['income']],
+            ['key' => 'other_groups',  'tab' => 'other',  'title' => 'Other income',            'total' => 'Total other income',            'amt' => 'other',          'pct' => 'other_pct',          'color' => $C['other']],
         ];
         $tabCounts = [];
         foreach ($sections as $sec) {
@@ -204,7 +204,9 @@
         .pnl-ghost svg { width: .8rem; height: .8rem; }
         .pnl-btn { display: inline-flex; align-items: center; gap: .4rem; height: 2.4rem; padding: 0 1rem; border: 1px solid var(--red); border-radius: .6rem; background: var(--red); font-size: .75rem; font-weight: 700; color: #fff; text-decoration: none; cursor: pointer; transition: filter .15s ease; }
         .pnl-btn:hover { filter: brightness(.93); }
-        .pnl-btn svg { width: .85rem; height: .85rem; }
+        .pnl-btn-excel { display: inline-flex; align-items: center; gap: .4rem; height: 2.4rem; padding: 0 1rem; border: 1px solid #047857; border-radius: .6rem; background: #047857; font-size: .75rem; font-weight: 700; color: #fff; text-decoration: none; cursor: pointer; transition: filter .15s ease; }
+        .pnl-btn-excel:hover { filter: brightness(.93); }
+        .pnl-btn svg, .pnl-btn-excel svg { width: .85rem; height: .85rem; }
         .pnl-err { padding: .85rem 1rem; border-radius: .75rem; border: 1px solid #fecdd3; background: #fff1f2; color: #be123c; font-size: .82rem; font-weight: 700; }
 
         /* ---------- Hero (light) ---------- */
@@ -271,9 +273,26 @@
         .pnl-sk a:hover .nm { fill: var(--red); text-decoration: underline; }
 
         /* ---------- Main ---------- */
-        .pnl-main { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-        @media (max-width: 1100px) { .pnl-main { grid-template-columns: 1fr; } }
-        .pnl-rail { display: flex; flex-direction: column; gap: 1rem; }
+        .pnl-main { display: flex; flex-direction: column; gap: 1rem; }
+        .pnl-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+        @media (max-width: 960px) { .pnl-rail { grid-template-columns: 1fr; } }
+
+        /* T-Format Grid */
+        .pnl-t-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+        .pnl-t-band.is-head { background: #0f172a; color: #fff; }
+        .pnl-t-band.is-head .pnl-t-col { padding: .65rem 1rem; font-size: .74rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; display: flex; align-items: center; justify-content: space-between; }
+        .pnl-t-band.is-grand { background: #f1f5f9; border-top: 2px solid var(--ink); border-bottom: 0; }
+        .pnl-t-band.is-grand .pnl-t-col { padding: .9rem 1rem; font-size: .84rem; font-weight: 800; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+        .pnl-t-col { display: flex; flex-direction: column; min-width: 0; }
+        .pnl-t-col.is-left { border-right: 2px solid var(--ink); }
+        .pnl-t-col .pnl-t-grow { flex: 1 1 auto; }
+        @media (max-width: 960px) {
+            .pnl-t-band { grid-template-columns: 1fr; }
+            .pnl-t-col.is-left { border-right: 0; border-bottom: 2px solid var(--ink); }
+        }
+        .pnl-table tr.carry td { background: #ecfdf5; font-weight: 800; color: #047857; border-top: 1px solid #a7f3d0; border-bottom: 1px solid #a7f3d0; }
+        .pnl-table tr.carry-loss td { background: #fff1f2; font-weight: 800; color: #be123c; border-top: 1px solid #fecdd3; border-bottom: 1px solid #fecdd3; }
+        .pnl-table tr.bal-sub td { background: #f8fafc; font-weight: 800; color: var(--ink); border-top: 1.5px solid #94a3b8; border-bottom: 1px solid var(--line); }
 
         /* rings */
         .pnl-rings { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; justify-content: center; }
@@ -342,6 +361,30 @@
         .pnl-empty h3 { margin: 0; font-size: 1rem; font-weight: 800; }
         .pnl-empty p { margin: .35rem auto 0; max-width: 28rem; font-size: .78rem; color: var(--muted); font-weight: 500; }
 
+        /* ---------- T-Format refresh ---------- */
+        .pnl .pnl-t-band.is-head { background: #fff; color: var(--ink); border-bottom: 1px solid #cbd5e1; }
+        .pnl .pnl-t-band.is-head .pnl-t-col { flex-direction: row; justify-content: flex-start; align-items: center; gap: .55rem; padding: .8rem 1rem; font-size: .72rem; }
+        .pnl .pnl-t-band.is-head .pnl-t-col::before { content: ""; width: .55rem; height: .55rem; border-radius: 3px; background: #e11d48; }
+        .pnl .pnl-t-band.is-head .pnl-t-col:not(.is-left)::before { background: #2563eb; }
+        .pnl .pnl-t-band.is-head span:last-child { display: none; }
+        .pnl .pnl-t-col.is-left { border-right: 1px solid #cbd5e1; }
+        .pnl .pnl-table th { padding: .5rem 1rem; font-size: .6rem; background: var(--soft); }
+        .pnl .pnl-table tr.sec td { background: #fff; box-shadow: none; border-top: 0; border-bottom: 2px solid color-mix(in srgb, var(--c) 45%, #fff); color: color-mix(in srgb, var(--c) 75%, #0f172a); padding: 1.1rem 1rem .45rem; font-size: .66rem; }
+        .pnl .pnl-table td { padding-top: .5rem; padding-bottom: .5rem; }
+        .pnl .pnl-table tr.grp { background: #fff; }
+        .pnl .pnl-table tr.grp:hover, .pnl .pnl-table tr.acc:hover { background: var(--soft); }
+        .pnl .pnl-table .pnl-ref { background: transparent; border: 0; padding: 0; font-weight: 600; color: var(--muted); }
+        .pnl .pnl-table tr.acc .num { font-weight: 500; }
+        .pnl .pnl-table tr.subtot td { border-top: 1px solid #cbd5e1; font-weight: 700; }
+        .pnl .pnl-table tr.carry td, .pnl .pnl-table tr.carry-loss td { font-size: .82rem; padding-top: .7rem; padding-bottom: .7rem; }
+        .pnl .pnl-table tr.bal-sub td { background: #fff; border-top: 1px solid var(--ink); border-bottom: 3px double var(--ink); }
+        .pnl .pnl-t-band.is-grand { background: #f1f5f9; border-top: 0; }
+        .pnl .pnl-t-band.is-grand .pnl-t-col { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 1rem; font-size: .75rem; letter-spacing: .05em; }
+        .pnl .pnl-t-band.is-grand .pnl-mono { font-size: 1.05rem; letter-spacing: 0; white-space: nowrap; }
+        @media (max-width: 960px) {
+            .pnl .pnl-t-col.is-left { border-right: 0; border-bottom: 1px solid #cbd5e1; }
+        }
+
         @media (prefers-reduced-motion: reduce) { .pnl *, .pnl *::before, .pnl *::after { animation: none !important; transition: none !important; } }
     </style>
 
@@ -382,15 +425,15 @@
                     ], fn ($v) => $v !== null && $v !== '');
                 @endphp
 
-                <a href="{{ route('finance.reports.profit-loss.print', $printQuery) }}" target="_blank" rel="noopener" class="pnl-ghost">
-                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
-                    <span>Print (A4)</span>
+                <a href="{{ route('finance.reports.profit-loss.pdf', $printQuery) }}" target="_blank" rel="noopener" class="pnl-btn">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    <span>Export PDF</span>
                 </a>
 
-                <button wire:click="exportCsv" type="button" class="pnl-btn">
+                <a href="{{ route('finance.reports.profit-loss.excel', $printQuery) }}" class="pnl-btn-excel">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    <span>Export CSV</span>
-                </button>
+                    <span>Export Excel</span>
+                </a>
             @endif
         </div>
     </div>
@@ -511,14 +554,14 @@
             </div>
         @endif
 
-        {{-- ============ Statement + side rail ============ --}}
+        {{-- ============ Statement (T-Format) + side rail ============ --}}
         <div class="pnl-main">
 
             <div class="pnl-panel" x-ref="stmt">
                 <div class="pnl-panel-head">
                     <div>
-                        <h3 class="font-heading">Statement</h3>
-                        <p>Pick a section, search an account, or click a group to fold it. Click an account to open its ledger.</p>
+                        <h3 class="font-heading">Trading &amp; Profit &amp; Loss Account (T-Format)</h3>
+                        <p>Expenses on the left (Direct Costs, Gross Profit c/d, Indirect Costs, Net Profit) balanced against Income on the right (Sales &amp; Other Income, Net Loss). Click any account to open its ledger.</p>
                     </div>
                 </div>
 
@@ -542,82 +585,331 @@
                 </div>
 
                 <div class="pnl-scroll">
-                    <table class="pnl-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 6.5rem">Code</th>
-                                <th>Particulars</th>
-                                <th class="r">Amount (OMR)</th>
-                                <th class="r">% of income</th>
-                            </tr>
-                        </thead>
+                    {{-- T-Format Side Headers --}}
+                    <div class="pnl-t-band is-head">
+                        <div class="pnl-t-col is-left">
+                            <span>EXPENSES (Debit)</span>
+                            <span style="font-size: .64rem; opacity: .75;">OMR</span>
+                        </div>
+                        <div class="pnl-t-col">
+                            <span>INCOME (Credit)</span>
+                            <span style="font-size: .64rem; opacity: .75;">OMR</span>
+                        </div>
+                    </div>
 
-                        @foreach($sections as $sec)
-                            <tbody style="--c: {{ $sec['color'] }}" x-show="tab === 'all' || tab === '{{ $sec['tab'] }}'">
-                                <tr class="sec"><td colspan="4">{{ $sec['title'] }}</td></tr>
-                            </tbody>
-
-                            @forelse($report[$sec['key']] as $g)
-                                @php
-                                    $gTotal = isset($g['subtotal']) ? (float) $g['subtotal'] : collect($g['accounts'])->sum(fn ($a) => (float) $a['amount']);
-                                    $gPct = $g['pct_of_income'] ?? null;
-                                @endphp
-                                <tbody style="--c: {{ $sec['color'] }}" x-data="{ open: true }" x-show="tab === 'all' || tab === '{{ $sec['tab'] }}'" @pnl-toggle.window="open = $event.detail.open">
-                                    <tr class="grp" @click="open = !open">
-                                        <td class="pnl-mono">{{ $g['group_code'] }}</td>
-                                        <td><span class="chev" :class="open ? 'is-open' : ''">&#9656;</span>{{ $g['group_name'] }}</td>
-                                        <td class="r num {{ $gTotal < 0 ? 'neg' : '' }}">{{ number_format($gTotal, 3) }}</td>
-                                        <td class="r num">{{ $gPct !== null ? number_format((float) $gPct, 2) . '%' : '' }}</td>
-                                    </tr>
-                                    @foreach($g['accounts'] as $a)
-                                        <tr class="acc"
-                                            data-s="{{ strtolower($a['account_code'] . ' ' . $a['account_name']) }}"
-                                            x-show="(open || q !== '') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
-                                            <td><span class="pnl-ref">{{ $a['account_code'] }}</span></td>
-                                            <td><a href="{{ $glUrl($a) }}" class="pnl-link">{{ $a['account_name'] }}</a></td>
-                                            <td class="r num {{ (float) $a['amount'] < 0 ? 'neg' : '' }}">{{ number_format((float) $a['amount'], 3) }}</td>
-                                            <td class="r">
-                                                <div class="pnl-pct">
-                                                    <div class="mini"><i style="width: {{ min(100, abs((float) $a['pct_of_income'])) }}%"></i></div>
-                                                    <span>{{ number_format((float) $a['pct_of_income'], 2) }}%</span>
-                                                </div>
-                                            </td>
+                    {{-- Tier 1: Trading Account (Direct Costs + Gross Profit c/d vs Sales & Operating Income) --}}
+                    <div class="pnl-t-band" x-show="tab === 'all' || tab === 'cogs' || tab === 'income'">
+                        {{-- LEFT: Direct Costs + Gross Profit c/d --}}
+                        <div class="pnl-t-col is-left">
+                            <div class="pnl-t-grow" x-show="tab === 'all' || tab === 'cogs'">
+                                <table class="pnl-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 5.5rem">Code</th>
+                                            <th>Particulars</th>
+                                            <th class="r">Amount (OMR)</th>
+                                            <th class="r">% Inc.</th>
                                         </tr>
-                                    @endforeach
-                                </tbody>
-                            @empty
-                                <tbody x-show="tab === 'all' || tab === '{{ $sec['tab'] }}'">
-                                    <tr><td colspan="4" style="text-align: center; color: var(--faint); padding: 1.25rem;">No accounts in this section.</td></tr>
-                                </tbody>
-                            @endforelse
-
-                            <tbody x-show="tab === 'all' || tab === '{{ $sec['tab'] }}'">
-                                <tr class="subtot">
-                                    <td></td>
-                                    <td>{{ $sec['total'] }}</td>
-                                    <td class="r num {{ (float) $t[$sec['amt']] < 0 ? 'neg' : '' }}">{{ number_format((float) $t[$sec['amt']], 3) }}</td>
-                                    <td class="r num">{{ number_format((float) $t[$sec['pct']], 2) }}%</td>
-                                </tr>
-                                @if(($sec['after'] ?? null) === 'gp')
-                                    <tr class="hl">
-                                        <td></td>
-                                        <td>GROSS PROFIT</td>
-                                        <td class="r num" style="color: inherit">{{ number_format($gp, 3) }}</td>
-                                        <td class="r num" style="color: inherit">{{ number_format($gpPct, 2) }}%</td>
+                                    </thead>
+                                    <tbody style="--c: {{ $C['cogs'] }}">
+                                        <tr class="sec"><td colspan="4">Direct Costs (Cost of Sales)</td></tr>
+                                    </tbody>
+                                    @forelse($report['direct_costs']['groups'] as $g)
+                                        @php
+                                            $gTotal = (float) $g['subtotal'];
+                                            $gPct = $g['pct_of_income'] ?? null;
+                                        @endphp
+                                        <tbody style="--c: {{ $C['cogs'] }}" x-data="{ open: true }" @pnl-toggle.window="open = $event.detail.open">
+                                            <tr class="grp" @click="open = !open">
+                                                <td class="pnl-mono">{{ $g['group_code'] }}</td>
+                                                <td><span class="chev" :class="open ? 'is-open' : ''">&#9656;</span>{{ $g['group_name'] }}</td>
+                                                <td class="r num {{ $gTotal < 0 ? 'neg' : '' }}">{{ number_format($gTotal, 3) }}</td>
+                                                <td class="r num">{{ $gPct !== null ? number_format((float) $gPct, 2) . '%' : '' }}</td>
+                                            </tr>
+                                            @foreach($g['accounts'] as $a)
+                                                <tr class="acc" data-s="{{ strtolower($a['account_code'] . ' ' . $a['account_name']) }}" x-show="(open || q !== '') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
+                                                    <td><span class="pnl-ref">{{ $a['account_code'] }}</span></td>
+                                                    <td><a href="{{ $glUrl($a) }}" class="pnl-link">{{ $a['account_name'] }}</a></td>
+                                                    <td class="r num {{ (float) $a['amount'] < 0 ? 'neg' : '' }}">{{ number_format((float) $a['amount'], 3) }}</td>
+                                                    <td class="r">
+                                                        <div class="pnl-pct">
+                                                            <div class="mini"><i style="width: {{ min(100, abs((float) $a['pct_of_income'])) }}%"></i></div>
+                                                            <span>{{ number_format((float) $a['pct_of_income'], 2) }}%</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    @empty
+                                        <tbody><tr><td colspan="4" style="text-align: center; color: var(--faint); padding: 1rem;">No direct costs recorded.</td></tr></tbody>
+                                    @endforelse
+                                    <tbody>
+                                        <tr class="subtot">
+                                            <td></td>
+                                            <td>Total Direct Costs</td>
+                                            <td class="r num">{{ number_format($cogs, 3) }}</td>
+                                            <td class="r num">{{ number_format((float) $t['direct_costs_pct'], 2) }}%</td>
+                                        </tr>
+                                        @if($gp >= 0)
+                                            <tr class="carry">
+                                                <td></td>
+                                                <td>Gross Profit c/d</td>
+                                                <td class="r num" style="color: inherit">{{ number_format($gp, 3) }}</td>
+                                                <td class="r num" style="color: inherit">{{ number_format($gpPct, 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                </table>
+                            </div>
+                            <table class="pnl-table" x-show="tab === 'all'">
+                                <tbody>
+                                    <tr class="bal-sub">
+                                        <td>Trading Total</td>
+                                        <td class="r num" style="width: 8rem">{{ number_format((float) $t['trading_side_total'], 3) }}</td>
+                                        <td style="width: 5.5rem"></td>
                                     </tr>
-                                @endif
-                            </tbody>
-                        @endforeach
+                                </tbody>
+                            </table>
+                        </div>
 
-                        <tfoot>
-                            <tr>
-                                <td></td>
-                                <td>NET PROFIT / (LOSS)</td>
-                                <td class="r {{ $net < 0 ? 'loss' : 'gain' }}"><span class="num">{{ number_format($net, 3) }}</span></td>
-                                <td class="r {{ $net < 0 ? 'loss' : 'gain' }}"><span class="num">{{ number_format($netPct, 2) }}%</span></td>
-                            </tr>
-                        </tfoot>
-                    </table>
+                        {{-- RIGHT: Sales & Operating Income (+ Gross Loss c/d if < 0) --}}
+                        <div class="pnl-t-col">
+                            <div class="pnl-t-grow" x-show="tab === 'all' || tab === 'income'">
+                                <table class="pnl-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 5.5rem">Code</th>
+                                            <th>Particulars</th>
+                                            <th class="r">Amount (OMR)</th>
+                                            <th class="r">% Inc.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody style="--c: {{ $C['income'] }}">
+                                        <tr class="sec"><td colspan="4">Sales &amp; Operating Income</td></tr>
+                                    </tbody>
+                                    @forelse($report['income']['operating_groups'] as $g)
+                                        @php
+                                            $gTotal = (float) $g['subtotal'];
+                                            $gPct = $g['pct_of_income'] ?? null;
+                                        @endphp
+                                        <tbody style="--c: {{ $C['income'] }}" x-data="{ open: true }" @pnl-toggle.window="open = $event.detail.open">
+                                            <tr class="grp" @click="open = !open">
+                                                <td class="pnl-mono">{{ $g['group_code'] }}</td>
+                                                <td><span class="chev" :class="open ? 'is-open' : ''">&#9656;</span>{{ $g['group_name'] }}</td>
+                                                <td class="r num {{ $gTotal < 0 ? 'neg' : '' }}">{{ number_format($gTotal, 3) }}</td>
+                                                <td class="r num">{{ $gPct !== null ? number_format((float) $gPct, 2) . '%' : '' }}</td>
+                                            </tr>
+                                            @foreach($g['accounts'] as $a)
+                                                <tr class="acc" data-s="{{ strtolower($a['account_code'] . ' ' . $a['account_name']) }}" x-show="(open || q !== '') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
+                                                    <td><span class="pnl-ref">{{ $a['account_code'] }}</span></td>
+                                                    <td><a href="{{ $glUrl($a) }}" class="pnl-link">{{ $a['account_name'] }}</a></td>
+                                                    <td class="r num {{ (float) $a['amount'] < 0 ? 'neg' : '' }}">{{ number_format((float) $a['amount'], 3) }}</td>
+                                                    <td class="r">
+                                                        <div class="pnl-pct">
+                                                            <div class="mini"><i style="width: {{ min(100, abs((float) $a['pct_of_income'])) }}%"></i></div>
+                                                            <span>{{ number_format((float) $a['pct_of_income'], 2) }}%</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    @empty
+                                        <tbody><tr><td colspan="4" style="text-align: center; color: var(--faint); padding: 1rem;">No operating income recorded.</td></tr></tbody>
+                                    @endforelse
+                                    <tbody>
+                                        <tr class="subtot">
+                                            <td></td>
+                                            <td>Total Sales &amp; Operating Income</td>
+                                            <td class="r num">{{ number_format($inc, 3) }}</td>
+                                            <td class="r num">{{ number_format((float) $t['income_pct'], 2) }}%</td>
+                                        </tr>
+                                        @if($gp < 0)
+                                            <tr class="carry-loss">
+                                                <td></td>
+                                                <td>Gross Loss c/d</td>
+                                                <td class="r num" style="color: inherit">{{ number_format(abs($gp), 3) }}</td>
+                                                <td class="r num" style="color: inherit">{{ number_format(abs($gpPct), 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                </table>
+                            </div>
+                            <table class="pnl-table" x-show="tab === 'all'">
+                                <tbody>
+                                    <tr class="bal-sub">
+                                        <td>Trading Total</td>
+                                        <td class="r num" style="width: 8rem">{{ number_format((float) $t['trading_side_total'], 3) }}</td>
+                                        <td style="width: 5.5rem"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {{-- Tier 2: Profit & Loss Account (Indirect Costs + Net Profit vs Gross Profit b/d + Other Income + Net Loss) --}}
+                    <div class="pnl-t-band" x-show="tab === 'all' || tab === 'opex' || tab === 'other'">
+                        {{-- LEFT: Gross Loss b/d (if < 0) + Indirect Costs + Net Profit (if >= 0) --}}
+                        <div class="pnl-t-col is-left">
+                            <div class="pnl-t-grow" x-show="tab === 'all' || tab === 'opex'">
+                                <table class="pnl-table">
+                                    <tbody>
+                                        @if($gp < 0)
+                                            <tr class="carry-loss">
+                                                <td style="width: 5.5rem"></td>
+                                                <td>Gross Loss b/d</td>
+                                                <td class="r num" style="color: inherit">{{ number_format(abs($gp), 3) }}</td>
+                                                <td class="r num" style="color: inherit; width: 6rem">{{ number_format(abs($gpPct), 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                    <tbody style="--c: {{ $C['opex'] }}">
+                                        <tr class="sec"><td colspan="4">Indirect Costs (Operating &amp; Overheads)</td></tr>
+                                    </tbody>
+                                    @forelse($report['indirect_costs']['groups'] as $g)
+                                        @php
+                                            $gTotal = (float) $g['subtotal'];
+                                            $gPct = $g['pct_of_income'] ?? null;
+                                        @endphp
+                                        <tbody style="--c: {{ $C['opex'] }}" x-data="{ open: true }" @pnl-toggle.window="open = $event.detail.open">
+                                            <tr class="grp" @click="open = !open">
+                                                <td class="pnl-mono" style="width: 5.5rem">{{ $g['group_code'] }}</td>
+                                                <td><span class="chev" :class="open ? 'is-open' : ''">&#9656;</span>{{ $g['group_name'] }}</td>
+                                                <td class="r num {{ $gTotal < 0 ? 'neg' : '' }}">{{ number_format($gTotal, 3) }}</td>
+                                                <td class="r num" style="width: 6rem">{{ $gPct !== null ? number_format((float) $gPct, 2) . '%' : '' }}</td>
+                                            </tr>
+                                            @foreach($g['accounts'] as $a)
+                                                <tr class="acc" data-s="{{ strtolower($a['account_code'] . ' ' . $a['account_name']) }}" x-show="(open || q !== '') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
+                                                    <td><span class="pnl-ref">{{ $a['account_code'] }}</span></td>
+                                                    <td><a href="{{ $glUrl($a) }}" class="pnl-link">{{ $a['account_name'] }}</a></td>
+                                                    <td class="r num {{ (float) $a['amount'] < 0 ? 'neg' : '' }}">{{ number_format((float) $a['amount'], 3) }}</td>
+                                                    <td class="r">
+                                                        <div class="pnl-pct">
+                                                            <div class="mini"><i style="width: {{ min(100, abs((float) $a['pct_of_income'])) }}%"></i></div>
+                                                            <span>{{ number_format((float) $a['pct_of_income'], 2) }}%</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    @empty
+                                        <tbody><tr><td colspan="4" style="text-align: center; color: var(--faint); padding: 1rem;">No indirect costs recorded.</td></tr></tbody>
+                                    @endforelse
+                                    <tbody>
+                                        <tr class="subtot">
+                                            <td></td>
+                                            <td>Total Indirect Costs</td>
+                                            <td class="r num">{{ number_format($opex, 3) }}</td>
+                                            <td class="r num">{{ number_format((float) $t['indirect_costs_pct'], 2) }}%</td>
+                                        </tr>
+                                        @if($net >= 0)
+                                            <tr class="carry">
+                                                <td></td>
+                                                <td>Net Profit</td>
+                                                <td class="r num" style="color: inherit">{{ number_format($net, 3) }}</td>
+                                                <td class="r num" style="color: inherit">{{ number_format($netPct, 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                </table>
+                            </div>
+                            <table class="pnl-table" x-show="tab === 'all'">
+                                <tbody>
+                                    <tr class="bal-sub">
+                                        <td>Profit &amp; Loss Total</td>
+                                        <td class="r num" style="width: 8rem">{{ number_format((float) $t['pnl_side_total'], 3) }}</td>
+                                        <td style="width: 5.5rem"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {{-- RIGHT: Gross Profit b/d (if >= 0) + Other Income + Net Loss (if < 0) --}}
+                        <div class="pnl-t-col">
+                            <div class="pnl-t-grow" x-show="tab === 'all' || tab === 'other'">
+                                <table class="pnl-table">
+                                    <tbody>
+                                        @if($gp >= 0)
+                                            <tr class="carry">
+                                                <td style="width: 5.5rem"></td>
+                                                <td>Gross Profit b/d</td>
+                                                <td class="r num" style="color: inherit">{{ number_format($gp, 3) }}</td>
+                                                <td class="r num" style="color: inherit; width: 6rem">{{ number_format($gpPct, 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                    <tbody style="--c: {{ $C['other'] }}">
+                                        <tr class="sec"><td colspan="4">Other Income / Gains</td></tr>
+                                    </tbody>
+                                    @forelse($report['income']['other_groups'] as $g)
+                                        @php
+                                            $gTotal = (float) $g['subtotal'];
+                                            $gPct = $g['pct_of_income'] ?? null;
+                                        @endphp
+                                        <tbody style="--c: {{ $C['other'] }}" x-data="{ open: true }" @pnl-toggle.window="open = $event.detail.open">
+                                            <tr class="grp" @click="open = !open">
+                                                <td class="pnl-mono" style="width: 5.5rem">{{ $g['group_code'] }}</td>
+                                                <td><span class="chev" :class="open ? 'is-open' : ''">&#9656;</span>{{ $g['group_name'] }}</td>
+                                                <td class="r num {{ $gTotal < 0 ? 'neg' : '' }}">{{ number_format($gTotal, 3) }}</td>
+                                                <td class="r num" style="width: 6rem">{{ $gPct !== null ? number_format((float) $gPct, 2) . '%' : '' }}</td>
+                                            </tr>
+                                            @foreach($g['accounts'] as $a)
+                                                <tr class="acc" data-s="{{ strtolower($a['account_code'] . ' ' . $a['account_name']) }}" x-show="(open || q !== '') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
+                                                    <td><span class="pnl-ref">{{ $a['account_code'] }}</span></td>
+                                                    <td><a href="{{ $glUrl($a) }}" class="pnl-link">{{ $a['account_name'] }}</a></td>
+                                                    <td class="r num {{ (float) $a['amount'] < 0 ? 'neg' : '' }}">{{ number_format((float) $a['amount'], 3) }}</td>
+                                                    <td class="r">
+                                                        <div class="pnl-pct">
+                                                            <div class="mini"><i style="width: {{ min(100, abs((float) $a['pct_of_income'])) }}%"></i></div>
+                                                            <span>{{ number_format((float) $a['pct_of_income'], 2) }}%</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    @empty
+                                        <tbody><tr><td colspan="4" style="text-align: center; color: var(--faint); padding: 1rem;">No other income recorded.</td></tr></tbody>
+                                    @endforelse
+                                    <tbody>
+                                        <tr class="subtot">
+                                            <td></td>
+                                            <td>Total Other Income</td>
+                                            <td class="r num {{ $oth < 0 ? 'neg' : '' }}">{{ number_format($oth, 3) }}</td>
+                                            <td class="r num">{{ number_format((float) $t['other_pct'], 2) }}%</td>
+                                        </tr>
+                                        @if($net < 0)
+                                            <tr class="carry-loss">
+                                                <td></td>
+                                                <td>Net Loss</td>
+                                                <td class="r num" style="color: inherit">{{ number_format(abs($net), 3) }}</td>
+                                                <td class="r num" style="color: inherit">{{ number_format(abs($netPct), 2) }}%</td>
+                                            </tr>
+                                        @endif
+                                    </tbody>
+                                </table>
+                            </div>
+                            <table class="pnl-table" x-show="tab === 'all'">
+                                <tbody>
+                                    <tr class="bal-sub">
+                                        <td>Profit &amp; Loss Total</td>
+                                        <td class="r num" style="width: 8rem">{{ number_format((float) $t['pnl_side_total'], 3) }}</td>
+                                        <td style="width: 5.5rem"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {{-- Grand Balancing Footer --}}
+                    <div class="pnl-t-band is-grand">
+                        <div class="pnl-t-col is-left">
+                            <span>TOTAL EXPENSES {{ $net >= 0 ? '+ NET PROFIT' : '' }}</span>
+                            <span class="pnl-mono {{ $net < 0 ? 'neg' : '' }}">{{ number_format((float) $t['t_left_total'], 3) }} OMR</span>
+                        </div>
+                        <div class="pnl-t-col">
+                            <span>TOTAL INCOME {{ $net < 0 ? '+ NET LOSS' : '' }}</span>
+                            <span class="pnl-mono {{ $net < 0 ? 'neg' : '' }}">{{ number_format((float) $t['t_right_total'], 3) }} OMR</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 

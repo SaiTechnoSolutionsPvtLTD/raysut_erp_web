@@ -170,33 +170,13 @@
             $balanceDue = (float) ($invoice->balance_due ?? max(0, $grandTotal - $amountPaid));
             $customerOutstanding = $invoice->customer ? app(\App\Services\CreditService::class)->getOutstandingBalance($invoice->customer) : 0.0;
         @endphp
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="text-sm font-bold uppercase text-slate-700">Other Charges</h3>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-slate-600">
-                    <thead class="bg-slate-50/50 text-xs font-bold uppercase text-slate-500 tracking-wider border-b border-slate-100">
-                        <tr>
-                            <th class="py-3 px-5">Description</th>
-                            <th class="py-3 px-5 text-right">Rate</th>
-                            <th class="py-3 px-5 text-right">VAT Rate</th>
-                            <th class="py-3 px-5 text-right">VAT Amount (OMR)</th>
-                            <th class="py-3 px-5 text-right">Amount (OMR)</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        <tr>
-                            <td class="py-3 px-5 font-semibold text-slate-900">Packing charge</td>
-                            <td class="py-3 px-5 text-right font-mono">{{ number_format($packingCharge, 3) }}</td>
-                            <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format($packingVatRate, 1) }}%</td>
-                            <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format($packingVatAmount, 3) }}</td>
-                            <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format($packingCharge, 3) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        @include('sales.wholesale.partials.other-charges', [
+            'items' => $invoice->items,
+            'packingCharge' => $packingCharge,
+            'packingVatRate' => $packingVatRate,
+            'packingVatAmount' => $packingVatAmount,
+            'isPackingManual' => (bool) ($invoice->is_packing_manual ?? false),
+        ])
 
         <!-- Totals Summary Card -->
         <div class="flex justify-end">

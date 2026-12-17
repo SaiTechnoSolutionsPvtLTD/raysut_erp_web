@@ -25,16 +25,75 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
      */
     public function __construct(
         protected array $report,
-        protected string $filtersSummary = 'Supplier: All Suppliers | Branch: All Accessible Branches'
+        protected string $filtersSummary = 'Supplier: All Suppliers | Branch: All Accessible Branches',
+        protected bool $isDetail = false
     ) {}
 
     public function title(): string
     {
-        return 'AP Ageing';
+        return $this->isDetail ? 'AP Ageing Detail' : 'AP Ageing';
     }
 
     public function array(): array
     {
+        if ($this->isDetail) {
+            $rows = [
+                ['AP Ageing Detail Report'],
+                ['As of Date: ' . ($this->report['as_of_date'] ?? now()->toDateString())],
+                ['Filters: ' . $this->filtersSummary . ' | All amounts in OMR'],
+                [''],
+                [
+                    'Bill No',
+                    'Vendor Ref',
+                    'Supplier Code',
+                    'Supplier Name',
+                    'Bill Date',
+                    'Due Date',
+                    'Days Overdue',
+                    'Current (OMR)',
+                    '1-30 Days (OMR)',
+                    '31-60 Days (OMR)',
+                    '60+ Days (OMR)',
+                    'Balance (OMR)',
+                ],
+            ];
+
+            foreach ($this->report['rows'] as $row) {
+                $rows[] = [
+                    (string) $row['bill_no'],
+                    (string) ($row['supplier_bill_ref'] ?? ''),
+                    (string) $row['supplier_code'],
+                    (string) $row['supplier_name'],
+                    (string) ($row['bill_date'] ?? ''),
+                    (string) ($row['due_date'] ?? ''),
+                    (int) ($row['days_overdue'] ?? 0),
+                    round((float) $row['current'], 3),
+                    round((float) $row['days_1_30'], 3),
+                    round((float) $row['days_31_60'], 3),
+                    round((float) $row['days_60_plus'], 3),
+                    round((float) $row['balance'], 3),
+                ];
+            }
+
+            $totals = $this->report['totals'];
+            $rows[] = [
+                'Totals',
+                '',
+                '',
+                (int) $totals['bill_count'] . ' bills',
+                '',
+                '',
+                '',
+                round((float) $totals['current'], 3),
+                round((float) $totals['days_1_30'], 3),
+                round((float) $totals['days_31_60'], 3),
+                round((float) $totals['days_60_plus'], 3),
+                round((float) $totals['total'], 3),
+            ];
+
+            return $rows;
+        }
+
         $rows = [
             ['AP Ageing Report'],
             ['As of Date: ' . ($this->report['as_of_date'] ?? now()->toDateString())],
@@ -82,6 +141,17 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
 
     public function columnFormats(): array
     {
+        if ($this->isDetail) {
+            return [
+                'G' => '#,##0',
+                'H' => self::NUM_FORMAT_OMR,
+                'I' => self::NUM_FORMAT_OMR,
+                'J' => self::NUM_FORMAT_OMR,
+                'K' => self::NUM_FORMAT_OMR,
+                'L' => self::NUM_FORMAT_OMR,
+            ];
+        }
+
         return [
             'C' => '#,##0',
             'D' => self::NUM_FORMAT_OMR,
@@ -98,11 +168,12 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
                 $totalRowIdx = 6 + count($this->report['rows']);
+                $lastCol = $this->isDetail ? 'L' : 'H';
 
                 // Header block styling (Rows 1-3)
-                $sheet->mergeCells('A1:H1');
-                $sheet->mergeCells('A2:H2');
-                $sheet->mergeCells('A3:H3');
+                $sheet->mergeCells("A1:{$lastCol}1");
+                $sheet->mergeCells("A2:{$lastCol}2");
+                $sheet->mergeCells("A3:{$lastCol}3");
                 $sheet->getStyle('A1')->applyFromArray([
                     'font' => ['bold' => true, 'size' => 14, 'color' => ['argb' => 'FF0F172A']],
                 ]);
@@ -111,7 +182,7 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
                 ]);
 
                 // Column header styling (Row 5)
-                $sheet->getStyle('A5:H5')->applyFromArray([
+                $sheet->getStyle("A5:{$lastCol}5")->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
@@ -119,7 +190,9 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
                     ],
                     'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
                 ]);
-                $sheet->getStyle('C5:H5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                $numAlignStart = $this->isDetail ? 'G' : 'C';
+                $fmtStart = $this->isDetail ? 'H' : 'D';
+                $sheet->getStyle("{$numAlignStart}5:{$lastCol}5")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                 $sheet->getRowDimension(5)->setRowHeight(22);
 
                 // Freeze header block and table column headers (Rows 1-5)
@@ -127,12 +200,12 @@ class ApAgeingExport implements FromArray, WithTitle, WithColumnFormatting, With
 
                 // Number alignment & formats across data + totals rows
                 if ($totalRowIdx >= 6) {
-                    $sheet->getStyle("C6:H{$totalRowIdx}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-                    $sheet->getStyle("D6:H{$totalRowIdx}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
+                    $sheet->getStyle("{$numAlignStart}6:{$lastCol}{$totalRowIdx}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+                    $sheet->getStyle("{$fmtStart}6:{$lastCol}{$totalRowIdx}")->getNumberFormat()->setFormatCode(self::NUM_FORMAT_OMR);
                 }
 
                 // Totals row styling
-                $sheet->getStyle("A{$totalRowIdx}:H{$totalRowIdx}")->applyFromArray([
+                $sheet->getStyle("A{$totalRowIdx}:{$lastCol}{$totalRowIdx}")->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['argb' => 'FF0F172A']],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,

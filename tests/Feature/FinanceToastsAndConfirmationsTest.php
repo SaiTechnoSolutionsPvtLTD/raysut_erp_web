@@ -13,6 +13,7 @@ use App\Livewire\Finance\JournalEntryManagement;
 use App\Livewire\Finance\OpeningBalanceEntry;
 use App\Livewire\Finance\VoucherManagement;
 use App\Models\BankAccount;
+use App\Models\BankReconciliation as BankReconciliationModel;
 use App\Models\ChartOfAccount;
 use App\Models\Currency;
 use App\Models\ExchangeRate;
@@ -142,9 +143,29 @@ test('voucher, opening balance, fiscal period, and bank reconciliation dispatch 
             ->assertDispatched('notify', type: 'error');
     }
 
+    $bankAsset = ChartOfAccount::where('account_code', '1120')->firstOrFail();
+    $reconBank = BankAccount::first() ?? BankAccount::create([
+        'bank_name' => 'Test Recon Bank',
+        'account_no' => '1122334455',
+        'currency_code' => 'OMR',
+        'gl_account_id' => $bankAsset->account_id,
+        'is_active' => true,
+    ]);
+    BankReconciliationModel::create([
+        'bank_account_id' => $reconBank->bank_account_id,
+        'statement_date' => now()->format('Y-m-d'),
+        'statement_balance' => 0.000,
+        'book_balance' => 0.000,
+        'cleared_balance' => 0.000,
+        'difference' => 0.000,
+        'status' => 'DRAFT',
+        'created_by' => $this->superAdmin->user_id,
+    ]);
+
     Livewire::actingAs($this->superAdmin)
         ->test(BankReconciliation::class)
         ->assertSee('confirmDeleteDraft', false)
+        ->set('bank_account_id', '')
         ->call('saveDraft')
         ->assertDispatched('notify', type: 'error');
 
@@ -155,5 +176,6 @@ test('voucher, opening balance, fiscal period, and bank reconciliation dispatch 
 
     Livewire::actingAs($this->superAdmin)
         ->test(JournalEntryManagement::class)
+        ->call('openCreateModal')
         ->assertSee('Save draft journal entry?', false);
 });

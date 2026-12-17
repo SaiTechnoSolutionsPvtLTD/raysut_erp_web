@@ -21,7 +21,7 @@ class CashBankDayBookService
         'MANUAL' => 'Manual Journal Voucher',
         'SALES_INVOICE' => 'Sales Invoice Posting',
         'RETAIL_SALE' => 'POS Sale Posting',
-        'CUSTOMER_PAYMENT' => 'Customer Receipt',
+        'CUSTOMER_PAYMENT' => 'Payment Receipt',
         'CREDIT_NOTE' => 'Customer Credit Note',
         'GOODS_RECEIPT' => 'Goods Receipt Posting',
         'LANDED_COST' => 'Landed Cost Posting',
@@ -30,9 +30,12 @@ class CashBankDayBookService
         'DEBIT_NOTE' => 'Supplier Debit Note',
         'CASH_PAYMENT' => 'Cash Payment Voucher',
         'BANK_PAYMENT' => 'Bank Payment Voucher',
+        'CASH_RECEIPT' => 'Cash Receipt Voucher',
+        'BANK_RECEIPT' => 'Bank Receipt Voucher',
         'CONTRA' => 'Contra Voucher',
         'PETTY_CASH' => 'Petty Cash Voucher',
         'OPENING_BALANCE' => 'Opening Balance Voucher',
+        'SJV' => 'Standard Journal Voucher',
         'SHIFT_VARIANCE' => 'Shift Variance',
         'REVALUATION' => 'FX Revaluation',
         'REVERSAL' => 'Journal Reversal',
@@ -173,6 +176,7 @@ class CashBankDayBookService
                 'je.journal_date',
                 'je.source_type',
                 'je.source_id',
+                'je.payee_name',
                 'je.status',
                 'je.narration as entry_narration',
             ])
@@ -195,6 +199,7 @@ class CashBankDayBookService
             $sourceType = strtoupper((string) ($row->source_type ?: 'MANUAL'));
             $partyKey = $sourceType . ':' . (int) ($row->source_id ?? 0);
             $narration = trim((string) ($row->line_narration ?: $row->entry_narration ?: '')) ?: '—';
+            $resolvedParty = $partyMap[$partyKey] ?? (trim((string) ($row->payee_name ?? '')) ?: '—');
 
             $rows[] = [
                 'journal_line_id' => (int) $row->journal_line_id,
@@ -205,7 +210,7 @@ class CashBankDayBookService
                 'source_type' => $sourceType,
                 'type_label' => self::SOURCE_LABELS[$sourceType] ?? $sourceType,
                 'narration' => $narration,
-                'party' => $partyMap[$partyKey] ?? '—',
+                'party' => $resolvedParty,
                 'receipt' => $receipt,
                 'payment' => $payment,
                 'running_balance' => $running,

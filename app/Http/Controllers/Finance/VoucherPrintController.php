@@ -31,6 +31,8 @@ class VoucherPrintController extends Controller
         $voucherTitle = match ($src) {
             'CASH_PAYMENT' => 'CASH PAYMENT VOUCHER',
             'BANK_PAYMENT' => 'BANK PAYMENT VOUCHER',
+            'CASH_RECEIPT' => 'CASH RECEIPT VOUCHER',
+            'BANK_RECEIPT' => 'BANK RECEIPT VOUCHER',
             'CONTRA' => 'CONTRA VOUCHER',
             'PETTY_CASH' => 'PETTY CASH VOUCHER',
             default => 'ACCOUNTING VOUCHER',

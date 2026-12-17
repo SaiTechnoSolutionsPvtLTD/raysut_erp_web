@@ -122,13 +122,7 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
-            $isPackingManual = !empty($data['is_packing_manual']);
-            if ($isPackingManual) {
-                $packingCharge = (float) ($data['packing_charge'] ?? 0);
-            } else {
-                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
-                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
-            }
+            ['is_manual' => $isPackingManual, 'charge' => $packingCharge] = $this->resolvePackingCharge($data, $itemsData, $user);
 
             $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
             $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
@@ -241,13 +235,7 @@ class QuotationService
                 $vatTotal += $vatAmount;
             }
 
-            $isPackingManual = !empty($data['is_packing_manual']);
-            if ($isPackingManual) {
-                $packingCharge = (float) ($data['packing_charge'] ?? 0);
-            } else {
-                $autoPacking = app(\App\Services\LandedCostService::class)->autoPackingChargeFromItems($itemsData);
-                $packingCharge = $autoPacking > 0 ? $autoPacking : (float) ($data['packing_charge'] ?? 0);
-            }
+            ['is_manual' => $isPackingManual, 'charge' => $packingCharge] = $this->resolvePackingCharge($data, $itemsData, $user);
 
             $firstLineVatRate = isset($itemsData[0]['vat_rate']) ? (float) $itemsData[0]['vat_rate'] : 5.0;
             $packingVatRate = isset($data['packing_vat_rate']) ? (float) $data['packing_vat_rate'] : $firstLineVatRate;
@@ -328,6 +316,36 @@ class QuotationService
 
         $this->logStatusTransition($quotation, 'REJECTED', $user, ['reason' => $reason]);
         return $quotation;
+    }
+
+    /**
+     * Resolve quotation packing charge (calculated default unless permitted manual override).
+     *
+     * @return array{is_manual: bool, charge: float}
+     */
+    protected function resolvePackingCharge(array $data, array $itemsData, User $user): array
+    {
+        $lcs = app(LandedCostService::class);
+        $autoPacking = $lcs->autoPackingChargeFromItems($itemsData);
+        $isPackingManual = ! empty($data['is_packing_manual']);
+
+        if ($isPackingManual) {
+            if (! $lcs->canOverridePacking($user)) {
+                throw new Exception('Permission denied: You do not have permission to manually override packing charges.');
+            }
+
+            return ['is_manual' => true, 'charge' => round((float) ($data['packing_charge'] ?? 0), 3)];
+        }
+
+        if (! array_key_exists('is_packing_manual', $data) && $autoPacking <= 0 && (float) ($data['packing_charge'] ?? 0) > 0) {
+            if (! $lcs->canOverridePacking($user)) {
+                throw new Exception('Permission denied: You do not have permission to manually override packing charges.');
+            }
+
+            return ['is_manual' => true, 'charge' => round((float) $data['packing_charge'], 3)];
+        }
+
+        return ['is_manual' => false, 'charge' => $autoPacking];
     }
 
     /**

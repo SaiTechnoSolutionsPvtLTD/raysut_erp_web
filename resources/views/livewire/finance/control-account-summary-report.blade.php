@@ -57,7 +57,15 @@
     $dash = max(0, min(100, $okPct)) / 100 * $circ;
 @endphp
 
-<div class="cas" x-data="{ tab: 'all', q: '' }">
+<div class="cas"
+     x-data="{
+        goTable() {
+            this.$nextTick(() => {
+                const el = document.getElementById('cas-accounts-panel');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        }
+     }">
 
     <style>
         .cas { --red: #e11d2e; --ink: #0f172a; --muted: #64748b; --faint: #94a3b8; --line: #e2e8f0; --soft: #f8fafc;
@@ -263,17 +271,20 @@
                     </p>
 
                     <div class="cas-hstats">
-                        <button type="button" class="cas-hstat" style="--c: {{ $C['gl'] }}" @click="tab = 'all'">
+                        <button type="button" class="cas-hstat" style="--c: {{ $C['gl'] }}"
+                                x-on:click="$wire.setStatusFilter('all').then(() => goTable())">
                             <div class="k">Accounts checked</div>
                             <div class="v">{{ $total }}</div>
                             <div class="p">Show all &rarr;</div>
                         </button>
-                        <button type="button" class="cas-hstat" style="--c: {{ $C['good'] }}" @click="tab = 'ok'">
+                        <button type="button" class="cas-hstat" style="--c: {{ $C['good'] }}"
+                                x-on:click="$wire.setStatusFilter('reconciled').then(() => goTable())">
                             <div class="k">Reconciled</div>
                             <div class="v">{{ $okCount }}</div>
                             <div class="p">{{ number_format($okPct, 0) }}% of accounts</div>
                         </button>
-                        <button type="button" class="cas-hstat" style="--c: {{ $C['bad'] }}" @click="tab = 'bad'">
+                        <button type="button" class="cas-hstat" style="--c: {{ $C['bad'] }}"
+                                x-on:click="$wire.setStatusFilter('variance').then(() => goTable())">
                             <div class="k">With variance</div>
                             <div class="v">{{ $badCount }}</div>
                             <div class="p">{{ $badCount > 0 ? 'Review these →' : 'None' }}</div>
@@ -301,7 +312,7 @@
         {{-- ============ Statement + side rail ============ --}}
         <div class="cas-main">
 
-            <div class="cas-panel">
+            <div class="cas-panel" id="cas-accounts-panel" style="scroll-margin-top: 5rem;">
                 <div class="cas-panel-head">
                     <div>
                         <h3 class="font-heading">Control accounts</h3>
@@ -311,13 +322,16 @@
 
                 <div class="cas-tools">
                     <div class="cas-tabs">
-                        <button type="button" class="cas-tab" :class="tab === 'all' ? 'is-on' : ''" @click="tab = 'all'">All<b>{{ $total }}</b></button>
-                        <button type="button" class="cas-tab" style="--c: {{ $C['good'] }}" :class="tab === 'ok' ? 'is-on' : ''" @click="tab = 'ok'"><i></i>Reconciled<b>{{ $okCount }}</b></button>
-                        <button type="button" class="cas-tab" style="--c: {{ $C['bad'] }}" :class="tab === 'bad' ? 'is-on' : ''" @click="tab = 'bad'"><i></i>Variance<b>{{ $badCount }}</b></button>
+                        <button type="button" class="cas-tab {{ $activeStatus === 'all' ? 'is-on' : '' }}"
+                                x-on:click="$wire.setStatusFilter('all').then(() => goTable())">All<b>{{ $total }}</b></button>
+                        <button type="button" class="cas-tab {{ $activeStatus === 'reconciled' ? 'is-on' : '' }}" style="--c: {{ $C['good'] }}"
+                                x-on:click="$wire.setStatusFilter('reconciled').then(() => goTable())"><i></i>Reconciled<b>{{ $okCount }}</b></button>
+                        <button type="button" class="cas-tab {{ $activeStatus === 'variance' ? 'is-on' : '' }}" style="--c: {{ $C['bad'] }}"
+                                x-on:click="$wire.setStatusFilter('variance').then(() => goTable())"><i></i>Variance<b>{{ $badCount }}</b></button>
                     </div>
                     <div class="cas-find">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                        <input type="text" x-model="q" placeholder="Find account or code">
+                        <input type="text" wire:model.live.debounce.250ms="search" placeholder="Find account or code">
                     </div>
                 </div>
 
@@ -335,11 +349,9 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($rows as $row)
+                            @forelse($filteredRows as $row)
                                 @php $rowOk = (bool) $row['is_reconciled']; @endphp
-                                <tr class="acc {{ $rowOk ? 'is-ok' : 'is-bad' }}"
-                                    data-s="{{ strtolower($row['account_code'] . ' ' . $row['account_name']) }}"
-                                    x-show="(tab === 'all' || tab === '{{ $rowOk ? 'ok' : 'bad' }}') && (q.trim() === '' || $el.dataset.s.includes(q.toLowerCase().trim()))">
+                                <tr wire:key="cas-row-{{ $row['key'] ?? $row['account_code'] }}" class="acc {{ $rowOk ? 'is-ok' : 'is-bad' }}">
                                     <td><span class="cas-ref">{{ $row['account_code'] }}</span></td>
                                     <td class="cas-name">{{ $row['account_name'] }}</td>
                                     <td class="r num">{{ number_format((float) $row['gl_balance'], 3) }}<small>{{ $row['normal_side'] }}</small></td>
@@ -354,7 +366,19 @@
                                         <a href="{{ route($row['ledger_route']) }}" class="cas-link">{{ $row['ledger_label'] }}</a>
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr>
+                                    <td colspan="7" style="text-align: center; padding: 1.75rem 1rem; color: var(--faint); font-weight: 600;">
+                                        @if($activeStatus === 'variance')
+                                            No control accounts with variance found.
+                                        @elseif($activeStatus === 'reconciled')
+                                            No reconciled control accounts found.
+                                        @else
+                                            No control accounts match the current filter.
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>

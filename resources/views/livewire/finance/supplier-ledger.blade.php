@@ -93,6 +93,11 @@
         .apl-pdf-btn.is-excel { background: #047857; border-color: #047857; color: #fff; }
         .apl-pdf-btn.is-excel:hover { filter: brightness(.93); color: #fff; }
         .apl-pdf-btn svg { width: .8rem; height: .8rem; }
+        .apl-sort { display: inline-flex; padding: .14rem; gap: .12rem; background: #f1f5f9; border: 1px solid var(--line); border-radius: .5rem; }
+        .apl-sort button { height: 1.65rem; padding: 0 .55rem; border: 0; border-radius: .38rem; background: transparent; font-size: .68rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+        .apl-sort button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+        .apl-th-sort { cursor: pointer; user-select: none; }
+        .apl-th-sort:hover { color: var(--ink); }
 
         .apl-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; animation: apl-rise .4s ease both; }
         @media (max-width: 1120px) { .apl-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -402,6 +407,10 @@
                 </div>
                 <div class="apl-pdf-actions">
                     <span class="meta">{{ $billCount }} {{ \Illuminate\Support\Str::plural('bill', $billCount) }}</span>
+                    <div class="apl-sort" role="group" aria-label="Sort direction">
+                        <button type="button" wire:click="setSortDirection('desc')" class="{{ $sortDirection !== 'asc' ? 'is-on' : '' }}" title="Newest first">DESC &darr;</button>
+                        <button type="button" wire:click="setSortDirection('asc')" class="{{ $sortDirection === 'asc' ? 'is-on' : '' }}" title="Oldest first">ASC &uarr;</button>
+                    </div>
                     <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'bills'])) }}"
                        target="_blank"
                        rel="noopener"
@@ -428,7 +437,7 @@
                         <tr>
                             <th>Bill no</th>
                             <th>Vendor ref</th>
-                            <th>Date</th>
+                            <th wire:click="toggleSortDirection" class="apl-th-sort" title="Toggle ASC / DESC">Date {!! $sortDirection === 'asc' ? '&uarr;' : '&darr;' !!}</th>
                             <th>Due date</th>
                             <th class="r">Days overdue</th>
                             <th class="r">Foreign balance</th>
@@ -482,6 +491,10 @@
                 </div>
                 <div class="apl-pdf-actions">
                     <span class="meta mono">Closing: {{ number_format((float) $statement['closing_balance'], 3) }} OMR</span>
+                    <div class="apl-sort" role="group" aria-label="Sort direction">
+                        <button type="button" wire:click="setSortDirection('desc')" class="{{ $sortDirection !== 'asc' ? 'is-on' : '' }}" title="Newest first">DESC &darr;</button>
+                        <button type="button" wire:click="setSortDirection('asc')" class="{{ $sortDirection === 'asc' ? 'is-on' : '' }}" title="Oldest first">ASC &uarr;</button>
+                    </div>
                     <a href="{{ route('finance.supplier-ledger.pdf', array_merge($supQueryBase, ['type' => 'statement'])) }}"
                        target="_blank"
                        rel="noopener"
@@ -506,7 +519,7 @@
                 <table class="apl-table">
                     <thead>
                         <tr>
-                            <th>Date</th>
+                            <th wire:click="toggleSortDirection" class="apl-th-sort" title="Toggle ASC / DESC">Date {!! $sortDirection === 'asc' ? '&uarr;' : '&darr;' !!}</th>
                             <th>Type</th>
                             <th>Reference</th>
                             <th>Description</th>

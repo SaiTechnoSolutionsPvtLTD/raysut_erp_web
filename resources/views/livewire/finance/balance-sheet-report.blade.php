@@ -33,23 +33,28 @@
         'date_from' => $report['fy_start'], 'date_to' => $report['as_of'], 'branch_filter' => $branchParam,
     ]));
 
-    $columns = [
-        [
-            'total_label' => 'Total assets',
-            'total'       => $assets,
-            'sections'    => [
-                ['title' => 'Assets', 'groups' => $report['asset_groups'], 'empty' => 'No asset balances as of ' . $report['as_of'] . '.'],
-            ],
-        ],
-        [
-            'total_label' => 'Total liabilities & equity',
-            'total'       => $liabEq,
-            'sections'    => [
-                ['title' => 'Liabilities', 'groups' => $report['liability_groups'], 'empty' => 'No liability balances as of ' . $report['as_of'] . '.'],
-                ['title' => 'Equity',      'groups' => $report['equity_groups'],    'empty' => null, 'cy' => true],
-            ],
+    $liabFirst = (bool) config('finance.balance_sheet_liabilities_first', true);
+
+    $liabEqCol = [
+        'side_key'    => 'liabilities-equity',
+        'total_label' => 'Total liabilities & equity',
+        'total'       => $liabEq,
+        'sections'    => [
+            ['title' => 'Liabilities', 'groups' => $report['liability_groups'], 'empty' => 'No liability balances as of ' . $report['as_of'] . '.', 'subtotal_label' => 'Total liabilities', 'subtotal' => $liabilities],
+            ['title' => 'Equity',      'groups' => $report['equity_groups'],    'empty' => null, 'cy' => true, 'subtotal_label' => 'Total equity', 'subtotal' => $equityTotal],
         ],
     ];
+
+    $assetsCol = [
+        'side_key'    => 'assets',
+        'total_label' => 'Total assets',
+        'total'       => $assets,
+        'sections'    => [
+            ['title' => 'Assets', 'groups' => $report['asset_groups'], 'empty' => 'No asset balances as of ' . $report['as_of'] . '.'],
+        ],
+    ];
+
+    $columns = $liabFirst ? [$liabEqCol, $assetsCol] : [$assetsCol, $liabEqCol];
 @endphp
 
 <div class="bs">
@@ -129,7 +134,7 @@
         .bs-table tr.grp td { padding-top: .7rem; font-weight: 800; color: var(--ink); }
         .bs-table tr.grp .code { color: var(--muted); font-weight: 700; }
         .bs-table tr.acc:hover td { background: var(--soft); }
-        .bs-table tr.acc td:nth-child(2) { padding-left: 1.1rem; }
+        .bs-table tr.sub td { border-top: 1px solid var(--line); background: var(--soft); font-weight: 800; color: var(--ink); }
         .bs-empty { padding: 1.25rem 1.1rem; font-size: .78rem; color: var(--faint); }
         .bs-link { color: #334155; text-decoration: none; transition: color .12s ease; }
         .bs-link:hover { color: var(--red); text-decoration: underline; }
@@ -231,8 +236,8 @@
         </div>
 
         <div class="bs-stmt">
-            @foreach($columns as $col)
-                <div class="bs-col">
+            @foreach($columns as $idx => $col)
+                <div class="bs-col" data-bs-side="{{ $idx === 0 ? 'left' : 'right' }}" data-bs-section="{{ $col['side_key'] }}">
                     @foreach($col['sections'] as $sec)
                         <div class="bs-sec">{{ $sec['title'] }}</div>
 
@@ -265,6 +270,14 @@
                                                 <a href="{{ $plLink }}" class="bs-link">Current year profit / (loss)</a>
                                             </td>
                                             <td class="r num {{ $cyProfit < 0 ? 'dr' : 'cr' }}">{{ number_format($cyProfit, 3) }}</td>
+                                        </tr>
+                                    @endif
+
+                                    @if(! empty($sec['subtotal_label']))
+                                        <tr class="sub">
+                                            <td class="code"></td>
+                                            <td>{{ $sec['subtotal_label'] }}</td>
+                                            <td class="r num">{{ number_format((float) $sec['subtotal'], 3) }}</td>
                                         </tr>
                                     @endif
                                 </tbody>

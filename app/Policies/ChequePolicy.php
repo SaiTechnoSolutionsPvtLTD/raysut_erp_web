@@ -40,4 +40,9 @@ class ChequePolicy
     {
         return $user->hasPermission('Finance — Core Accounting', 'APPROVE');
     }
+
+    public function print(User $user, Cheque $cheque): bool
+    {
+        return $user->hasPermission('Finance — Core Accounting', 'EDIT');
+    }
 }

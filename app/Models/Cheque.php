@@ -39,6 +39,9 @@ class Cheque extends Model
         'reason',
         'notes',
         'created_by',
+        'printed_at',
+        'printed_by',
+        'print_count',
     ];
 
     protected $casts = [
@@ -46,10 +49,13 @@ class Cheque extends Model
         'deposited_on' => 'date',
         'cleared_on' => 'date',
         'bounced_on' => 'date',
+        'printed_at' => 'datetime',
         'amount' => 'decimal:3',
         'bank_account_id' => 'integer',
         'voucher_id' => 'integer',
         'created_by' => 'integer',
+        'printed_by' => 'integer',
+        'print_count' => 'integer',
     ];
 
     public function bankAccount(): BelongsTo
@@ -65,5 +71,10 @@ class Cheque extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by', 'user_id');
+    }
+
+    public function printedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'printed_by', 'user_id');
     }
 }

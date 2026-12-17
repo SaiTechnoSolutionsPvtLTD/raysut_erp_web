@@ -332,23 +332,8 @@ test('supplier debit note adjusts AP balances, VAT return, control reconciliatio
         ->assertHasNoErrors();
 
     $grn = GoodsReceiptNote::where('grn_number', 'GRN-DN-01')->firstOrFail();
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('supplier_id', (string) $supplier->supplier_id)
-        ->set('po_id', (string) $po->po_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('branch_id', (string) $this->branch->branch_id)
-        ->set('supplier_bill_ref', 'VND-DN-101')
-        ->set('bill_date', '2026-12-02')
-        ->set('due_date', '2027-01-01')
-        ->set('currency_code', 'OMR')
-        ->set('exchange_rate', '1.000000')
-        ->set('foreign_amount', '200.000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $bill = SupplierBill::where('supplier_id', $supplier->supplier_id)->firstOrFail();
+    $bill = SupplierBill::where('grn_id', $grn->grn_id)->where('status', '!=', 'VOID')->firstOrFail();
+    expect((float) $bill->base_amount)->toBe(200.000);
     Livewire::actingAs($this->admin)
         ->test(SupplierBillManagement::class)
         ->call('openPayModal', $bill->bill_id)

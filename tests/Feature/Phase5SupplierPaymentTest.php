@@ -374,13 +374,13 @@ test('partial then final payment clears rounding residue and leaves payable GL b
 test('overpayment is rejected with error toast and validation failures dispatch error toast', function () {
     $bill = createPostedSupplierBillForPayTest($this->supplierOmr, $this->branchMain, $this->admin, 'OMR', 100.000, 1.0, 100.000);
 
-    // 1. Validation failure on Create Bill dispatches 'Please fix the highlighted fields'
+    // 1. Validation failure on Payment Modal dispatches 'Please fix the highlighted fields'
     Livewire::actingAs($this->admin)
         ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('supplier_id', '')
-        ->call('save')
-        ->assertHasErrors(['supplier_id'])
+        ->call('openPayModal', $bill->bill_id)
+        ->set('pay_payment_date', '')
+        ->call('recordPayment')
+        ->assertHasErrors(['pay_payment_date'])
         ->assertDispatched('notify', type: 'error');
 
     // 2. Overpayment blocked with error toast

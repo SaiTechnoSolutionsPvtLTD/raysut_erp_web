@@ -8,6 +8,7 @@ use App\Models\HsCodeDutyRate;
 use App\Models\ImportShipment;
 use App\Models\LandedCostComponent;
 use App\Models\Product;
+use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -319,30 +320,87 @@ class LandedCostService
     // -------------------------------------------------------------------------
 
     /**
-     * Calculate auto packing charge from an array of line items
-     * (each item has product_id, quantity [base units], and optional conversion_factor or entered_uom_id).
-     * Loads product.packing_charge_per_carton and uses carton count.
+     * Determine whether the user is allowed to manually override calculated packing charges.
+     */
+    public function canOverridePacking(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        return $user->hasRole('Super Admin')
+            || $user->hasRole('HQ Admin')
+            || $user->hasRole('Branch Admin')
+            || $user->hasPermission('Retail & Wholesale Sales', 'APPROVE');
+    }
+
+    /**
+     * Calculate per-line packing charge breakdown using products.packing_charge_per_carton.
+     *
+     * Full cartons use the carton factor; loose bottles/cans use (quantity / carton_factor).
+     * Each line is rounded to 3 decimals (OMR Baisa) and summed for the total.
+     *
+     * @return array{lines: array<int, array<string, mixed>>, total: float}
+     */
+    public function calculatePackingBreakdown(iterable $items): array
+    {
+        $lines = [];
+        $total = 0.0;
+
+        foreach ($items as $item) {
+            $productId = (int) (data_get($item, 'product_id') ?? 0);
+            if (! $productId) {
+                continue;
+            }
+
+            $loadedProduct = data_get($item, 'product');
+            $product = ($loadedProduct instanceof Product) ? $loadedProduct : Product::find($productId);
+            if (! $product) {
+                continue;
+            }
+
+            $rate = round((float) ($product->packing_charge_per_carton ?? 0), 3);
+            if ($rate <= 0) {
+                continue;
+            }
+
+            $baseQty = (float) (data_get($item, 'quantity') ?? data_get($item, 'quantity_dispatched') ?? 0);
+            if ($baseQty <= 0) {
+                continue;
+            }
+
+            $conv = $this->uomConversion->getCartonConversion($product);
+            $factor = ($conv && (float) ($conv['carton_factor'] ?? 0) > 0)
+                ? (float) $conv['carton_factor']
+                : 1.0;
+
+            $cartonEquivalent = $baseQty / $factor;
+            $linePacking = round($cartonEquivalent * $rate, 3);
+            $total = round($total + $linePacking, 3);
+
+            $lines[] = [
+                'product_id' => $product->product_id,
+                'product_name' => $product->product_name,
+                'sku_code' => $product->sku_code,
+                'quantity' => $baseQty,
+                'carton_factor' => $factor,
+                'carton_equivalent' => round($cartonEquivalent, 4),
+                'rate_per_carton' => $rate,
+                'packing_charge' => $linePacking,
+            ];
+        }
+
+        return [
+            'lines' => $lines,
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * Calculate total auto packing charge from an array of line items.
      */
     public function autoPackingChargeFromItems(array $items): float
     {
-        $total = 0.0;
-        foreach ($items as $item) {
-            $productId = (int) ($item['product_id'] ?? 0);
-            if (! $productId) continue;
-
-            $product = Product::find($productId);
-            if (! $product) continue;
-
-            $rate = (float) ($product->packing_charge_per_carton ?? 0);
-            if ($rate <= 0) continue;
-
-            $baseQty = (int) round((float) ($item['quantity'] ?? 0));
-            $conv    = $this->uomConversion->getCartonConversion($product);
-            $factor  = $conv ? (float) $conv['carton_factor'] : 1.0;
-            $cartons = $factor > 1 ? (int) floor($baseQty / $factor) : 0;
-
-            $total += $cartons * $rate;
-        }
-        return round($total, 3);
+        return (float) $this->calculatePackingBreakdown($items)['total'];
     }
 }

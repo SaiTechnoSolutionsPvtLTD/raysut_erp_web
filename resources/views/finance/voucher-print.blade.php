@@ -174,7 +174,7 @@
     <table class="lnc-parties">
         <tr>
             <td>
-                <div class="hd">{{ strtoupper((string) $voucher->source_type) === 'CONTRA' ? 'Transfer Description' : 'Payee / Beneficiary' }}</div>
+                <div class="hd">{{ strtoupper((string) $voucher->source_type) === 'CONTRA' ? 'Transfer Description' : (in_array(strtoupper((string) $voucher->source_type), ['CASH_RECEIPT', 'BANK_RECEIPT'], true) ? 'Received From / Payer' : 'Payee / Beneficiary') }}</div>
                 <div class="nm">{{ $voucher->payee_name ?: ($voucherTypeLabel) }}</div>
                 @if($voucher->narration)
                     <div><strong>Narration:</strong> {{ $voucher->narration }}</div>

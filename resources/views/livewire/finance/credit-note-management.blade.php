@@ -23,38 +23,42 @@
     @endif
 
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-            <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Search</label>
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Note no, customer, invoice..."
-                       class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 focus:bg-white focus:border-rmsc-red outline-none">
-            </div>
-            <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
-                <select wire:model.live="statusFilter"
-                        class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 focus:bg-white focus:border-rmsc-red outline-none">
-                    <option value="">All Statuses</option>
-                    @foreach(\App\Models\CustomerCreditNote::STATUSES as $st)
-                        <option value="{{ $st }}">{{ $st }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">From Date</label>
-                <input type="date" wire:model.live="date_from" class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75">
-            </div>
-            <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">To Date</label>
-                <input type="date" wire:model.live="date_to" class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75">
-            </div>
-            <div>
-                <button wire:click="clearFilters" type="button"
-                        class="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:text-rmsc-red hover:border-rmsc-red transition cursor-pointer">
-                    Reset Filters
-                </button>
-            </div>
+    <div class="flex flex-wrap gap-3" style="align-items: flex-end;">
+        <div class="flex-1 min-w-[210px]">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Search</label>
+            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Note no, customer, invoice..."
+                   class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 hover:bg-white focus:bg-white focus:border-rmsc-red outline-none transition">
+        </div>
+        <div class="w-40">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status</label>
+            <select wire:model.live="statusFilter"
+                    class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 hover:bg-white focus:bg-white focus:border-rmsc-red outline-none transition cursor-pointer">
+                <option value="">All Statuses</option>
+                @foreach(\App\Models\CustomerCreditNote::STATUSES as $st)
+                    <option value="{{ $st }}">{{ $st }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="w-36">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">From Date</label>
+            <input type="date" wire:model.live="date_from" class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 hover:bg-white focus:bg-white focus:border-rmsc-red outline-none transition">
+        </div>
+        <div class="w-36">
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">To Date</label>
+            <input type="date" wire:model.live="date_to" class="w-full h-9 px-3 text-xs rounded-xl border border-slate-200 bg-slate-50/75 hover:bg-white focus:bg-white focus:border-rmsc-red outline-none transition">
+        </div>
+        <div class="shrink-0">
+            {{-- Invisible label keeps the button on the same baseline as the inputs --}}
+            <label class="block text-[11px] font-semibold mb-1" style="visibility: hidden;" aria-hidden="true">&nbsp;</label>
+            <button wire:click="clearFilters" type="button"
+                    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; white-space: nowrap;"
+                    class="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-rmsc-red hover:border-rmsc-red transition cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                <span>Reset Filters</span>
+            </button>
         </div>
     </div>
+</div>
 
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
         <div class="overflow-x-auto">

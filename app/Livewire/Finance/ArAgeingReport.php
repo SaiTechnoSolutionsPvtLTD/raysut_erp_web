@@ -16,6 +16,7 @@ class ArAgeingReport extends Component
     public string $as_of_date = '';
     public string $customer_id = '';
     public string $branch_id = '';
+    public string $channel = 'ALL';
 
     public function mount(): void
     {
@@ -28,6 +29,7 @@ class ArAgeingReport extends Component
         $this->as_of_date = now()->toDateString();
         $this->customer_id = '';
         $this->branch_id = '';
+        $this->channel = 'ALL';
         $this->resetValidation();
     }
 
@@ -55,7 +57,8 @@ class ArAgeingReport extends Component
         $report = $arLedgerService->ageing(
             $asOf,
             $this->customer_id !== '' ? (int) $this->customer_id : null,
-            $branchIds
+            $branchIds,
+            $this->channel
         );
 
         return view('livewire.finance.ar-ageing-report', [

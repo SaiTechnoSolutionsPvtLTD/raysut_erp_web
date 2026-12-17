@@ -37,6 +37,7 @@ class CustomerLedgerPdfController extends Controller
         $totals = [
             'grand_total' => round((float) $invoices->sum('grand_total'), 3),
             'amount_paid' => round((float) $invoices->sum('amount_paid'), 3),
+            'credited_amount' => round((float) $invoices->sum('credited_amount'), 3),
             'balance' => round((float) $invoices->sum('balance'), 3),
         ];
 

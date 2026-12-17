@@ -36,8 +36,8 @@ class BalanceSheetExportController extends Controller
             'baseCode' => $ctx['baseCode'],
             'generatedBy' => $request->user()?->full_name ?: $request->user()?->username ?: 'System',
             'generatedAt' => now()->format('Y-m-d H:i:s'),
-            'orientation' => 'portrait',
-        ])->setPaper('a4', 'portrait');
+            'orientation' => 'landscape',
+        ])->setPaper('a4', 'landscape');
 
         $filename = $this->filename($ctx['asOf'], 'pdf');
 

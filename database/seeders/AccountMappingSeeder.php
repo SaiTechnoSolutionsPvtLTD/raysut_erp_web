@@ -34,6 +34,7 @@ class AccountMappingSeeder extends Seeder
         $mappings = [
             'RETAIL' => [
                 'SALES' => '4110',
+                'RECEIVABLE' => '1130',
                 'CASH' => '1110',
                 'BANK' => '1120',
             ],

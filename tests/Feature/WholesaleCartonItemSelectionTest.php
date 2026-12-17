@@ -11,6 +11,7 @@ use App\Models\DeliveryNoteItem;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductPricingTier;
+use App\Models\ProductType;
 use App\Models\Role;
 use App\Models\SalesOrder;
 use App\Models\StockBatch;
@@ -208,7 +209,7 @@ test('quotation saves dual unit fields to database', function () {
         ->and((float)$item->line_total)->toEqual(252.0); // 240 + 5% = 252
 });
 
-test('sales order line defaults to carton unit with factor 12 and converts carton price', function () {
+test('sales order line defaults to base unit and empty qty while keeping carton selectable and convertible', function () {
     $component = Livewire::test(SalesOrderManagement::class)
         ->call('openCreateModal')
         ->set('customer_id', $this->customer->customer_id)
@@ -216,11 +217,25 @@ test('sales order line defaults to carton unit with factor 12 and converts carto
         ->set('warehouse_id', $this->warehouse->warehouse_id)
         ->set('items.0.product_id', $this->product->product_id);
 
-    $component->assertSet('items.0.entered_uom_id', $this->cartonUom->uom_id)
+    $availableUomIds = collect($component->get('items.0.available_units'))->pluck('uom_id')->all();
+    expect($availableUomIds)->toContain($this->baseUom->uom_id)
+        ->toContain($this->cartonUom->uom_id);
+
+    $component->assertSet('items.0.entered_uom_id', $this->baseUom->uom_id)
+        ->assertSet('items.0.conversion_factor', 1.0)
+        ->assertSet('items.0.entered_quantity', '')
+        ->assertSet('items.0.quantity', 0)
+        ->assertSet('items.0.entered_unit_price', 10.0)
+        ->assertSet('items.0.unit_price', 10.0)
+        ->assertSet('items.0.line_subtotal', 0.0)
+        ->assertSet('items.0.line_total', 0.0);
+
+    $component->set('items.0.entered_uom_id', $this->cartonUom->uom_id)
+        ->assertSet('items.0.entered_quantity', '')
         ->assertSet('items.0.conversion_factor', 12.0)
-        ->assertSet('items.0.entered_quantity', 1)
-        ->assertSet('items.0.quantity', 12)
         ->assertSet('items.0.entered_unit_price', 120.0)
+        ->set('items.0.entered_quantity', 1)
+        ->assertSet('items.0.quantity', 12)
         ->assertSet('items.0.unit_price', 10.0)
         ->assertSet('items.0.line_subtotal', 120.0)
         ->assertSet('items.0.line_total', 126.0);
@@ -264,6 +279,7 @@ test('sales order saves dual unit fields and converts through whole wholesale ch
         ->set('branch_id', $this->branch->branch_id)
         ->set('warehouse_id', $this->warehouse->warehouse_id)
         ->set('items.0.product_id', $this->product->product_id)
+        ->set('items.0.entered_uom_id', $this->cartonUom->uom_id)
         ->set('items.0.entered_quantity', 5) // 5 Cartons
         ->call('saveSalesOrder')
         ->assertHasNoErrors();
@@ -332,4 +348,74 @@ test('sales order saves dual unit fields and converts through whole wholesale ch
         ->and((float)$invItem->entered_quantity)->toEqual(5.0)
         ->and((float)$invItem->conversion_factor)->toEqual(12.0)
         ->and((float)$invItem->quantity)->toEqual(60.0);
+});
+
+test('sales order product dropdown excludes duty free skus and includes duty paid skus', function () {
+    $dpType = ProductType::firstOrCreate(
+        ['type_code' => '04'],
+        ['type_name' => 'DUTYPAY', 'is_active' => true]
+    );
+    $dfType = ProductType::firstOrCreate(
+        ['type_code' => 'DF'],
+        ['type_name' => 'DUTY FREE', 'is_active' => true]
+    );
+
+    Product::create([
+        'sku_code' => '001577',
+        'product_name' => 'Grey Goose Vodka 6x1L',
+        'category_id' => $this->category->category_id,
+        'product_type_id' => $dpType->product_type_id,
+        'base_uom_id' => $this->baseUom->uom_id,
+        'tax_rate_id' => $this->tax->tax_rate_id,
+        'is_duty_free_eligible' => false,
+        'is_active' => true,
+    ]);
+
+    Product::create([
+        'sku_code' => 'DF0035',
+        'product_name' => 'Grey Goose Vodka DF 6x1L',
+        'category_id' => $this->category->category_id,
+        'product_type_id' => $dfType->product_type_id,
+        'base_uom_id' => $this->baseUom->uom_id,
+        'tax_rate_id' => $this->tax->tax_rate_id,
+        'is_duty_free_eligible' => true,
+        'is_active' => true,
+    ]);
+
+    Product::create([
+        'sku_code' => 'SKU-DF-ELIG-ONLY',
+        'product_name' => 'Belvedere Vodka Flagged DF',
+        'category_id' => $this->category->category_id,
+        'product_type_id' => $dpType->product_type_id,
+        'base_uom_id' => $this->baseUom->uom_id,
+        'tax_rate_id' => $this->tax->tax_rate_id,
+        'is_duty_free_eligible' => true,
+        'is_active' => true,
+    ]);
+
+    Livewire::test(SalesOrderManagement::class)
+        ->call('openCreateModal')
+        ->assertSee('Grey Goose Vodka 6x1L')
+        ->assertSee('001577')
+        ->assertDontSee('DF0035')
+        ->assertDontSee('Grey Goose Vodka DF 6x1L')
+        ->assertDontSee('SKU-DF-ELIG-ONLY')
+        ->assertDontSee('Belvedere Vodka Flagged DF');
+});
+
+test('sales order blocks save with inline error when qty is empty after selecting product', function () {
+    $beforeCount = SalesOrder::count();
+
+    Livewire::test(SalesOrderManagement::class)
+        ->call('openCreateModal')
+        ->set('customer_id', $this->customer->customer_id)
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('warehouse_id', $this->warehouse->warehouse_id)
+        ->set('items.0.product_id', $this->product->product_id)
+        ->assertSet('items.0.entered_quantity', '')
+        ->call('saveSalesOrder')
+        ->assertHasErrors(['items.0.quantity' => 'min'])
+        ->assertSee('must be at least 1');
+
+    expect(SalesOrder::count())->toEqual($beforeCount);
 });

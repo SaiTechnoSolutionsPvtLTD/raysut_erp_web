@@ -5,12 +5,14 @@ namespace App\Livewire\Finance;
 use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\Branch;
 use App\Models\Currency;
+use App\Models\DutyAssessment;
 use App\Models\GoodsReceiptNote;
 use App\Models\JournalEntry;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use App\Services\ApLedgerService;
 use App\Services\ArLedgerService;
 use App\Services\CurrencyService;
 use App\Services\DocumentSequenceService;
@@ -140,24 +142,6 @@ class SupplierBillManagement extends Component
         $this->dateFrom = '';
         $this->dateTo = '';
         $this->resetPage();
-    }
-
-    public function openCreateModal(ArLedgerService $arLedgerService, CurrencyService $currencyService): void
-    {
-        $this->authorize('create', SupplierBill::class);
-
-        $this->resetForm();
-        $this->isEdit = false;
-        $this->editingId = null;
-        $this->editingBillNo = '';
-
-        $baseCode = $currencyService->getBaseCurrencyCode();
-        $this->bill_date = now()->toDateString();
-        $this->due_date = $this->bill_date;
-        $this->currency_code = $baseCode;
-        $this->exchange_rate = '1.000000';
-        $this->branch_id = $this->resolveDefaultBranchId($arLedgerService);
-        $this->showModal = true;
     }
 
     public function openEditModal(int $billId, ArLedgerService $arLedgerService): void
@@ -415,6 +399,33 @@ class SupplierBillManagement extends Component
         ];
     }
 
+    public function getViewingBillLandedCostsProperty(): \Illuminate\Support\Collection
+    {
+        $bill = $this->viewingBill;
+        if (! $bill) {
+            return collect();
+        }
+
+        $shipmentIds = collect();
+        if ($bill->goodsReceiptNote?->shipment_id) {
+            $shipmentIds->push((int) $bill->goodsReceiptNote->shipment_id);
+        }
+        if ($bill->po_id) {
+            $poShipmentIds = \App\Models\ImportShipment::where('po_id', $bill->po_id)->pluck('shipment_id');
+            $shipmentIds = $shipmentIds->merge($poShipmentIds);
+        }
+
+        $ids = $shipmentIds->filter()->unique()->values()->all();
+        if (empty($ids)) {
+            return collect();
+        }
+
+        return DutyAssessment::with(['shipment', 'landedCostComponents'])
+            ->whereIn('shipment_id', $ids)
+            ->orderBy('assessed_date')
+            ->get();
+    }
+
     public function recordPayment(
         ArLedgerService $arLedgerService,
         CurrencyService $currencyService,
@@ -479,105 +490,19 @@ class SupplierBillManagement extends Component
         $userId = auth()->id();
 
         try {
-            $savedPayment = DB::transaction(function () use (
+            $savedPayment = app(ApLedgerService::class)->recordBillPayment(
                 $bill,
-                $billCurrency,
-                $isForeign,
-                $payForeign,
-                $settlementRate,
-                $validated,
-                $arLedgerService,
-                $sequenceService,
-                $gainLossService,
-                $userId
-            ) {
-                $lockedBill = SupplierBill::lockForUpdate()->findOrFail($bill->bill_id);
-
-                if (! in_array($lockedBill->status, ['OPEN', 'PARTIALLY_PAID'], true)) {
-                    throw new DomainException("Supplier bill {$lockedBill->bill_no} is {$lockedBill->status} and cannot accept payments.");
-                }
-
-                $remForeign = $lockedBill->foreign_balance_amount;
-                $remBase = $lockedBill->balance_amount;
-
-                if ($payForeign > $remForeign + 0.0005) {
-                    $maxFmt = number_format($remForeign, 3);
-                    throw new DomainException("Overpayment blocked: remaining balance is {$maxFmt} {$billCurrency}.");
-                }
-
-                $billRate = $isForeign ? round((float) $lockedBill->exchange_rate, 6) : 1.0;
-                if ($billRate <= 0) {
-                    $billRate = $settlementRate;
-                }
-
-                $basePaid = $isForeign ? round($payForeign * $settlementRate, 3) : $payForeign;
-                $isFinal = abs($payForeign - $remForeign) < 0.0005;
-
-                $debitedBase = round((float) ($lockedBill->debited_amount ?? 0), 3);
-                $maxSettleableBase = max(0.0, round((float) $lockedBill->base_amount - $debitedBase, 3));
-
-                if ($isFinal) {
-                    $settledBase = $remBase;
-                    $newPaidForeign = round((float) $lockedBill->foreign_amount, 3);
-                    $newPaidBase = $maxSettleableBase;
-                    $newStatus = 'PAID';
-                } else {
-                    $realized = $isForeign
-                        ? $gainLossService->realized('PAYABLE', $billCurrency, $payForeign, $billRate, $settlementRate)
-                        : ['original_base' => $payForeign];
-                    $settledBase = min($remBase, round((float) $realized['original_base'], 3));
-                    $newPaidForeign = min(
-                        round((float) $lockedBill->foreign_amount, 3),
-                        round((float) $lockedBill->paid_foreign_amount + $payForeign, 3)
-                    );
-                    $newPaidBase = min(
-                        $maxSettleableBase,
-                        round((float) $lockedBill->paid_amount + $settledBase, 3)
-                    );
-                    $newStatus = round((float) $lockedBill->base_amount - $newPaidBase - $debitedBase, 3) < 0.0005
-                        ? 'PAID'
-                        : 'PARTIALLY_PAID';
-                }
-
-                $fxGainLoss = round($settledBase - $basePaid, 3);
-                if (abs($fxGainLoss) < 0.0005) {
-                    $fxGainLoss = 0.0;
-                }
-
-                $seqBranchId = (int) ($lockedBill->branch_id ?: $this->resolveDefaultBranchId($arLedgerService));
-                $paymentNo = $sequenceService->generateNumber($seqBranchId, 'SP');
-
-                $payment = SupplierPayment::create([
-                    'payment_no' => $paymentNo,
-                    'bill_id' => (int) $lockedBill->bill_id,
-                    'supplier_id' => (int) $lockedBill->supplier_id,
-                    'branch_id' => $lockedBill->branch_id,
+                [
                     'payment_date' => $validated['pay_payment_date'],
                     'method' => $validated['pay_method'],
-                    'currency_code' => $billCurrency,
                     'foreign_amount' => $payForeign,
                     'exchange_rate' => $settlementRate,
-                    'base_amount' => $basePaid,
-                    'settled_base_amount' => $settledBase,
-                    'fx_gain_loss' => $fxGainLoss,
-                    'reference' => trim((string) ($validated['pay_reference'] ?? '')) !== ''
-                        ? trim((string) $validated['pay_reference'])
-                        : null,
-                    'notes' => trim((string) ($validated['pay_notes'] ?? '')) !== ''
-                        ? trim((string) $validated['pay_notes'])
-                        : null,
-                    'status' => 'POSTED',
-                    'paid_by' => $userId,
-                ]);
-
-                $lockedBill->update([
-                    'paid_foreign_amount' => $newPaidForeign,
-                    'paid_amount' => $newPaidBase,
-                    'status' => $newStatus,
-                ]);
-
-                return $payment;
-            });
+                    'reference' => $validated['pay_reference'] ?? null,
+                    'notes' => $validated['pay_notes'] ?? null,
+                ],
+                (int) $userId,
+                $this->resolveDefaultBranchId($arLedgerService)
+            );
         } catch (DomainException $e) {
             $this->addError('pay_foreign_amount', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Payment Blocked', message: $e->getMessage());
@@ -686,50 +611,7 @@ class SupplierBillManagement extends Component
         $userId = auth()->id();
 
         try {
-            $voidedPayment = DB::transaction(function () use ($payment, $reason) {
-                $freshPayment = SupplierPayment::lockForUpdate()->findOrFail($payment->payment_id);
-                if ($freshPayment->status === 'VOID') {
-                    throw new DomainException('This payment has already been voided.');
-                }
-
-                $freshBill = SupplierBill::lockForUpdate()->findOrFail($freshPayment->bill_id);
-
-                $freshPayment->update([
-                    'status' => 'VOID',
-                    'void_reason' => $reason,
-                ]);
-
-                $newPaidForeign = max(0.0, round((float) $freshBill->paid_foreign_amount - (float) $freshPayment->foreign_amount, 3));
-                $newPaidBase = max(0.0, round((float) $freshBill->paid_amount - (float) $freshPayment->settled_base_amount, 3));
-
-                if ($newPaidForeign < 0.0005) {
-                    $newPaidForeign = 0.0;
-                }
-                if ($newPaidBase < 0.0005) {
-                    $newPaidBase = 0.0;
-                }
-
-                $debitedBase = round((float) ($freshBill->debited_amount ?? 0), 3);
-                $settledBaseAfterVoid = round($newPaidBase + $debitedBase, 3);
-                $newStatus = $freshBill->status;
-                if ($freshBill->status !== 'VOID') {
-                    if ($settledBaseAfterVoid < 0.0005 && $newPaidForeign < 0.0005) {
-                        $newStatus = 'OPEN';
-                    } elseif (round((float) $freshBill->base_amount - $settledBaseAfterVoid, 3) < 0.0005) {
-                        $newStatus = 'PAID';
-                    } else {
-                        $newStatus = 'PARTIALLY_PAID';
-                    }
-                }
-
-                $freshBill->update([
-                    'paid_foreign_amount' => $newPaidForeign,
-                    'paid_amount' => $newPaidBase,
-                    'status' => $newStatus,
-                ]);
-
-                return $freshPayment->fresh();
-            });
+            $voidedPayment = app(ApLedgerService::class)->voidBillPayment($payment, $reason);
         } catch (DomainException $e) {
             $this->addError('void_payment_reason', $e->getMessage());
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
@@ -901,199 +783,45 @@ class SupplierBillManagement extends Component
         DocumentSequenceService $sequenceService,
         FinancePostingService $postingService
     ): void {
-        $baseCode = $currencyService->getBaseCurrencyCode();
-        $this->currency_code = strtoupper(trim($this->currency_code)) ?: $baseCode;
-        if ($this->currency_code === $baseCode) {
-            $this->exchange_rate = '1.000000';
+        if (! $this->isEdit || ! $this->editingId) {
+            $this->authorize('create', SupplierBill::class);
+
+            return;
         }
 
-        $validated = $this->validateWithToast([
-            'supplier_id' => ['required', 'integer', 'exists:suppliers,supplier_id'],
-            'branch_id' => ['required', 'integer', 'exists:branches,branch_id'],
-            'po_id' => ['nullable', 'integer', 'exists:purchase_orders,po_id'],
-            'grn_id' => ['nullable', 'integer', 'exists:goods_receipt_notes,grn_id'],
-            'supplier_bill_ref' => ['required', 'string', 'max:80'],
-            'bill_date' => ['required', 'date'],
-            'due_date' => ['required', 'date', 'after_or_equal:bill_date'],
-            'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,currency_code'],
-            'exchange_rate' => ['required', 'numeric', 'gt:0'],
-            'foreign_amount' => ['required', 'numeric', 'min:0.001'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ], [
-            'supplier_id.required' => 'Please select a supplier.',
-            'branch_id.required' => 'Please select a branch.',
-            'supplier_bill_ref.required' => 'Please enter the supplier invoice reference.',
-            'due_date.after_or_equal' => 'Due date cannot be earlier than the bill date.',
-            'foreign_amount.min' => 'Amount must be at least 0.001.',
-        ]);
+        $existing = SupplierBill::findOrFail($this->editingId);
+        $this->ensureBranchAccessible($arLedgerService, $existing->branch_id);
 
-        $supplierId = (int) $validated['supplier_id'];
-        $branchId = (int) $validated['branch_id'];
-        $poId = ! empty($validated['po_id']) ? (int) $validated['po_id'] : null;
-        $grnId = ! empty($validated['grn_id']) ? (int) $validated['grn_id'] : null;
-
-        $this->ensureBranchAccessible($arLedgerService, $branchId);
-
-        if ($poId !== null) {
-            $po = PurchaseOrder::find($poId);
-            if (! $po || (int) $po->supplier_id !== $supplierId) {
-                $msg = 'Selected PO does not belong to the chosen supplier.';
-                $this->addError('po_id', $msg);
-                $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
-
-                return;
-            }
-        }
-
-        if ($grnId !== null) {
-            $grn = GoodsReceiptNote::with('purchaseOrder')->find($grnId);
-            if (! $grn || ! $grn->purchaseOrder || (int) $grn->purchaseOrder->supplier_id !== $supplierId) {
-                $msg = 'Selected GRN does not belong to the chosen supplier.';
-                $this->addError('grn_id', $msg);
-                $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
-
-                return;
-            }
-
-            if ($poId !== null && (int) $grn->po_id !== $poId) {
-                $msg = 'Selected GRN does not belong to the chosen Purchase Order.';
-                $this->addError('grn_id', $msg);
-                $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
-
-                return;
-            }
-
-            if ($poId === null) {
-                $poId = (int) $grn->po_id;
-            }
-        }
-
-        $foreignAmount = round((float) $validated['foreign_amount'], 3);
-        $rate = $this->currency_code === $baseCode ? 1.0 : round((float) $validated['exchange_rate'], 6);
-        $baseAmount = round($foreignAmount * $rate, 3);
-
-        if ($baseAmount < 0.001) {
-            $msg = 'Converted OMR amount must be at least 0.001.';
-            $this->addError('foreign_amount', $msg);
+        if (! $existing->isEditable()) {
+            $msg = 'Only OPEN bills without payments can be edited.';
+            $this->addError('due_date', $msg);
             $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
 
             return;
         }
 
-        if ($this->isEdit && $this->editingId) {
-            $existing = SupplierBill::findOrFail($this->editingId);
-            $this->ensureBranchAccessible($arLedgerService, $existing->branch_id);
+        $this->authorize('update', $existing);
 
-            if (! $existing->isEditable()) {
-                $msg = 'Only OPEN bills without payments can be edited.';
-                $this->addError('supplier_bill_ref', $msg);
-                $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
-
-                return;
-            }
-
-            $this->authorize('update', $existing);
-        } else {
-            $this->authorize('create', SupplierBill::class);
-        }
-
-        if ($grnId !== null) {
-            $duplicateGrn = SupplierBill::where('grn_id', $grnId)
-                ->where('status', '!=', 'VOID')
-                ->when($this->isEdit && $this->editingId, fn ($q) => $q->where('bill_id', '!=', $this->editingId))
-                ->exists();
-
-            if ($duplicateGrn) {
-                $msg = 'An active supplier bill already exists for this GRN.';
-                $this->addError('grn_id', $msg);
-                $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $msg);
-
-                return;
-            }
-        }
-
-        $isUpdating = $this->isEdit && $this->editingId !== null;
-        $userId = auth()->id();
+        $billDateStr = $existing->bill_date ? $existing->bill_date->toDateString() : now()->toDateString();
+        $validated = $this->validateWithToast([
+            'due_date' => ['required', 'date', 'after_or_equal:' . $billDateStr],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'due_date.required' => 'Due date is required.',
+            'due_date.after_or_equal' => 'Due date cannot be earlier than the bill date.',
+        ]);
 
         try {
-            $savedBill = DB::transaction(function () use (
-                $isUpdating,
-                $supplierId,
-                $poId,
-                $grnId,
-                $branchId,
-                $validated,
-                $rate,
-                $foreignAmount,
-                $baseAmount,
-                $sequenceService,
-                $userId
-            ) {
-                if ($grnId !== null) {
-                    $conflict = SupplierBill::where('grn_id', $grnId)
-                        ->where('status', '!=', 'VOID')
-                        ->when($isUpdating, fn ($q) => $q->where('bill_id', '!=', $this->editingId))
-                        ->exists();
-
-                    if ($conflict) {
-                        throw new DomainException('An active supplier bill already exists for this GRN.');
-                    }
-                }
-
-                $payload = [
-                    'supplier_bill_ref' => trim($validated['supplier_bill_ref']),
-                    'supplier_id' => $supplierId,
-                    'po_id' => $poId,
-                    'grn_id' => $grnId,
-                    'branch_id' => $branchId,
-                    'bill_date' => $validated['bill_date'],
-                    'due_date' => $validated['due_date'],
-                    'currency_code' => $this->currency_code,
-                    'exchange_rate' => $rate,
-                    'foreign_amount' => $foreignAmount,
-                    'base_amount' => $baseAmount,
-                    'notes' => $validated['notes'] !== '' ? trim((string) $validated['notes']) : null,
-                ];
-
-                if ($isUpdating) {
-                    $bill = SupplierBill::findOrFail($this->editingId);
-                    $bill->update($payload);
-
-                    return $bill->fresh();
-                }
-
-                $payload['bill_no'] = $sequenceService->generateNumber($branchId, 'SB');
-                $payload['paid_amount'] = 0.0;
-                $payload['debited_amount'] = 0.0;
-                $payload['paid_foreign_amount'] = 0.0;
-                $payload['status'] = 'OPEN';
-                $payload['created_by'] = $userId;
-
-                return SupplierBill::create($payload);
-            });
-        } catch (DomainException $e) {
-            $this->addError('grn_id', $e->getMessage());
-            $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
-
-            return;
+            $existing->update([
+                'due_date' => $validated['due_date'],
+                'notes' => $validated['notes'] !== '' ? trim((string) $validated['notes']) : null,
+            ]);
+            $savedBill = $existing->fresh();
         } catch (\Throwable $e) {
-            $this->notifyError('Save Failed', 'Could not save supplier bill: ' . $e->getMessage());
+            $this->notifyError('Save Failed', 'Could not update supplier bill: ' . $e->getMessage());
 
             return;
         }
-
-        $postingService->guard(function () use ($postingService, $savedBill, $isUpdating, $userId) {
-            if ($isUpdating) {
-                $postingService->reverseSupplierBill($savedBill, 'Supplier bill updated', $userId);
-            }
-
-            return $postingService->postSupplierBill($savedBill);
-        }, [
-            'event' => $isUpdating ? 'supplier_bill_updated' : 'supplier_bill_created',
-            'record_table' => 'supplier_bills',
-            'record_id' => (int) $savedBill->bill_id,
-            'bill_no' => $savedBill->bill_no,
-        ]);
 
         $this->showModal = false;
         $this->resetForm();
@@ -1102,9 +830,7 @@ class SupplierBillManagement extends Component
             'notify',
             type: 'success',
             title: 'Operation Successful',
-            message: $isUpdating
-                ? "Supplier bill {$savedBill->bill_no} updated."
-                : "Supplier bill {$savedBill->bill_no} created.",
+            message: "Supplier bill {$savedBill->bill_no} due date and notes updated.",
         );
     }
 
@@ -1514,6 +1240,7 @@ class SupplierBillManagement extends Component
             'paymentPreview' => $this->paymentPreview,
             'viewingBill' => $this->viewingBill,
             'viewingBillJournals' => $this->viewingBillJournals,
+            'viewingBillLandedCosts' => $this->viewingBillLandedCosts,
             'metrics' => [
                 'totalBilled' => $totalBilledOmr,
                 'totalPaid' => $totalPaidOmr,

@@ -1,19 +1,23 @@
 <?php
 
 use App\Livewire\Sales\Wholesale\QuotationManagement;
+use App\Livewire\Sales\Wholesale\SalesOrderManagement;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\CustomerCreditTerm;
 use App\Models\CustomerPrice;
 use App\Models\PaymentTerm;
+use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductPricingTier;
 use App\Models\Role;
+use App\Models\SalesOrder;
 use App\Models\StockBatch;
 use App\Models\TaxVatRate;
 use App\Models\Uom;
+use App\Models\UomConversion;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Models\WholesaleQuotation;
@@ -251,4 +255,273 @@ test('end to end wholesale change requests flow from customer price and packing 
     $invPage->assertStatus(200);
     $invPage->assertSee('Customer Outstanding:');
     $invPage->assertSee($formattedOutstanding);
+});
+
+test('sales order line unit price and qty inputs use blur binding and typing 70 persists 70', function () {
+    $component = Livewire::test(SalesOrderManagement::class)
+        ->call('openCreateModal')
+        ->set('customer_id', $this->customer->customer_id)
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('warehouse_id', $this->warehouse->warehouse_id)
+        ->set('items.0.product_id', $this->product->product_id)
+        ->set('items.0.entered_quantity', 2)
+        ->set('items.0.entered_unit_price', '70');
+
+    $component->assertSet('items.0.entered_unit_price', 70.0)
+        ->assertSet('items.0.unit_price', 70.0)
+        ->assertSet('items.0.price_source', 'MANUAL')
+        ->assertSet('items.0.line_subtotal', 140.0)
+        ->assertSet('items.0.line_total', 147.0);
+
+    $html = $component->html();
+    expect($html)->toContain('wire:model.blur="items.0.entered_unit_price"')
+        ->and($html)->toContain('wire:model.blur="items.0.entered_quantity"')
+        ->and($html)->not->toContain('wire:model.live.debounce.300ms="items.0.entered_unit_price"')
+        ->and($html)->not->toContain('wire:model.live.debounce.300ms="items.0.entered_quantity"');
+
+    $component->call('saveSalesOrder')->assertHasNoErrors();
+
+    $so = SalesOrder::latest('order_id')->firstOrFail();
+    expect((float) $so->items->first()->unit_price)->toEqual(70.0)
+        ->and((float) $so->subtotal)->toEqual(140.0)
+        ->and((float) $so->grand_total)->toEqual(147.0);
+});
+
+test('sales order packing charge auto-populates from carton rate and stays editable without manual toggle', function () {
+    $cartonUom = Uom::firstOrCreate(['uom_code' => 'CTN'], ['uom_name' => 'Carton', 'is_active' => true]);
+
+    $packedProduct = Product::create([
+        'sku_code' => 'SKU-PACK-SO-01',
+        'product_name' => 'Reserve Bourbon 12x75cl',
+        'category_id' => $this->category->category_id,
+        'base_uom_id' => $this->uom->uom_id,
+        'tax_rate_id' => $this->tax5->tax_rate_id,
+        'packing_charge_per_carton' => 2.500,
+        'is_active' => true,
+    ]);
+
+    UomConversion::create([
+        'product_id' => $packedProduct->product_id,
+        'from_uom_id' => $cartonUom->uom_id,
+        'to_uom_id' => $this->uom->uom_id,
+        'conversion_factor' => 12.000000,
+        'is_active' => true,
+    ]);
+
+    ProductPricingTier::create([
+        'product_id' => $packedProduct->product_id,
+        'price_tier' => 'WHOLESALE',
+        'min_quantity' => 1.0,
+        'unit_price' => 10.000,
+        'effective_from' => '2026-01-01',
+    ]);
+
+    $batch = StockBatch::create([
+        'batch_number' => 'BATCH-PACK-001',
+        'product_id' => $packedProduct->product_id,
+        'manufacture_date' => '2025-01-01',
+        'expiry_date' => '2027-01-01',
+        'duty_status' => 'DUTY_PAID',
+    ]);
+    app(StockLedgerService::class)->recordIntake(
+        $this->warehouse->warehouse_id,
+        $packedProduct->product_id,
+        $batch->batch_id,
+        240
+    );
+
+    $component = Livewire::test(SalesOrderManagement::class)
+        ->call('openCreateModal')
+        ->set('customer_id', $this->customer->customer_id)
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('warehouse_id', $this->warehouse->warehouse_id)
+        ->set('items.0.product_id', $packedProduct->product_id)
+        ->set('items.0.entered_uom_id', $cartonUom->uom_id)
+        ->set('items.0.entered_quantity', 4); // 4 cartons * 2.500 = 10.000 packing
+
+    $component->assertSet('is_packing_manual', false)
+        ->assertSet('packing_charge', 10.0)
+        ->assertSet('packing_vat_amount', 0.5);
+
+    // Packing input must stay directly editable (no readonly attribute)
+    expect($component->html())->toContain('wire:model.blur="packing_charge"')
+        ->and($component->html())->not->toMatch('/wire:model\.blur="packing_charge"[^>]*readonly/');
+
+    // Editing packing_charge directly persists manual value on save without ticking checkbox manually
+    $component->set('packing_charge', 18.000)
+        ->assertSet('is_packing_manual', true)
+        ->assertSet('packing_charge', 18.0)
+        ->call('saveSalesOrder')
+        ->assertHasNoErrors();
+
+    $so = SalesOrder::latest('order_id')->firstOrFail();
+    expect((float) $so->packing_charge)->toEqual(18.0)
+        ->and($so->is_packing_manual)->toBeTrue()
+        ->and((float) $so->packing_vat_amount)->toEqual(0.9);
+});
+
+test('draft sales order can be edited and re-validates stock and credit rules while non-draft orders are blocked', function () {
+    $cartonUom = Uom::firstOrCreate(['uom_code' => 'CTN'], ['uom_name' => 'Carton', 'is_active' => true]);
+
+    $editProduct = Product::create([
+        'sku_code' => 'SKU-EDIT-SO-01',
+        'product_name' => 'Aged Gin 6x75cl',
+        'category_id' => $this->category->category_id,
+        'base_uom_id' => $this->uom->uom_id,
+        'tax_rate_id' => $this->tax5->tax_rate_id,
+        'packing_charge_per_carton' => 1.500,
+        'is_active' => true,
+    ]);
+
+    UomConversion::create([
+        'product_id' => $editProduct->product_id,
+        'from_uom_id' => $cartonUom->uom_id,
+        'to_uom_id' => $this->uom->uom_id,
+        'conversion_factor' => 6.000000,
+        'is_active' => true,
+    ]);
+
+    ProductPricingTier::create([
+        'product_id' => $editProduct->product_id,
+        'price_tier' => 'WHOLESALE',
+        'min_quantity' => 1.0,
+        'unit_price' => 10.000,
+        'effective_from' => '2026-01-01',
+    ]);
+
+    $batch = StockBatch::create([
+        'batch_number' => 'BATCH-EDIT-SO-01',
+        'product_id' => $editProduct->product_id,
+        'manufacture_date' => '2025-01-01',
+        'expiry_date' => '2027-01-01',
+        'duty_status' => 'DUTY_PAID',
+    ]);
+    app(StockLedgerService::class)->recordIntake(
+        $this->warehouse->warehouse_id,
+        $editProduct->product_id,
+        $batch->batch_id,
+        30 // 30 bottles = 5 cartons max in stock
+    );
+
+    $soService = app(SalesOrderService::class);
+    $draft = $soService->create([
+        'customer_id' => $this->customer->customer_id,
+        'branch_id' => $this->branch->branch_id,
+        'warehouse_id' => $this->warehouse->warehouse_id,
+        'notes' => 'Initial draft notes',
+    ], [
+        [
+            'product_id' => $editProduct->product_id,
+            'uom_id' => $this->uom->uom_id,
+            'entered_uom_id' => $cartonUom->uom_id,
+            'entered_quantity' => 2, // 12 bottles
+            'conversion_factor' => 6.0,
+            'quantity' => 12,
+            'unit_price' => 10.000,
+            'vat_rate' => 5.0,
+        ],
+    ], $this->admin);
+
+    // 1. Over-stock edit on draft is blocked by stock validation
+    Livewire::test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->assertSet('isEdit', true)
+        ->assertSet('showModal', true)
+        ->assertSet('order_id', $draft->order_id)
+        ->assertSet('items.0.entered_uom_id', $cartonUom->uom_id)
+        ->assertSet('items.0.entered_quantity', 2)
+        ->assertSet('items.0.entered_unit_price', 60.0)
+        ->assertSet('packing_charge', 3.0)
+        ->set('items.0.entered_quantity', 6) // 36 bottles > 30 available
+        ->call('saveSalesOrder')
+        ->assertDispatched('notify', type: 'error');
+
+    expect((float) $draft->fresh()->items->first()->quantity)->toEqual(12.0);
+
+    // 2. Valid draft edit updates qty, unit price, packing, notes and re-validates credit
+    $this->customer->update(['credit_limit' => 200.000]);
+    CustomerCreditTerm::where('customer_id', $this->customer->customer_id)->update(['credit_limit' => 200.000]);
+
+    Livewire::test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->set('items.0.entered_quantity', 4) // 24 bottles <= 30 available
+        ->set('items.0.entered_unit_price', 70.0) // 4 * 70 = 280 subtotal -> exceeds 200 limit
+        ->set('packing_charge', 5.0)
+        ->set('notes', 'Updated draft notes')
+        ->call('saveSalesOrder')
+        ->assertHasNoErrors()
+        ->assertSet('showModal', false)
+        ->assertDispatched('notify', type: 'success');
+
+    $draft->refresh();
+    $updatedItem = $draft->items->first();
+    expect($draft->notes)->toEqual('Updated draft notes')
+        ->and((float) $updatedItem->entered_quantity)->toEqual(4.0)
+        ->and((float) $updatedItem->quantity)->toEqual(24.0)
+        ->and(round((float) $updatedItem->unit_price, 6))->toEqual(round(70.0 / 6.0, 6))
+        ->and((float) $draft->packing_charge)->toEqual(5.0)
+        ->and((float) $draft->subtotal)->toEqual(280.0)
+        ->and($draft->credit_check_status)->toEqual('BLOCKED');
+
+    $this->assertDatabaseHas('audit_logs', [
+        'record_table' => 'sales_orders',
+        'record_id' => $draft->order_id,
+        'action' => 'UPDATE',
+    ]);
+
+    // Reducing total within credit limit transitions credit_check_status back to PASSED
+    Livewire::test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->set('items.0.entered_quantity', 1) // 6 bottles
+        ->set('items.0.entered_unit_price', 60.0)
+        ->call('saveSalesOrder')
+        ->assertHasNoErrors();
+
+    expect($draft->fresh()->credit_check_status)->toEqual('PASSED');
+
+    // 3. View-only user without EDIT permission cannot edit DRAFT order
+    $viewOnlyRole = Role::firstOrCreate(['role_name' => 'Sales Viewer Test']);
+    $viewPerm = Permission::where('module_name', 'Retail & Wholesale Sales')->where('action_code', 'VIEW')->firstOrFail();
+    if ($viewPerm && ! $viewOnlyRole->permissions()->where('permissions.permission_id', $viewPerm->permission_id)->exists()) {
+        $viewOnlyRole->permissions()->attach($viewPerm->permission_id);
+    }
+    $viewUser = User::create([
+        'employee_id' => 'EMP-SO-VIEW',
+        'username' => 'so_viewer_only',
+        'password_hash' => bcrypt('password'),
+        'full_name' => 'SO Viewer',
+        'email' => 'so_viewer@test.com',
+        'default_branch_id' => $this->branch->branch_id,
+        'is_active' => true,
+    ]);
+    $viewUser->roles()->attach($viewOnlyRole->role_id);
+    $viewUser->branches()->attach($this->branch->branch_id);
+    $viewUser->load('roles.permissions');
+
+    Livewire::actingAs($viewUser)
+        ->test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->assertSet('showModal', false)
+        ->assertDispatched('notify', type: 'error');
+
+    // 4. Confirmed order cannot be edited
+    $this->actingAs($this->admin);
+    $soService->confirm($draft->fresh(), $this->admin);
+    Livewire::test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->assertSet('showModal', false)
+        ->assertDispatched('notify', type: 'error');
+
+    expect(fn () => $soService->update($draft->fresh(), [], [['product_id' => $editProduct->product_id, 'quantity' => 6, 'unit_price' => 10]], $this->admin))
+        ->toThrow(Exception::class, 'CONFIRMED');
+
+    // 5. Cancelled order cannot be edited
+    $soService->cancel($draft->fresh(), $this->admin);
+    Livewire::test(SalesOrderManagement::class)
+        ->call('editOrder', $draft->order_id)
+        ->assertSet('showModal', false)
+        ->assertDispatched('notify', type: 'error');
+
+    expect(fn () => $soService->update($draft->fresh(), [], [['product_id' => $editProduct->product_id, 'quantity' => 6, 'unit_price' => 10]], $this->admin))
+        ->toThrow(Exception::class, 'CANCELLED');
 });

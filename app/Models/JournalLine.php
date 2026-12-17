@@ -20,6 +20,8 @@ class JournalLine extends Model
     protected $fillable = [
         'journal_id',
         'account_id',
+        'supplier_id',
+        'customer_id',
         'currency_code',
         'exchange_rate',
         'foreign_debit',
@@ -34,6 +36,8 @@ class JournalLine extends Model
     ];
 
     protected $casts = [
+        'supplier_id' => 'integer',
+        'customer_id' => 'integer',
         'exchange_rate' => 'decimal:6',
         'foreign_debit' => 'decimal:3',
         'foreign_credit' => 'decimal:3',
@@ -52,6 +56,16 @@ class JournalLine extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'account_id', 'account_id');
+    }
+
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class, 'supplier_id', 'supplier_id');
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'customer_id', 'customer_id');
     }
 
     public function currency(): BelongsTo

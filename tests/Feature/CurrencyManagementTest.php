@@ -55,27 +55,34 @@ test('route returns 200 for super admin and redirects or returns 403 without fin
         ->assertStatus(403);
 });
 
-test('can create AED currency, uppercases lowercase code, writes audit log, and appears in ExchangeRateManagement', function () {
+test('can create SAR currency, uppercases lowercase code, writes audit log, and appears in ExchangeRateManagement, while AED is pre-seeded', function () {
+    $seededAed = Currency::find('AED');
+    expect($seededAed)->not->toBeNull();
+    expect($seededAed->currency_name)->toBe('UAE Dirham');
+    expect($seededAed->decimal_places)->toBe(2);
+    expect($seededAed->is_base)->toBeFalse();
+    expect($seededAed->is_active)->toBeTrue();
+
     Livewire::actingAs($this->superAdmin)
         ->test(CurrencyManagement::class)
         ->call('openCreateModal')
-        ->set('currency_code', 'aed')
-        ->set('currency_name', 'UAE Dirham')
-        ->set('symbol', 'AED')
+        ->set('currency_code', 'sar')
+        ->set('currency_name', 'Saudi Riyal')
+        ->set('symbol', 'SAR')
         ->set('decimal_places', 2)
         ->set('is_active', true)
         ->call('save')
         ->assertHasNoErrors()
         ->assertSet('showModal', false);
 
-    $aed = Currency::find('AED');
-    expect($aed)->not->toBeNull();
-    expect($aed->currency_code)->toBe('AED');
-    expect($aed->currency_name)->toBe('UAE Dirham');
-    expect($aed->symbol)->toBe('AED');
-    expect($aed->decimal_places)->toBe(2);
-    expect($aed->is_base)->toBeFalse();
-    expect($aed->is_active)->toBeTrue();
+    $sar = Currency::find('SAR');
+    expect($sar)->not->toBeNull();
+    expect($sar->currency_code)->toBe('SAR');
+    expect($sar->currency_name)->toBe('Saudi Riyal');
+    expect($sar->symbol)->toBe('SAR');
+    expect($sar->decimal_places)->toBe(2);
+    expect($sar->is_base)->toBeFalse();
+    expect($sar->is_active)->toBeTrue();
 
     // AuditLog written manually
     $log = AuditLog::where('record_table', 'currencies')
@@ -85,12 +92,13 @@ test('can create AED currency, uppercases lowercase code, writes audit log, and 
     expect($log)->not->toBeNull();
     expect($log->module_name)->toBe('Finance — Core Accounting');
     expect($log->record_id)->toBeNull();
-    expect($log->details_json['currency_code'] ?? null)->toBe('AED');
+    expect($log->details_json['currency_code'] ?? null)->toBe('SAR');
 
-    // Newly created active foreign currency appears in ExchangeRateManagement::activeForeignCurrencies
+    // Pre-seeded AED and newly created SAR appear in ExchangeRateManagement::activeForeignCurrencies
     $exComp = Livewire::actingAs($this->superAdmin)->test(ExchangeRateManagement::class);
     $activeForeignCodes = $exComp->instance()->activeForeignCurrencies->pluck('currency_code')->all();
     expect($activeForeignCodes)->toContain('AED');
+    expect($activeForeignCodes)->toContain('SAR');
 });
 
 test('invalid currency codes and duplicates are rejected', function () {

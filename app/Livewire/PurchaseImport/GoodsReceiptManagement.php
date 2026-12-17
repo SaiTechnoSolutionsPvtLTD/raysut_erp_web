@@ -9,11 +9,13 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockBatch;
+use App\Models\SupplierBill;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\FinancePostingService;
 use App\Services\StockLedgerService;
 use App\Services\UomConversionService;
+use DomainException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -520,6 +522,25 @@ class GoodsReceiptManagement extends Component
 
         $wasEdit = (bool) ($this->isEdit && $this->grn_id);
 
+        if ($wasEdit) {
+            $activeLinkedBills = SupplierBill::where('grn_id', (int) $this->grn_id)
+                ->where('status', '!=', 'VOID')
+                ->get();
+
+            foreach ($activeLinkedBills as $linkedBill) {
+                if ($linkedBill->hasActivePayments() || $linkedBill->hasActiveDebitNotes()) {
+                    $this->dispatch(
+                        'notify',
+                        type: 'error',
+                        title: 'Action Blocked',
+                        message: "Cannot edit GRN {$this->grn_number}: linked supplier bill {$linkedBill->bill_no} already has payments or debit notes."
+                    );
+
+                    return;
+                }
+            }
+        }
+
         $grn = DB::transaction(function () use ($wasEdit) {
             // Check for discrepancies: compare line received vs ordered (or grouped per PO item if split manually)
             $detectedDiscrepancy = false;
@@ -696,7 +717,7 @@ class GoodsReceiptManagement extends Component
         });
 
         $postingService = app(FinancePostingService::class);
-        $postingService->guard(function () use ($postingService, $grn, $wasEdit) {
+        $grnJournal = $postingService->guard(function () use ($postingService, $grn, $wasEdit) {
             if ($wasEdit) {
                 $postingService->reverseGoodsReceipt($grn, "GRN {$grn->grn_number} updated", Auth::id());
             }
@@ -708,6 +729,20 @@ class GoodsReceiptManagement extends Component
             'record_id' => $grn->grn_id,
             'user_id' => Auth::id(),
         ]);
+
+        $billSync = $postingService->guard(
+            fn () => $postingService->syncAutoSupplierBillForGrn(
+                $grn->fresh(),
+                Auth::id(),
+                $wasEdit ? "GRN {$grn->grn_number} updated" : null
+            ),
+            [
+                'event' => $wasEdit ? 'grn_bill_adjust' : 'grn_bill_auto_create',
+                'record_table' => 'goods_receipt_notes',
+                'record_id' => $grn->grn_id,
+                'user_id' => Auth::id(),
+            ]
+        );
 
         $levelService = app(\App\Services\StockLevelService::class);
         $levelNotes = [];
@@ -722,6 +757,18 @@ class GoodsReceiptManagement extends Component
         $summaryMsg = $this->isEdit
             ? "GRN voucher {$this->grn_number} updated successfully."
             : "GRN voucher {$this->grn_number} posted! Inventory ledger updated.";
+
+        if (is_array($billSync) && ! empty($billSync['bill'])) {
+            $syncedBill = $billSync['bill'];
+            $summaryMsg .= match ($billSync['action'] ?? '') {
+                'created' => " Auto-created Supplier Bill {$syncedBill->bill_no}.",
+                'adjusted' => " Adjusted linked Supplier Bill {$syncedBill->bill_no} with GL reversal.",
+                'voided' => " Voided linked Supplier Bill {$syncedBill->bill_no} with GL reversal.",
+                default => " Linked Supplier Bill {$syncedBill->bill_no} verified.",
+            };
+        } elseif ($grnJournal === null && config('finance.auto_post', true) && collect($this->items)->sum('quantity_received') > 0) {
+            $summaryMsg .= ' Accounting posting deferred (FINANCE_POST_FAILED logged).';
+        }
 
         if (! empty($levelNotes)) {
             $summaryMsg .= ' Stock alerts: ' . implode(' | ', $levelNotes);
@@ -769,34 +816,67 @@ class GoodsReceiptManagement extends Component
 
         $deletedGrnId = (int) $grn->grn_id;
         $deletedGrnNumber = (string) $grn->grn_number;
-
-        DB::transaction(function () use ($grn) {
-            $poId = $grn->po_id;
-            $poItemIds = $grn->items->pluck('po_item_id')->filter()->unique();
-
-            GoodsReceiptItem::where('grn_id', $grn->grn_id)->delete();
-            $grn->delete();
-
-            // Recalculate PO items received quantities
-            foreach ($poItemIds as $poiId) {
-                $rec = GoodsReceiptItem::where('po_item_id', $poiId)->sum('quantity_received');
-                PurchaseOrderItem::where('po_item_id', $poiId)->update(['quantity_received' => $rec]);
-            }
-
-            // Recalculate PO status
-            if ($poId) {
-                $po = PurchaseOrder::with('items')->find($poId);
-                if ($po) {
-                    $anyRec = false;
-                    foreach ($po->items as $pi) {
-                        if ((float)$pi->quantity_received > 0) $anyRec = true;
-                    }
-                    $po->update(['status' => $anyRec ? 'PARTIALLY_RECEIVED' : 'APPROVED']);
-                }
-            }
-        });
-
         $postingService = app(FinancePostingService::class);
+
+        $activeBills = SupplierBill::where('grn_id', $deletedGrnId)
+            ->where('status', '!=', 'VOID')
+            ->get();
+
+        foreach ($activeBills as $activeBill) {
+            if ($activeBill->hasActivePayments() || $activeBill->hasActiveDebitNotes()) {
+                $this->dispatch(
+                    'notify',
+                    type: 'error',
+                    title: 'Action Blocked',
+                    message: "Cannot delete GRN {$deletedGrnNumber}: linked supplier bill {$activeBill->bill_no} already has payments or debit notes."
+                );
+
+                return;
+            }
+        }
+
+        $voidedBills = [];
+        try {
+            DB::transaction(function () use ($grn, $deletedGrnId, $deletedGrnNumber, $postingService, &$voidedBills) {
+                $voidedBills = $postingService->voidBillsForGrn(
+                    $deletedGrnId,
+                    $deletedGrnNumber,
+                    "GRN {$deletedGrnNumber} deleted",
+                    Auth::id()
+                );
+
+                $poId = $grn->po_id;
+                $poItemIds = $grn->items->pluck('po_item_id')->filter()->unique();
+
+                GoodsReceiptItem::where('grn_id', $grn->grn_id)->delete();
+                $grn->delete();
+
+                // Recalculate PO items received quantities
+                foreach ($poItemIds as $poiId) {
+                    $rec = GoodsReceiptItem::where('po_item_id', $poiId)->sum('quantity_received');
+                    PurchaseOrderItem::where('po_item_id', $poiId)->update(['quantity_received' => $rec]);
+                }
+
+                // Recalculate PO status
+                if ($poId) {
+                    $po = PurchaseOrder::with('items')->find($poId);
+                    if ($po) {
+                        $anyRec = false;
+                        foreach ($po->items as $pi) {
+                            if ((float) $pi->quantity_received > 0) {
+                                $anyRec = true;
+                            }
+                        }
+                        $po->update(['status' => $anyRec ? 'PARTIALLY_RECEIVED' : 'APPROVED']);
+                    }
+                }
+            });
+        } catch (DomainException $e) {
+            $this->dispatch('notify', type: 'error', title: 'Action Blocked', message: $e->getMessage());
+
+            return;
+        }
+
         $postingService->guard(
             fn () => $postingService->reverseBySource('GOODS_RECEIPT', $deletedGrnId, "GRN {$deletedGrnNumber} deleted", Auth::id(), now()->toDateString()),
             [
@@ -807,7 +887,13 @@ class GoodsReceiptManagement extends Component
             ]
         );
 
-        $this->dispatch('notify', type: 'success', title: 'GRN Deleted', message: 'GRN voucher deleted and PO balance restored.');
+        $msg = 'GRN voucher deleted and PO balance restored.';
+        if (! empty($voidedBills)) {
+            $billNos = collect($voidedBills)->pluck('bill_no')->implode(', ');
+            $msg = "GRN voucher {$deletedGrnNumber} deleted, PO balance restored, and linked bill(s) voided & reversed ({$billNos}).";
+        }
+
+        $this->dispatch('notify', type: 'success', title: 'GRN Deleted', message: $msg);
     }
 
     public function render()

@@ -63,9 +63,9 @@
         .ara-opt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .ara-none { padding: 1rem; text-align: center; font-size: .75rem; color: var(--faint); }
 
-        .ara-sel, .ara-date { height: 2.4rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); font-size: .78rem; font-weight: 500; color: var(--ink); outline: none; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
-        .ara-sel:hover, .ara-date:hover { background: #fff; }
-        .ara-sel:focus, .ara-date:focus { background: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
+        .ara-sel, .ara-date { height: 2.4rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: .6rem; background-color: var(--soft); font-size: .78rem; font-weight: 500; color: var(--ink); outline: none; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+        .ara-sel:hover, .ara-date:hover { background-color: #fff; }
+        .ara-sel:focus, .ara-date:focus { background-color: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
         .ara-ghost { display: inline-flex; align-items: center; gap: .35rem; height: 2.4rem; padding: 0 .85rem; border: 1px solid var(--line); border-radius: .6rem; background: #fff; font-size: .75rem; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .15s ease; }
         .ara-ghost:hover { color: var(--red); border-color: var(--red); }
         .ara-ghost svg { width: .75rem; height: .75rem; }
@@ -169,7 +169,7 @@
             </div>
 
             @if($branches->count() > 0)
-                <select wire:model.live="branch_id" aria-label="Branch filter" title="Branch" class="ara-sel">
+                <select wire:model.live="branch_id" aria-label="Branch filter" title="Branch" class="ara-sel min-w-[11rem]" style="min-width: 11rem;">
                     @if($isHq)
                         <option value="">All Branches</option>
                     @endif
@@ -179,7 +179,13 @@
                 </select>
             @endif
 
-            @if($customer_id !== '' || $branch_id !== '' || $as_of_date !== now()->toDateString())
+            <select wire:model.live="channel" aria-label="Channel filter" title="Sales Channel" class="ara-sel">
+                <option value="ALL">All Channels</option>
+                <option value="WHOLESALE">Wholesale</option>
+                <option value="RETAIL">Retail</option>
+            </select>
+
+            @if($customer_id !== '' || $branch_id !== '' || $channel !== 'ALL' || $as_of_date !== now()->toDateString())
                 <button type="button" wire:click="clearFilters" class="ara-ghost" title="Reset filters">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                     <span>Reset</span>
@@ -191,6 +197,7 @@
                     'as_of_date'  => $as_of_date !== '' ? $as_of_date : $report['as_of'],
                     'customer_id' => $customer_id !== '' ? $customer_id : null,
                     'branch_id'   => $branch_id !== '' ? $branch_id : null,
+                    'channel'     => $channel !== 'ALL' ? $channel : null,
                 ], fn ($v) => $v !== null && $v !== '');
             @endphp
 
@@ -247,88 +254,151 @@
         </div>
     </div>
 
-    {{-- ============ Ageing table ============ --}}
-    <div class="ara-panel">
-        <div class="ara-panel-head">
-            <div>
-                <h3 class="font-heading">Receivables ageing breakdown</h3>
-                <p>Net remaining invoice balances grouped by customer as of {{ $report['as_of'] }}</p>
-            </div>
-            <span class="meta">{{ $rowCnt }} {{ \Illuminate\Support\Str::plural('customer', $rowCnt) }}</span>
-        </div>
+    {{-- ============ Channel-split ageing tables ============ --}}
+    @php
+        $sectionsToShow = $channel === 'ALL' ? ['WHOLESALE', 'RETAIL'] : [$channel];
+    @endphp
 
-        <div class="ara-scroll">
-            <table class="ara-table">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>Customer name</th>
-                        <th class="r">Invoices</th>
-                        <th class="r">Current</th>
-                        <th class="r">1–30 days</th>
-                        <th class="r">31–60 days</th>
-                        <th class="r">60+ days</th>
-                        <th class="r">Total (OMR)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($report['rows'] as $row)
+    @foreach($sectionsToShow as $secKey)
+        @php
+            $sec = $report['channels'][$secKey] ?? ['label' => ucfirst(strtolower($secKey)), 'rows' => [], 'totals' => ['current' => 0, 'days_1_30' => 0, 'days_31_60' => 0, 'days_60_plus' => 0, 'total' => 0, 'invoice_count' => 0]];
+            $st = $sec['totals'];
+            $secCount = count($sec['rows']);
+        @endphp
+        <div class="ara-panel">
+            <div class="ara-panel-head">
+                <div>
+                    <h3 class="font-heading">{{ $sec['label'] }} receivables ageing</h3>
+                    <p>Net remaining {{ strtolower($sec['label']) }} invoice balances grouped by customer as of {{ $report['as_of'] }}</p>
+                </div>
+                <span class="meta">{{ $secCount }} {{ \Illuminate\Support\Str::plural('customer', $secCount) }}</span>
+            </div>
+
+            <div class="ara-scroll">
+                <table class="ara-table">
+                    <thead>
                         <tr>
-                            <td><span class="ara-ref">{{ $row['customer_code'] }}</span></td>
-                            <td>
-                                <a href="{{ route('finance.customer-ledger', ['customer_id' => $row['customer_id']]) }}" class="ara-link">
-                                    {{ $row['customer_name'] }}
-                                </a>
-                            </td>
-                            <td class="r"><span class="ara-count">{{ $row['invoice_count'] }}</span></td>
-                            <td class="r">
-                                @if((float) $row['current'] != 0)
-                                    <span class="num c-cur">{{ number_format((float) $row['current'], 3) }}</span>
-                                @else
-                                    <span class="dash">—</span>
-                                @endif
-                            </td>
-                            <td class="r">
-                                @if((float) $row['days_1_30'] != 0)
-                                    <span class="num c-30">{{ number_format((float) $row['days_1_30'], 3) }}</span>
-                                @else
-                                    <span class="dash">—</span>
-                                @endif
-                            </td>
-                            <td class="r">
-                                @if((float) $row['days_31_60'] != 0)
-                                    <span class="num c-60">{{ number_format((float) $row['days_31_60'], 3) }}</span>
-                                @else
-                                    <span class="dash">—</span>
-                                @endif
-                            </td>
-                            <td class="r">
-                                @if((float) $row['days_60_plus'] != 0)
-                                    <span class="num c-90" style="font-weight: 800">{{ number_format((float) $row['days_60_plus'], 3) }}</span>
-                                @else
-                                    <span class="dash">—</span>
-                                @endif
-                            </td>
-                            <td class="r num strong">{{ number_format((float) $row['total'], 3) }}</td>
+                            <th>Code</th>
+                            <th>Customer name</th>
+                            <th class="r">Invoices</th>
+                            <th class="r">Current</th>
+                            <th class="r">1–30 days</th>
+                            <th class="r">31–60 days</th>
+                            <th class="r">60+ days</th>
+                            <th class="r">Total (OMR)</th>
                         </tr>
-                    @empty
+                    </thead>
+                    <tbody>
+                        @forelse($sec['rows'] as $row)
+                            <tr>
+                                <td><span class="ara-ref">{{ $row['customer_code'] }}</span></td>
+                                <td>
+                                    <a href="{{ route('finance.customer-ledger', ['customer_id' => $row['customer_id']]) }}" class="ara-link">
+                                        {{ $row['customer_name'] }}
+                                    </a>
+                                </td>
+                                <td class="r"><span class="ara-count">{{ $row['invoice_count'] }}</span></td>
+                                <td class="r">
+                                    @if((float) $row['current'] != 0)
+                                        <span class="num c-cur">{{ number_format((float) $row['current'], 3) }}</span>
+                                    @else
+                                        <span class="dash">—</span>
+                                    @endif
+                                </td>
+                                <td class="r">
+                                    @if((float) $row['days_1_30'] != 0)
+                                        <span class="num c-30">{{ number_format((float) $row['days_1_30'], 3) }}</span>
+                                    @else
+                                        <span class="dash">—</span>
+                                    @endif
+                                </td>
+                                <td class="r">
+                                    @if((float) $row['days_31_60'] != 0)
+                                        <span class="num c-60">{{ number_format((float) $row['days_31_60'], 3) }}</span>
+                                    @else
+                                        <span class="dash">—</span>
+                                    @endif
+                                </td>
+                                <td class="r">
+                                    @if((float) $row['days_60_plus'] != 0)
+                                        <span class="num c-90" style="font-weight: 800">{{ number_format((float) $row['days_60_plus'], 3) }}</span>
+                                    @else
+                                        <span class="dash">—</span>
+                                    @endif
+                                </td>
+                                <td class="r num strong">{{ number_format((float) $row['total'], 3) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" class="ara-empty-row">No open {{ strtolower($sec['label']) }} receivables match the selected filters as of {{ $report['as_of'] }}.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
                         <tr>
-                            <td colspan="8" class="ara-empty-row">No open receivables match the selected filters as of {{ $report['as_of'] }}.</td>
+                            <td colspan="2" class="cap">{{ $sec['label'] }} Subtotal</td>
+                            <td class="r num">{{ (int) $st['invoice_count'] }}</td>
+                            <td class="r num c-cur">{{ number_format((float) $st['current'], 3) }}</td>
+                            <td class="r num c-30">{{ number_format((float) $st['days_1_30'], 3) }}</td>
+                            <td class="r num c-60">{{ number_format((float) $st['days_31_60'], 3) }}</td>
+                            <td class="r num c-90">{{ number_format((float) $st['days_60_plus'], 3) }}</td>
+                            <td class="r num strong">{{ number_format((float) $st['total'], 3) }}</td>
                         </tr>
-                    @endforelse
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="2" class="cap">Totals</td>
-                        <td class="r num">{{ (int) $t['invoice_count'] }}</td>
-                        <td class="r num c-cur">{{ number_format((float) $t['current'], 3) }}</td>
-                        <td class="r num c-30">{{ number_format((float) $t['days_1_30'], 3) }}</td>
-                        <td class="r num c-60">{{ number_format((float) $t['days_31_60'], 3) }}</td>
-                        <td class="r num c-90">{{ number_format((float) $t['days_60_plus'], 3) }}</td>
-                        <td class="r num strong">{{ number_format($grand, 3) }}</td>
-                    </tr>
-                </tfoot>
-            </table>
+                    </tfoot>
+                </table>
+            </div>
         </div>
-    </div>
+    @endforeach
+
+    @if($channel === 'ALL')
+        <div class="ara-panel">
+            <div class="ara-panel-head">
+                <div>
+                    <h3 class="font-heading">Grand total summary</h3>
+                    <p>Wholesale + Retail combined receivables reconciling to GL Receivable Control</p>
+                </div>
+                <span class="meta">{{ $rowCnt }} {{ \Illuminate\Support\Str::plural('customer', $rowCnt) }}</span>
+            </div>
+            <div class="ara-scroll">
+                <table class="ara-table">
+                    <thead>
+                        <tr>
+                            <th colspan="2">Channel</th>
+                            <th class="r">Invoices</th>
+                            <th class="r">Current</th>
+                            <th class="r">1–30 days</th>
+                            <th class="r">31–60 days</th>
+                            <th class="r">60+ days</th>
+                            <th class="r">Total (OMR)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach(['WHOLESALE', 'RETAIL'] as $sumKey)
+                            @php $sumSec = $report['channels'][$sumKey]; $sumT = $sumSec['totals']; @endphp
+                            <tr>
+                                <td colspan="2" class="strong">{{ $sumSec['label'] }} Subtotal</td>
+                                <td class="r num">{{ (int) $sumT['invoice_count'] }}</td>
+                                <td class="r num c-cur">{{ number_format((float) $sumT['current'], 3) }}</td>
+                                <td class="r num c-30">{{ number_format((float) $sumT['days_1_30'], 3) }}</td>
+                                <td class="r num c-60">{{ number_format((float) $sumT['days_31_60'], 3) }}</td>
+                                <td class="r num c-90">{{ number_format((float) $sumT['days_60_plus'], 3) }}</td>
+                                <td class="r num strong">{{ number_format((float) $sumT['total'], 3) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="2" class="cap">Grand Total</td>
+                            <td class="r num">{{ (int) $t['invoice_count'] }}</td>
+                            <td class="r num c-cur">{{ number_format((float) $t['current'], 3) }}</td>
+                            <td class="r num c-30">{{ number_format((float) $t['days_1_30'], 3) }}</td>
+                            <td class="r num c-60">{{ number_format((float) $t['days_31_60'], 3) }}</td>
+                            <td class="r num c-90">{{ number_format((float) $t['days_60_plus'], 3) }}</td>
+                            <td class="r num strong">{{ number_format($grand, 3) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    @endif
 </div>

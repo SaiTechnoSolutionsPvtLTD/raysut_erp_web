@@ -25,6 +25,7 @@ class StockLedger extends Component
     public string $duty_status_filter = '';
     public string $date_from = '';
     public string $date_to = '';
+    public string $sortDirection = 'desc';
 
     // Fixed page size (protected so it can't be tampered with from the browser)
     protected int $perPage = 10;
@@ -69,6 +70,18 @@ class StockLedger extends Component
         $this->resetPage();
     }
 
+    public function setSortDirection(string $direction): void
+    {
+        $this->sortDirection = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+        $this->resetPage();
+    }
+
+    public function toggleSortDirection(): void
+    {
+        $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+        $this->resetPage();
+    }
+
     public function clearFilters(): void
     {
         $this->reset([
@@ -81,14 +94,16 @@ class StockLedger extends Component
             'date_from',
             'date_to',
         ]);
+        $this->sortDirection = 'desc';
         $this->resetPage();
     }
 
     protected function getFilteredQuery()
     {
         $user = auth()->user();
+        $dir = $this->sortDirection === 'asc' ? 'asc' : 'desc';
         $query = StockLedgerModel::with(['warehouse', 'branch', 'product', 'batch', 'user'])
-            ->orderBy('ledger_id', 'desc');
+            ->orderBy('ledger_id', $dir);
 
         // Branch Isolation: Branch users see only their branch warehouses/movements
         $isHq = $user && ($user->hasRole('Super Admin') || $user->hasRole('HQ Admin'));

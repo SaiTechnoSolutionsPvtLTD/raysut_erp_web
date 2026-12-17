@@ -179,12 +179,18 @@
             @endphp
 
             @if($tab === 'detail')
-                <a href="{{ route('finance.ap-ageing.print', $exportQuery) }}" target="_blank" rel="noopener" class="apa-ghost">
-                    <span>Print</span>
+                <a href="{{ route('finance.ap-ageing.pdf', array_merge($exportQuery, ['tab' => 'detail'])) }}"
+                   target="_blank"
+                   rel="noopener"
+                   class="apa-btn">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                    <span>Export PDF</span>
                 </a>
-                <a href="{{ route('finance.ap-ageing.detail-csv', $exportQuery) }}" class="apa-btn">
+
+                <a href="{{ route('finance.ap-ageing.excel', array_merge($exportQuery, ['tab' => 'detail'])) }}"
+                   class="apa-btn-excel">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                    <span>Export CSV</span>
+                    <span>Export Excel</span>
                 </a>
             @else
                 <a href="{{ route('finance.ap-ageing.pdf', $exportQuery) }}"

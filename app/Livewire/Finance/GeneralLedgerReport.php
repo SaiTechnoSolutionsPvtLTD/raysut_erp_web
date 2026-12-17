@@ -18,6 +18,7 @@ class GeneralLedgerReport extends Component
     public string $date_from = '';
     public string $date_to = '';
     public string $accountSearch = '';
+    public string $sortDirection = 'desc';
 
     public function mount(): void
     {
@@ -51,6 +52,16 @@ class GeneralLedgerReport extends Component
         ]);
     }
 
+    public function setSortDirection(string $direction): void
+    {
+        $this->sortDirection = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+    }
+
+    public function toggleSortDirection(): void
+    {
+        $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+    }
+
     public function clearFilters(): void
     {
         $today = now()->format('Y-m-d');
@@ -63,6 +74,7 @@ class GeneralLedgerReport extends Component
         $this->accountSearch = '';
         $this->date_from = $fy?->start_date?->format('Y-m-d') ?? now()->startOfYear()->format('Y-m-d');
         $this->date_to = $today;
+        $this->sortDirection = 'desc';
         $this->resetValidation();
     }
 
@@ -99,6 +111,9 @@ class GeneralLedgerReport extends Component
                     $this->date_from,
                     $this->date_to
                 );
+                if ($this->sortDirection !== 'asc' && ! empty($ledger['lines'])) {
+                    $ledger['lines'] = array_reverse($ledger['lines']);
+                }
             }
         }
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Livewire\Finance\BankAccountManagement;
 use App\Livewire\Finance\BankReconciliation as BankReconciliationComponent;
 use App\Livewire\Finance\ChequeManagement;
 use App\Livewire\Finance\VoucherManagement;
@@ -459,5 +460,108 @@ test('permissions enforce VIEW, CREATE, EDIT, and APPROVE across cheques and ban
         ->set('statement_date', '2026-12-03')
         ->set('statement_balance', '0.000')
         ->call('finalise')
+        ->assertHasNoErrors();
+});
+
+test('Cheque Register View modal opens and displays cheque details', function () {
+    $cheque = Cheque::create([
+        'direction' => 'ISSUED',
+        'cheque_no' => 'VIEW-CHQ-901',
+        'cheque_date' => '2026-12-08',
+        'bank_account_id' => $this->bankAccount->bank_account_id,
+        'bank_name' => $this->bankAccount->bank_name,
+        'party_name' => 'Muscat Inspection Party',
+        'amount' => 450.250,
+        'status' => 'PENDING',
+        'printed_at' => '2026-12-08 10:15:00',
+        'printed_by' => $this->admin->user_id,
+        'print_count' => 1,
+        'reason' => 'Approved advance payment',
+        'notes' => 'Handed to supplier courier',
+        'created_by' => $this->admin->user_id,
+    ]);
+
+    $viewer = makeFinanceRoleUser($this->branch, 'chq_view_modal', ['VIEW']);
+
+    Livewire::actingAs($viewer)
+        ->test(ChequeManagement::class)
+        ->assertSee("openViewModal({$cheque->cheque_id})", false)
+        ->call('openViewModal', $cheque->cheque_id)
+        ->assertSet('showViewModal', true)
+        ->assertSee('Cheque Details')
+        ->assertSee('VIEW-CHQ-901')
+        ->assertSee('Muscat Inspection Party')
+        ->assertSee('450.250')
+        ->assertSee('Approved advance payment')
+        ->assertSee('Handed to supplier courier')
+        ->assertSee($this->admin->full_name);
+});
+
+test('BankAccountManagement accepts digits, hyphens, and spaces (length 5 to 34), ignores current record on edit, and rejects duplicates per bank', function () {
+    $baseGl = ChartOfAccount::findOrFail($this->accounts['1120']);
+    $gl2 = ChartOfAccount::create([
+        'account_code' => '1127',
+        'account_name' => 'Second Bank GL Test',
+        'account_type_id' => $baseGl->account_type_id,
+        'parent_account_id' => $baseGl->parent_account_id,
+        'is_group' => false,
+        'is_active' => true,
+        'is_system' => false,
+    ]);
+
+    // Edit existing bank account to hyphenated format, re-save same number (self-ignore), digits-only format, and space-separated format
+    Livewire::actingAs($this->admin)
+        ->test(BankAccountManagement::class)
+        ->call('openEditModal', $this->bankAccount->bank_account_id)
+        ->set('account_no', '0301-04551290-002')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->call('openEditModal', $this->bankAccount->bank_account_id)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->call('openEditModal', $this->bankAccount->bank_account_id)
+        ->set('account_no', '0104 0400 452001')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->call('openEditModal', $this->bankAccount->bank_account_id)
+        ->set('account_no', '01040400452001')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($this->bankAccount->fresh()->account_no)->toBe('01040400452001');
+
+    // Invalid lengths / characters are rejected
+    foreach (['1234', 'ABC-12345', '-----', str_repeat('1', 35)] as $invalidNo) {
+        Livewire::actingAs($this->admin)
+            ->test(BankAccountManagement::class)
+            ->call('openCreateModal')
+            ->set('bank_name', 'Bank Muscat')
+            ->set('account_no', $invalidNo)
+            ->set('currency_code', 'OMR')
+            ->set('gl_account_id', (string) $gl2->account_id)
+            ->call('save')
+            ->assertHasErrors('account_no');
+    }
+
+    // Duplicate account_no on the same bank is rejected
+    Livewire::actingAs($this->admin)
+        ->test(BankAccountManagement::class)
+        ->call('openCreateModal')
+        ->set('bank_name', $this->bankAccount->bank_name)
+        ->set('account_no', '01040400452001')
+        ->set('currency_code', 'OMR')
+        ->set('gl_account_id', (string) $gl2->account_id)
+        ->call('save')
+        ->assertHasErrors('account_no');
+
+    // Same account_no on a different bank is allowed
+    Livewire::actingAs($this->admin)
+        ->test(BankAccountManagement::class)
+        ->call('openCreateModal')
+        ->set('bank_name', 'Bank Dhofar')
+        ->set('account_no', '01040400452001')
+        ->set('currency_code', 'OMR')
+        ->set('gl_account_id', (string) $gl2->account_id)
+        ->call('save')
         ->assertHasNoErrors();
 });

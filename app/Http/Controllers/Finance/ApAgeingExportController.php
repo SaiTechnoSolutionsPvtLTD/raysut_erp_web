@@ -23,13 +23,15 @@ class ApAgeingExportController extends Controller
 
         $context = $this->buildAgeingContext($request, $apLedgerService, $arLedgerService);
         $company = $this->resolveCompanyHeader();
+        $isDetail = $context['isDetail'];
 
         $pdf = Pdf::loadView('finance.pdf.ap-ageing', [
-            'title' => 'AP Ageing Report',
+            'title' => $isDetail ? 'AP Ageing Detail Report' : 'AP Ageing Report',
             'companyName' => $company['companyName'],
             'companyAddress' => $company['companyAddress'],
             'logoDataUri' => $company['logoDataUri'],
             'report' => $context['report'],
+            'isDetail' => $isDetail,
             'asOfDate' => $context['report']['as_of_date'],
             'filtersSummary' => $context['filtersSummary'],
             'supplierLabel' => $context['supplierLabel'],
@@ -40,7 +42,8 @@ class ApAgeingExportController extends Controller
         ])->setPaper('a4', 'landscape');
 
         $dateTag = str_replace('-', '', $context['report']['as_of_date']);
-        $filename = "ap_ageing_report_{$dateTag}.pdf";
+        $prefix = $isDetail ? 'ap_ageing_detail' : 'ap_ageing_report';
+        $filename = "{$prefix}_{$dateTag}.pdf";
 
         return $request->boolean('download')
             ? $pdf->download($filename)
@@ -53,10 +56,11 @@ class ApAgeingExportController extends Controller
 
         $context = $this->buildAgeingContext($request, $apLedgerService, $arLedgerService);
         $dateTag = str_replace('-', '', $context['report']['as_of_date']);
-        $filename = "ap_ageing_report_{$dateTag}.xlsx";
+        $prefix = $context['isDetail'] ? 'ap_ageing_detail' : 'ap_ageing_report';
+        $filename = "{$prefix}_{$dateTag}.xlsx";
 
         return Excel::download(
-            new ApAgeingExport($context['report'], $context['filtersSummary']),
+            new ApAgeingExport($context['report'], $context['filtersSummary'], $context['isDetail']),
             $filename
         );
     }
@@ -64,7 +68,7 @@ class ApAgeingExportController extends Controller
     /**
      * Resolve filters, branch scope, and ageing report payload shared by PDF and Excel exports.
      *
-     * @return array{report: array, filtersSummary: string, supplierLabel: string, branchLabel: string}
+     * @return array{report: array, filtersSummary: string, supplierLabel: string, branchLabel: string, isDetail: bool}
      */
     protected function buildAgeingContext(
         Request $request,
@@ -72,6 +76,8 @@ class ApAgeingExportController extends Controller
         ArLedgerService $arLedgerService
     ): array {
         $scope = $this->resolveReportBranchScope($request, $arLedgerService);
+
+        $isDetail = strtolower(trim((string) $request->query('tab', 'summary'))) === 'detail';
 
         $rawAsOf = trim((string) $request->query('as_of_date', ''));
         $asOf = $rawAsOf !== '' ? $rawAsOf : now()->toDateString();
@@ -87,7 +93,9 @@ class ApAgeingExportController extends Controller
             $supplierLabel = $supplier ? "{$supplier->supplier_code} — {$supplier->supplier_name}" : "Supplier #{$supplierId}";
         }
 
-        $report = $apLedgerService->ageing($asOf, $supplierId, $scope['branchIds']);
+        $report = $isDetail
+            ? $apLedgerService->ageingDetail($asOf, $supplierId, $scope['branchIds'])
+            : $apLedgerService->ageing($asOf, $supplierId, $scope['branchIds']);
         $filtersSummary = "Supplier: {$supplierLabel} | Branch: {$scope['branchLabel']}";
 
         return [
@@ -95,6 +103,7 @@ class ApAgeingExportController extends Controller
             'filtersSummary' => $filtersSummary,
             'supplierLabel' => $supplierLabel,
             'branchLabel' => $scope['branchLabel'],
+            'isDetail' => $isDetail,
         ];
     }
 }

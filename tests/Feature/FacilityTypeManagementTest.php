@@ -378,7 +378,7 @@ test('new facility type dynamically appears in branch and warehouse dropdowns wi
         ->set('type_code', 'AERODROME_HANGAR')
         ->set('type_name', 'Aerodrome Hangar Facility')
         ->set('applies_to', 'BOTH')
-        ->set('sort_order', 5)
+        ->set('sort_order', 65)
         ->call('saveType')
         ->assertHasNoErrors();
 

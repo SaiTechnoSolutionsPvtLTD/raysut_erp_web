@@ -374,26 +374,12 @@
     </table>
 
     {{-- ===== Other Charges (directly after items) ===== --}}
-    @if($packingCharge > 0)
-    <table class="lnc-items" style="border-top: 0; margin-top: -1px;">
-        <thead>
-            <tr>
-                <th colspan="5" style="text-align: left; background: #E5E5E5; padding: 3px 6px;">Other Charges</th>
-                <th style="width: 36px;">per</th>
-                <th style="width: 52px;">VAT Rate</th>
-                <th style="width: 70px;">Amount</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td colspan="5" class="b">Packing charge</td>
-                <td class="c">LS</td>
-                <td class="c num">{{ number_format($packingVatRate, 1) }}%</td>
-                <td class="r num">{{ number_format($packingCharge, 3) }}</td>
-            </tr>
-        </tbody>
-    </table>
-    @endif
+    @include('sales.wholesale.print.partials.other-charges', [
+        'items' => $invoice->items,
+        'packingCharge' => $packingCharge,
+        'packingVatRate' => $packingVatRate,
+        'isPackingManual' => (bool) ($invoice->is_packing_manual ?? false),
+    ])
 
     {{-- ===== Words + tax summary | totals ===== --}}
     <table class="lnc-sum">

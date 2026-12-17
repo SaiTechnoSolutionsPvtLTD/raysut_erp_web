@@ -4,6 +4,7 @@
         <div>
             <h1 class="font-heading font-bold text-xl text-slate-900 leading-tight">Cheque Register</h1>
             <p class="text-[11px] text-slate-500 mt-0.5">Track received and issued cheques through deposit, clearance, bounce, and cancellation</p>
+            <p class="text-[11px] text-sky-700 mt-1">Received cheques are a register only; receipts by cheque are recorded through customer payments.</p>
         </div>
         @if($this->canCreate)
                 <button wire:click="openCreateModal"
@@ -80,7 +81,7 @@
                     <col style="width: 10%">
                     <col>
                     <col style="width: 10%">
-                    <col style="width: 160px">
+                    <col style="width: 190px">
                 </colgroup>
                 <thead>
                     <tr class="border-b border-slate-200/80 bg-slate-50/75 text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
@@ -136,6 +137,11 @@
                             </td>
                             <td class="py-3 px-3 text-center">
                                 <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border {{ $stClass }}">{{ $cheque->status }}</span>
+                                @if($cheque->print_count > 0)
+                                    <span class="block text-[10px] font-mono text-indigo-600 mt-0.5">
+                                        {{ $cheque->print_count > 1 ? 'Reprint #' . $cheque->print_count : 'Printed #1' }}
+                                    </span>
+                                @endif
                                 @if($cheque->cleared_on)
                                     <span class="block text-[10px] font-mono text-slate-400 mt-0.5">{{ $cheque->cleared_on->format('d M Y') }}</span>
                                 @elseif($cheque->deposited_on && $cheque->status === 'DEPOSITED')
@@ -146,6 +152,28 @@
                             </td>
                             <td class="py-3 px-3 pr-4 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
+                                    @if(auth()->user()?->can('view', $cheque))
+                                        <button type="button" wire:click="openViewModal({{ $cheque->cheque_id }})"
+                                                title="View" aria-label="View"
+                                                class="w-8 h-8 inline-flex items-center justify-center text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer transition">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5s8.268 2.943 9.542 7c-1.274 4.057-5.065 7-9.542 7s-8.268-2.943-9.542-7z"/></svg>
+                                        </button>
+                                    @endif
+                                    @if($this->canEdit && $cheque->direction === 'ISSUED' && ! in_array($cheque->status, ['CANCELLED', 'BOUNCED'], true))
+                                        <button type="button" wire:click="openPrintModal({{ $cheque->cheque_id }})"
+                                                title="{{ $cheque->print_count > 0 ? 'Reprint Cheque' : 'Print Cheque' }}" aria-label="Print Cheque"
+                                                class="w-8 h-8 inline-flex items-center justify-center text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer transition">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        </button>
+                                    @elseif($cheque->direction === 'RECEIVED' && ! in_array($cheque->status, ['CANCELLED', 'BOUNCED'], true) && auth()->user()?->can('view', $cheque))
+                                        <a href="{{ route('finance.cheques.received-slip', $cheque->cheque_id) }}"
+                                           target="_blank"
+                                           rel="noopener"
+                                           title="Print Cheque Received Slip" aria-label="Print Cheque Received Slip"
+                                           class="w-8 h-8 inline-flex items-center justify-center text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        </a>
+                                    @endif
                                     @if($this->canEdit && $cheque->status === 'PENDING')
                                         <button type="button" wire:click="openEditModal({{ $cheque->cheque_id }})"
                                                 title="Edit" aria-label="Edit"
@@ -175,6 +203,13 @@
                                         </button>
                                     @endif
                                     @if($this->canEdit && $cheque->status === 'PENDING')
+                                        @if($cheque->direction === 'ISSUED')
+                                            <button type="button" wire:click="openSpoiledModal({{ $cheque->cheque_id }})"
+                                                    title="Spoiled Sheet (Cancel)" aria-label="Spoiled Sheet"
+                                                    class="w-8 h-8 inline-flex items-center justify-center text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg cursor-pointer transition">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                                            </button>
+                                        @endif
                                         <button type="button" wire:click="openTransitionModal({{ $cheque->cheque_id }}, 'CANCEL')"
                                                 title="Cancel" aria-label="Cancel"
                                                 class="w-8 h-8 inline-flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-slate-100 border border-slate-200 rounded-lg cursor-pointer transition">
@@ -353,6 +388,204 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </template>
+
+    <!-- Pre-Print Verification Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showPrintModal"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div style="width: 100%; max-width: 480px;" class="bg-white rounded-2xl mx-auto shadow-2xl border border-slate-200 overflow-hidden">
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-900 text-base">
+                        {{ $printChequeCount > 0 ? 'Reprint Cheque' : 'Print Cheque' }} {{ $printChequeNo }}
+                    </h3>
+                    <button type="button" wire:click="closePrintModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="p-6 space-y-4 text-xs">
+                    @php
+                        $printIssue = '';
+                        if (! $this->canEdit) {
+                            $printIssue = 'You do not have permission to print cheques.';
+                        } elseif (! $printHasBankAccount) {
+                            $printIssue = 'No bank account is linked to this cheque. Link a bank account before printing.';
+                        } elseif ($printMode === 'FULL' && ! $printHasTemplate) {
+                            $printIssue = 'Full Cheque (FULL) requires an assigned Cheque Template on the bank account. Assign a template in Bank Accounts or switch to LEAF mode.';
+                        }
+                        $printLabel = $printChequeCount > 0 ? 'Proceed to Reprint' : 'Proceed to Print';
+                    @endphp
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">Print Mode</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer {{ $printMode === 'LEAF' ? 'border-indigo-500 bg-indigo-50/70' : 'border-slate-200 bg-white' }}">
+                                <input type="radio" wire:model.live="printMode" value="LEAF" class="mt-0.5 text-indigo-600">
+                                <span>
+                                    <strong class="block text-slate-900">Pre-printed Leaf (LEAF)</strong>
+                                    <span class="text-[10px] text-slate-500">Variable text only, black ink</span>
+                                </span>
+                            </label>
+                            <label class="flex items-start gap-2 p-2.5 rounded-xl border cursor-pointer {{ $printMode === 'FULL' ? 'border-indigo-500 bg-indigo-50/70' : 'border-slate-200 bg-white' }}">
+                                <input type="radio" wire:model.live="printMode" value="FULL" class="mt-0.5 text-indigo-600">
+                                <span>
+                                    <strong class="block text-slate-900">Full Cheque (FULL)</strong>
+                                    <span class="text-[10px] text-slate-500">Template scan + variable fields</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                    @if($printIssue !== '')
+                        <div class="p-3.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 font-semibold">
+                            {{ $printIssue }}
+                        </div>
+                    @endif
+                    @if($printMode === 'FULL' && $printHasTemplate && ! $printHasTemplateImage)
+                        <div class="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 font-semibold">
+                            The assigned template has no scan image uploaded — FULL mode will print text fields only until a scan is uploaded.
+                        </div>
+                    @endif
+                    @if($printMode === 'LEAF')
+                        <div class="p-3.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 font-semibold">
+                            Check that the pre-printed number on the leaf matches cheque no. <span class="font-mono font-bold">{{ $printChequeNo }}</span>.
+                        </div>
+                    @endif
+                    @if($printChequeCount > 0)
+                        <div class="p-3 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 font-semibold">
+                            Already printed {{ $printChequeCount }} time(s). This print will be labeled as <strong>Reprint</strong> and audit-logged.
+                        </div>
+                    @endif
+                    <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            @if($printBankAccountId)
+                                <a href="{{ route('finance.bank-accounts.cheque-test', ['bankAccount' => $printBankAccountId, 'mode' => $printMode]) }}" target="_blank" rel="noopener"
+                                   class="text-slate-600 hover:text-rmsc-red underline font-semibold">Alignment Test Sheet</a>
+                            @endif
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" wire:click="closePrintModal" class="px-4 py-2 border border-slate-200 rounded-xl font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Cancel</button>
+                            @if($printChequeId && $printIssue === '')
+                                <a href="{{ route('finance.cheques.print', ['cheque' => $printChequeId, 'mode' => $printMode]) }}"
+                                   x-bind:href="'{{ route('finance.cheques.print', ['cheque' => $printChequeId]) }}?mode=' + encodeURIComponent($wire.printMode || 'LEAF')"
+                                   target="_blank"
+                                   rel="noopener"
+                                   wire:click="closePrintModal"
+                                   style="background-color: #4f46e5; color: #ffffff; border: 1px solid #4338ca; padding: 8px 18px; border-radius: 12px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; cursor: pointer;">
+                                    {{ $printLabel }}
+                                </a>
+                            @else
+                                <button type="button"
+                                        disabled
+                                        style="background-color: #cbd5e1; color: #475569; border: 1px solid #94a3b8; padding: 8px 18px; border-radius: 12px; font-weight: 600; display: inline-flex; align-items: center; cursor: not-allowed;">
+                                    {{ $printLabel }}
+                                </button>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- Read-Only Cheque View Modal -->
+    <template x-teleport="body">
+        <div x-show="$wire.showViewModal"
+             x-transition.opacity.duration.150ms
+             class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+             style="display: none;">
+            <div style="width: 100%; max-width: 600px;" class="bg-white rounded-2xl mx-auto shadow-2xl border border-slate-200 overflow-hidden">
+                @php $vc = $this->viewCheque; @endphp
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-base">Cheque Details</h3>
+                        <p class="text-[11px] text-slate-500 font-mono">{{ $vc?->cheque_no ?? '—' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeViewModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                @if($vc)
+                    <div class="p-6 space-y-4 text-xs">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Cheque No</div>
+                                <div class="font-mono font-bold text-slate-900 mt-0.5">{{ $vc->cheque_no }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Date</div>
+                                <div class="font-mono text-slate-800 mt-0.5">{{ $vc->cheque_date?->format('d M Y') ?? '—' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Direction</div>
+                                <div class="font-semibold text-slate-900 mt-0.5">{{ $vc->direction }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status</div>
+                                <div class="font-bold text-slate-900 mt-0.5">{{ $vc->status }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Party</div>
+                                <div class="font-semibold text-slate-900 mt-0.5">{{ $vc->party_name ?: '—' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bank</div>
+                                <div class="text-slate-800 mt-0.5">
+                                    {{ $vc->bankAccount?->bank_name ?: ($vc->bank_name ?: '—') }}
+                                    @if($vc->bankAccount?->account_no)
+                                        <span class="block font-mono text-[10px] text-slate-500">{{ $vc->bankAccount->account_no }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Amount (OMR)</div>
+                                <div class="font-mono font-bold text-slate-900 mt-0.5">{{ number_format((float) $vc->amount, 3) }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Voucher</div>
+                                <div class="mt-0.5 font-mono">
+                                    @if($vc->voucher)
+                                        <a href="{{ route('finance.vouchers.print', $vc->voucher_id) }}" target="_blank" rel="noopener" class="text-rmsc-red hover:underline font-semibold">
+                                            {{ $vc->voucher->journal_number }}
+                                        </a>
+                                    @else
+                                        <span class="text-slate-400">Register only</span>
+                                    @endif
+                                </div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Print Count</div>
+                                <div class="font-mono text-slate-800 mt-0.5">{{ (int) ($vc->print_count ?? 0) }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Printed At / By</div>
+                                <div class="text-slate-800 mt-0.5">
+                                    @if($vc->printed_at)
+                                        <span class="font-mono">{{ $vc->printed_at->format('d M Y H:i') }}</span>
+                                        <span class="block text-[10px] text-slate-500">{{ $vc->printedBy?->full_name ?: ($vc->printedBy?->username ?: '—') }}</span>
+                                    @else
+                                        <span class="text-slate-400">Not printed</span>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                        <div class="pt-3 border-t border-slate-100 space-y-3">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reason</div>
+                                <div class="text-slate-700 mt-0.5">{{ $vc->reason ?: '—' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Notes</div>
+                                <div class="text-slate-700 mt-0.5 whitespace-pre-line">{{ $vc->notes ?: '—' }}</div>
+                            </div>
+                        </div>
+                        <div class="pt-3 border-t border-slate-100 flex justify-end">
+                            <button type="button" wire:click="closeViewModal" class="px-4 py-2 border border-slate-200 rounded-xl font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">Close</button>
+                        </div>
+                    </div>
+                @endif
             </div>
         </div>
     </template>

@@ -971,7 +971,8 @@ test('customer payment CASH posts Dr Cash Cr Receivable and BANK_TRANSFER and CH
     expect($cashJournal)->not->toBeNull()
         ->and($cashJournal->status)->toBe('POSTED')
         ->and($cashJournal->journal_date->toDateString())->toBe('2026-12-03')
-        ->and($cashJournal->narration)->toBe("Payment RCPT-001 for invoice {$invoice->invoice_no}")
+        ->and($cashJournal->narration)->toStartWith('Payment Receipt RCT-')
+        ->and($cashJournal->narration)->toEndWith("for invoice {$invoice->invoice_no}")
         ->and((float) $cashJournal->lines->firstWhere('account_id', $this->accounts['1110'])->debit)->toBe(10.000)
         ->and((float) $cashJournal->lines->firstWhere('account_id', $this->accounts['1130'])->credit)->toBe(10.000);
 
@@ -987,7 +988,8 @@ test('customer payment CASH posts Dr Cash Cr Receivable and BANK_TRANSFER and CH
         ->first();
 
     expect($bankJournal)->not->toBeNull()
-        ->and($bankJournal->narration)->toBe("Payment {$bankPay->payment_id} for invoice {$invoice->invoice_no}")
+        ->and($bankJournal->narration)->toStartWith('Payment Receipt RCT-')
+        ->and($bankJournal->narration)->toEndWith("for invoice {$invoice->invoice_no}")
         ->and((float) $bankJournal->lines->firstWhere('account_id', $this->accounts['1120'])->debit)->toBe(12.000)
         ->and((float) $bankJournal->lines->firstWhere('account_id', $this->accounts['1130'])->credit)->toBe(12.000);
 
@@ -1154,7 +1156,8 @@ test('customer-credit screen payment posts GL journal and nets receivable ledger
         ->first();
 
     expect($journal)->not->toBeNull()
-        ->and($journal->narration)->toBe("Payment CC-SCR-01 for invoice {$invoice->invoice_no}")
+        ->and($journal->narration)->toStartWith('Payment Receipt RCT-')
+        ->and($journal->narration)->toEndWith("for invoice {$invoice->invoice_no}")
         ->and((float) $journal->lines->firstWhere('account_id', $this->accounts['1120'])->debit)->toBe(11.000)
         ->and((float) $journal->lines->firstWhere('account_id', $this->accounts['1130'])->credit)->toBe(11.000);
 

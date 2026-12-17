@@ -157,47 +157,13 @@
         </div>
 
         <!-- Other Charges directly after items table -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-                <h3 class="text-sm font-bold uppercase text-slate-700">Other Charges</h3>
-                <span class="text-xs text-slate-400 font-medium">Packing & additional handling</span>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-slate-600">
-                    <thead class="bg-slate-50/50 text-xs font-bold uppercase text-slate-500 tracking-wider border-b border-slate-100">
-                        <tr>
-                            <th class="py-2.5 px-5">Charge Description</th>
-                            <th class="py-2.5 px-5 text-right">Amount (OMR)</th>
-                            <th class="py-2.5 px-5 text-right">VAT Rate</th>
-                            <th class="py-2.5 px-5 text-right">VAT Amount (OMR)</th>
-                            <th class="py-2.5 px-5 text-right">Total (OMR)</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @if((float)($order->packing_charge ?? 0) > 0)
-                            <tr>
-                                <td class="py-3 px-5 font-semibold text-slate-900">
-                                    Packing Charges
-                                    @if($order->is_packing_manual)
-                                        <span class="text-[10px] font-normal text-slate-400">(Manual)</span>
-                                    @else
-                                        <span class="text-[10px] font-normal text-amber-700 bg-amber-50 px-1 rounded">(Auto calculated per carton)</span>
-                                    @endif
-                                </td>
-                                <td class="py-3 px-5 text-right font-mono">{{ number_format((float)$order->packing_charge, 3) }}</td>
-                                <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format((float)($order->packing_vat_rate ?? 5), 1) }}%</td>
-                                <td class="py-3 px-5 text-right font-mono text-slate-500">{{ number_format((float)($order->packing_vat_amount ?? 0), 3) }}</td>
-                                <td class="py-3 px-5 text-right font-mono font-bold text-slate-900">{{ number_format((float)$order->packing_charge + (float)($order->packing_vat_amount ?? 0), 3) }}</td>
-                            </tr>
-                        @else
-                            <tr>
-                                <td colspan="5" class="py-3 px-5 text-center text-slate-400 text-xs">No additional charges recorded.</td>
-                            </tr>
-                        @endif
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        @include('sales.wholesale.partials.other-charges', [
+            'items' => $order->items,
+            'packingCharge' => $order->packing_charge,
+            'packingVatRate' => $order->packing_vat_rate ?? 5.0,
+            'packingVatAmount' => $order->packing_vat_amount ?? 0,
+            'isPackingManual' => (bool) ($order->is_packing_manual ?? false),
+        ])
 
         <!-- Totals Summary Card -->
         <div class="flex justify-end">

@@ -113,6 +113,11 @@
         .arl-pdf-btn.is-primary { background: var(--red); border-color: var(--red); color: #fff; }
         .arl-pdf-btn.is-primary:hover { filter: brightness(.93); color: #fff; }
         .arl-pdf-btn svg { width: .8rem; height: .8rem; }
+        .arl-sort { display: inline-flex; padding: .14rem; gap: .12rem; background: #f1f5f9; border: 1px solid var(--line); border-radius: .5rem; }
+        .arl-sort button { height: 1.65rem; padding: 0 .55rem; border: 0; border-radius: .38rem; background: transparent; font-size: .68rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+        .arl-sort button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+        .arl-th-sort { cursor: pointer; user-select: none; }
+        .arl-th-sort:hover { color: var(--ink); }
         .arl-scroll { overflow-x: auto; }
         .arl-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
         .arl-table th { padding: .65rem 1rem; text-align: left; font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); background: var(--soft); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -351,6 +356,10 @@
                 </div>
                 <div class="arl-pdf-actions">
                     <span class="meta">{{ $invCount }} {{ \Illuminate\Support\Str::plural('invoice', $invCount) }}</span>
+                    <div class="arl-sort" role="group" aria-label="Sort direction">
+                        <button type="button" wire:click="setSortDirection('desc')" class="{{ $sortDirection !== 'asc' ? 'is-on' : '' }}" title="Newest first">DESC &darr;</button>
+                        <button type="button" wire:click="setSortDirection('asc')" class="{{ $sortDirection === 'asc' ? 'is-on' : '' }}" title="Oldest first">ASC &uarr;</button>
+                    </div>
                     <a href="{{ route('finance.customer-ledger.invoices-pdf', $pdfQuery) }}"
                        target="_blank"
                        rel="noopener"
@@ -371,11 +380,12 @@
                     <thead>
                         <tr>
                             <th>Invoice no</th>
-                            <th>Date</th>
+                            <th wire:click="toggleSortDirection" class="arl-th-sort" title="Toggle ASC / DESC">Date {!! $sortDirection === 'asc' ? '&uarr;' : '&darr;' !!}</th>
                             <th>Due date</th>
                             <th class="r">Days overdue</th>
                             <th class="r">Total</th>
                             <th class="r">Paid</th>
+                            <th class="r">Credited</th>
                             <th class="r">Balance</th>
                             <th>Status</th>
                         </tr>
@@ -391,6 +401,7 @@
                                 </td>
                                 <td class="r num">{{ number_format($inv['grand_total'], 3) }}</td>
                                 <td class="r num cr">{{ number_format($inv['amount_paid'], 3) }}</td>
+                                <td class="r num">{{ number_format((float) ($inv['credited_amount'] ?? 0), 3) }}</td>
                                 <td class="r num strong">{{ number_format($inv['balance'], 3) }}</td>
                                 <td>
                                     <span class="arl-tag {{ $inv['status'] === 'PARTIALLY_PAID' ? 'is-amber' : 'is-sky' }}">
@@ -400,7 +411,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="arl-empty-row">No outstanding invoices for this customer.</td>
+                                <td colspan="9" class="arl-empty-row">No outstanding invoices for this customer.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -417,6 +428,10 @@
                 </div>
                 <div class="arl-pdf-actions">
                     <span class="meta mono">Closing: {{ number_format((float) $statement['closing_balance'], 3) }} OMR</span>
+                    <div class="arl-sort" role="group" aria-label="Sort direction">
+                        <button type="button" wire:click="setSortDirection('desc')" class="{{ $sortDirection !== 'asc' ? 'is-on' : '' }}" title="Newest first">DESC &darr;</button>
+                        <button type="button" wire:click="setSortDirection('asc')" class="{{ $sortDirection === 'asc' ? 'is-on' : '' }}" title="Oldest first">ASC &uarr;</button>
+                    </div>
                     <a href="{{ route('finance.customer-ledger.statement-pdf', $pdfQuery) }}"
                        target="_blank"
                        rel="noopener"
@@ -436,7 +451,7 @@
                 <table class="arl-table">
                     <thead>
                         <tr>
-                            <th>Date</th>
+                            <th wire:click="toggleSortDirection" class="arl-th-sort" title="Toggle ASC / DESC">Date {!! $sortDirection === 'asc' ? '&uarr;' : '&darr;' !!}</th>
                             <th>Type</th>
                             <th>Reference</th>
                             <th>Description</th>
@@ -451,7 +466,21 @@
                             <tr>
                                 <td class="date">{{ $row['date'] }}</td>
                                 <td>
-                                    <span class="arl-tag {{ $row['type'] === 'INVOICE' ? 'is-sky' : 'is-green' }}">{{ $row['type'] }}</span>
+                                    @php
+                                        $rawType = strtoupper((string) ($row['type'] ?? ''));
+                                        $typeLabel = $row['type_label'] ?? match ($rawType) {
+                                            'RECEIPT', 'PAYMENT' => 'Receipt',
+                                            'CREDIT_NOTE' => 'Credit Note',
+                                            'INVOICE' => 'Invoice',
+                                            default => $row['type'],
+                                        };
+                                        $tagClass = match ($rawType) {
+                                            'INVOICE' => 'is-sky',
+                                            'CREDIT_NOTE' => 'is-amber',
+                                            default => 'is-green',
+                                        };
+                                    @endphp
+                                    <span class="arl-tag {{ $tagClass }}">{{ $typeLabel }}</span>
                                 </td>
                                 <td><span class="arl-ref">{{ $row['reference'] }}</span></td>
                                 <td>{{ $row['description'] }}</td>

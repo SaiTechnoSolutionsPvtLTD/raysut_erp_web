@@ -27,6 +27,8 @@ test('super admin on finance dashboard sees accounts menu and floating switcher 
 
     $response->assertDontSee('Retail POS Billing');
     $response->assertDontSee('Sales Invoices');
+    $response->assertDontSee('System & Setup');
+    $response->assertDontSee('Users & Staff');
 
     $html = $response->getContent();
     $asideStart = strpos($html, '<aside');
@@ -149,4 +151,47 @@ test('floating module switcher is rendered outside the sidebar aside element', f
     expect($lastAsideClose)->not->toBeFalse();
     expect($switcherPos)->not->toBeFalse();
     expect($switcherPos)->toBeGreaterThan($lastAsideClose);
+});
+
+test('dashboard quick action links return 200 and open their own pages while hiding unauthorized targets', function () {
+    // Visit finance dashboard first so session active_suite is 'accounts', then open every quick-action route
+    $this->actingAs($this->superAdmin)
+        ->get(route('finance.dashboard'))
+        ->assertStatus(200);
+
+    $targets = [
+        'purchase-import.purchase-orders' => 'Purchase Orders',
+        'purchase-import.grns' => 'Goods Receipt Notes (GRN)',
+        'master-data.products' => 'Product Catalog',
+        'warehouse-inventory.transfers' => 'Inter-Warehouse Stock Transfers',
+    ];
+
+    foreach ($targets as $routeName => $heading) {
+        $this->actingAs($this->superAdmin)
+            ->get(route($routeName))
+            ->assertStatus(200)
+            ->assertSee($heading);
+    }
+
+    // Sales-only Branch Admin sees products and transfers but not PO / GRN quick actions
+    $branch = Branch::firstOrFail();
+    $branchAdminRole = Role::where('role_name', 'Branch Admin')->firstOrFail();
+    $branchAdmin = User::firstOrCreate(['username' => 'qa_branch_admin'], [
+        'full_name' => 'Quick Action Branch Admin',
+        'email' => 'qa.mct@rmsc.om',
+        'password_hash' => bcrypt('password'),
+        'default_branch_id' => $branch->branch_id,
+        'is_active' => true,
+    ]);
+    $branchAdmin->roles()->syncWithoutDetaching([$branchAdminRole->role_id]);
+    $branchAdmin->branches()->syncWithoutDetaching([$branch->branch_id]);
+    $branchAdmin->load('roles.permissions', 'branches');
+
+    $this->actingAs($branchAdmin)
+        ->get(route('dashboard'))
+        ->assertStatus(200)
+        ->assertSee('Add New Product SKU')
+        ->assertSee('Transfer Stock')
+        ->assertDontSee('New Purchase Order')
+        ->assertDontSee('Create Goods Receipt');
 });

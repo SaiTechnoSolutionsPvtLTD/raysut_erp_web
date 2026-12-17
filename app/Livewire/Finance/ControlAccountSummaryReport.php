@@ -21,6 +21,12 @@ class ControlAccountSummaryReport extends Component
     #[Url(except: '')]
     public string $branch_filter = '';
 
+    #[Url(except: 'all')]
+    public string $status_filter = 'all';
+
+    #[Url(except: '')]
+    public string $search = '';
+
     public function mount(FinancialStatementsService $statements): void
     {
         $this->authorize('viewAny', JournalEntry::class);
@@ -33,6 +39,15 @@ class ControlAccountSummaryReport extends Component
         if ($accessible !== null && count($accessible) === 1 && $this->branch_filter === '') {
             $this->branch_filter = (string) $accessible[0];
         }
+        if (! in_array($this->status_filter, ['all', 'reconciled', 'variance'], true)) {
+            $this->status_filter = 'all';
+        }
+    }
+
+    public function setStatusFilter(string $status): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->status_filter = in_array($status, ['all', 'reconciled', 'variance'], true) ? $status : 'all';
     }
 
     public function clearFilters(): void
@@ -40,6 +55,8 @@ class ControlAccountSummaryReport extends Component
         $this->authorize('viewAny', JournalEntry::class);
         $this->as_of = Carbon::now()->format('Y-m-d');
         $this->branch_filter = '';
+        $this->status_filter = 'all';
+        $this->search = '';
 
         $accessible = app(FinancialStatementsService::class)->resolveAccessibleBranchIds(auth()->user());
         if ($accessible !== null && count($accessible) === 1) {
@@ -101,8 +118,37 @@ class ControlAccountSummaryReport extends Component
         $asOf = $this->as_of !== '' ? $this->as_of : Carbon::now()->format('Y-m-d');
         $report = $statements->controlAccountSummary($asOf, $branchIds);
 
+        $activeStatus = in_array($this->status_filter, ['all', 'reconciled', 'variance'], true)
+            ? $this->status_filter
+            : 'all';
+        $needle = mb_strtolower(trim($this->search));
+
+        $filteredRows = collect($report['rows'] ?? [])
+            ->filter(function (array $row) use ($activeStatus, $needle) {
+                $isOk = (bool) ($row['is_reconciled'] ?? false);
+
+                if ($activeStatus === 'reconciled' && ! $isOk) {
+                    return false;
+                }
+                if ($activeStatus === 'variance' && $isOk) {
+                    return false;
+                }
+
+                if ($needle !== '') {
+                    $haystack = mb_strtolower((string) ($row['account_code'] ?? '') . ' ' . (string) ($row['account_name'] ?? ''));
+
+                    return str_contains($haystack, $needle);
+                }
+
+                return true;
+            })
+            ->values()
+            ->all();
+
         return view('livewire.finance.control-account-summary-report', [
             'report' => $report,
+            'filteredRows' => $filteredRows,
+            'activeStatus' => $activeStatus,
             'branches' => $branches,
             'isHq' => $isHq,
         ])->layout('layouts.app');

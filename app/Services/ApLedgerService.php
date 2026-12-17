@@ -2,16 +2,23 @@
 
 namespace App\Services;
 
+use App\Models\ChartOfAccount;
+use App\Models\Supplier;
 use App\Models\SupplierBill;
 use App\Models\SupplierDebitNote;
 use App\Models\SupplierPayment;
 use App\Models\User;
 use Carbon\Carbon;
 use DateTimeInterface;
+use DomainException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ApLedgerService
 {
+    public const UNLINKED_VOUCHER_TYPES = ['CASH_PAYMENT', 'BANK_PAYMENT', 'PETTY_CASH'];
+
     public function __construct(
         protected ArLedgerService $arLedgerService
     ) {}
@@ -44,8 +51,264 @@ class ApLedgerService
         }
 
         $balance = round((float) $query->selectRaw('COALESCE(SUM(base_amount - paid_amount - COALESCE(debited_amount, 0)), 0) as balance')->value('balance'), 3);
+        $balance = round($balance + $this->unlinkedVoucherNetBalance($supplierId, $branchIds), 3);
 
         return abs($balance) < 0.0005 ? 0.0 : $balance;
+    }
+
+    /**
+     * Record a SupplierPayment against an open SupplierBill and update paid totals/status atomically.
+     */
+    public function recordBillPayment(SupplierBill $bill, array $data, int $userId, ?int $fallbackBranchId = null): SupplierPayment
+    {
+        $sequenceService = app(DocumentSequenceService::class);
+        $currencyService = app(CurrencyService::class);
+        $gainLossService = app(ExchangeGainLossService::class);
+
+        $baseCode = $currencyService->getBaseCurrencyCode();
+        $billCurrency = strtoupper(trim((string) ($bill->currency_code ?: $baseCode))) ?: $baseCode;
+        $isForeign = ($billCurrency !== $baseCode);
+        $payForeign = round((float) $data['foreign_amount'], 3);
+        $settlementRate = $isForeign ? round((float) ($data['exchange_rate'] ?? $bill->exchange_rate ?? 1), 6) : 1.0;
+
+        return DB::transaction(function () use (
+            $bill,
+            $billCurrency,
+            $isForeign,
+            $payForeign,
+            $settlementRate,
+            $data,
+            $sequenceService,
+            $gainLossService,
+            $userId,
+            $fallbackBranchId
+        ) {
+            $lockedBill = SupplierBill::lockForUpdate()->findOrFail($bill->bill_id);
+
+            if (! in_array($lockedBill->status, ['OPEN', 'PARTIALLY_PAID'], true)) {
+                throw new DomainException("Supplier bill {$lockedBill->bill_no} is {$lockedBill->status} and cannot accept payments.");
+            }
+
+            $remForeign = $lockedBill->foreign_balance_amount;
+            $remBase = $lockedBill->balance_amount;
+
+            if ($payForeign > $remForeign + 0.0005) {
+                $maxFmt = number_format($remForeign, 3);
+                throw new DomainException("Overpayment blocked: remaining balance is {$maxFmt} {$billCurrency}.");
+            }
+
+            $billRate = $isForeign ? round((float) $lockedBill->exchange_rate, 6) : 1.0;
+            if ($billRate <= 0) {
+                $billRate = $settlementRate;
+            }
+
+            $basePaid = $isForeign ? round($payForeign * $settlementRate, 3) : $payForeign;
+            $isFinal = abs($payForeign - $remForeign) < 0.0005;
+
+            $debitedBase = round((float) ($lockedBill->debited_amount ?? 0), 3);
+            $maxSettleableBase = max(0.0, round((float) $lockedBill->base_amount - $debitedBase, 3));
+
+            if ($isFinal) {
+                $settledBase = $remBase;
+                $newPaidForeign = round((float) $lockedBill->foreign_amount, 3);
+                $newPaidBase = $maxSettleableBase;
+                $newStatus = 'PAID';
+            } else {
+                $realized = $isForeign
+                    ? $gainLossService->realized('PAYABLE', $billCurrency, $payForeign, $billRate, $settlementRate)
+                    : ['original_base' => $payForeign];
+                $settledBase = min($remBase, round((float) $realized['original_base'], 3));
+                $newPaidForeign = min(
+                    round((float) $lockedBill->foreign_amount, 3),
+                    round((float) $lockedBill->paid_foreign_amount + $payForeign, 3)
+                );
+                $newPaidBase = min(
+                    $maxSettleableBase,
+                    round((float) $lockedBill->paid_amount + $settledBase, 3)
+                );
+                $newStatus = round((float) $lockedBill->base_amount - $newPaidBase - $debitedBase, 3) < 0.0005
+                    ? 'PAID'
+                    : 'PARTIALLY_PAID';
+            }
+
+            $fxGainLoss = round($settledBase - $basePaid, 3);
+            if (abs($fxGainLoss) < 0.0005) {
+                $fxGainLoss = 0.0;
+            }
+
+            $seqBranchId = (int) ($lockedBill->branch_id ?: $fallbackBranchId ?: 1);
+            $paymentNo = $sequenceService->generateNumber($seqBranchId, 'SP');
+
+            $payment = SupplierPayment::create([
+                'payment_no' => $paymentNo,
+                'bill_id' => (int) $lockedBill->bill_id,
+                'supplier_id' => (int) $lockedBill->supplier_id,
+                'branch_id' => $lockedBill->branch_id,
+                'payment_date' => $data['payment_date'],
+                'method' => $data['method'],
+                'currency_code' => $billCurrency,
+                'foreign_amount' => $payForeign,
+                'exchange_rate' => $settlementRate,
+                'base_amount' => $basePaid,
+                'settled_base_amount' => $settledBase,
+                'fx_gain_loss' => $fxGainLoss,
+                'reference' => trim((string) ($data['reference'] ?? '')) !== ''
+                    ? trim((string) $data['reference'])
+                    : null,
+                'notes' => trim((string) ($data['notes'] ?? '')) !== ''
+                    ? trim((string) $data['notes'])
+                    : null,
+                'status' => 'POSTED',
+                'paid_by' => $userId,
+            ]);
+
+            $lockedBill->update([
+                'paid_foreign_amount' => $newPaidForeign,
+                'paid_amount' => $newPaidBase,
+                'status' => $newStatus,
+            ]);
+
+            return $payment;
+        });
+    }
+
+    /**
+     * Void a posted SupplierPayment and restore paid totals/status on its SupplierBill atomically.
+     */
+    public function voidBillPayment(SupplierPayment $payment, string $reason): SupplierPayment
+    {
+        return DB::transaction(function () use ($payment, $reason) {
+            $freshPayment = SupplierPayment::lockForUpdate()->findOrFail($payment->payment_id);
+            if ($freshPayment->status === 'VOID') {
+                throw new DomainException('This payment has already been voided.');
+            }
+
+            $freshBill = SupplierBill::lockForUpdate()->findOrFail($freshPayment->bill_id);
+
+            $freshPayment->update([
+                'status' => 'VOID',
+                'void_reason' => $reason,
+            ]);
+
+            $newPaidForeign = max(0.0, round((float) $freshBill->paid_foreign_amount - (float) $freshPayment->foreign_amount, 3));
+            $newPaidBase = max(0.0, round((float) $freshBill->paid_amount - (float) $freshPayment->settled_base_amount, 3));
+
+            if ($newPaidForeign < 0.0005) {
+                $newPaidForeign = 0.0;
+            }
+            if ($newPaidBase < 0.0005) {
+                $newPaidBase = 0.0;
+            }
+
+            $debitedBase = round((float) ($freshBill->debited_amount ?? 0), 3);
+            $settledBaseAfterVoid = round($newPaidBase + $debitedBase, 3);
+            $newStatus = $freshBill->status;
+            if ($freshBill->status !== 'VOID') {
+                if ($settledBaseAfterVoid < 0.0005 && $newPaidForeign < 0.0005) {
+                    $newStatus = 'OPEN';
+                } elseif (round((float) $freshBill->base_amount - $settledBaseAfterVoid, 3) < 0.0005) {
+                    $newStatus = 'PAID';
+                } else {
+                    $newStatus = 'PARTIALLY_PAID';
+                }
+            }
+
+            $freshBill->update([
+                'paid_foreign_amount' => $newPaidForeign,
+                'paid_amount' => $newPaidBase,
+                'status' => $newStatus,
+            ]);
+
+            return $freshPayment->fresh();
+        });
+    }
+
+    /**
+     * Resolve AP control account IDs (PURCHASE / PAYABLE mapping or canonical 2110).
+     *
+     * @return array<int, int>
+     */
+    public function payableControlAccountIds(): array
+    {
+        $ids = app(AccountMappingService::class)->accountIdsForKeys(['PAYABLE']);
+        if (empty($ids)) {
+            $ids = ChartOfAccount::where('account_code', '2110')->pluck('account_id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Base query for supplier-linked AP control journal lines posted through unlinked Payment Vouchers
+     * (and their reversals) that are not backed by a SupplierPayment row.
+     */
+    public function unlinkedVoucherLinesQuery(
+        ?int $supplierId = null,
+        ?array $branchIds = null,
+        string|DateTimeInterface|null $asOf = null
+    ): ?Builder {
+        if ($branchIds === []) {
+            return null;
+        }
+
+        $apIds = $this->payableControlAccountIds();
+        if (empty($apIds)) {
+            return null;
+        }
+
+        $query = DB::table('journal_lines as jl')
+            ->join('journal_entries as je', 'je.journal_id', '=', 'jl.journal_id')
+            ->leftJoin('branches as br', 'br.branch_id', '=', 'je.branch_id')
+            ->whereNotNull('jl.supplier_id')
+            ->whereIn('jl.account_id', $apIds)
+            ->whereIn('je.status', ['POSTED', 'REVERSED'])
+            ->where(function (Builder $q) {
+                $q->where(function (Builder $sub) {
+                    $sub->whereIn('je.source_type', self::UNLINKED_VOUCHER_TYPES)
+                        ->whereNull('je.source_id');
+                })->orWhere(function (Builder $sub) {
+                    $sub->where('je.source_type', 'REVERSAL')
+                        ->whereExists(function (Builder $ex) {
+                            $ex->selectRaw('1')
+                                ->from('journal_entries as orig')
+                                ->whereColumn('orig.journal_id', 'je.reversed_of_journal_id')
+                                ->whereIn('orig.source_type', self::UNLINKED_VOUCHER_TYPES)
+                                ->whereNull('orig.source_id');
+                        });
+                });
+            });
+
+        if ($supplierId !== null) {
+            $query->where('jl.supplier_id', $supplierId);
+        }
+
+        if ($branchIds !== null) {
+            $query->whereIn('je.branch_id', $branchIds);
+        }
+
+        if ($asOf !== null) {
+            $query->whereDate('je.journal_date', '<=', Carbon::parse($asOf)->toDateString());
+        }
+
+        return $query;
+    }
+
+    /**
+     * Net AP balance delta (credit - debit) from unlinked supplier payment vouchers and reversals.
+     */
+    public function unlinkedVoucherNetBalance(
+        ?int $supplierId = null,
+        ?array $branchIds = null,
+        string|DateTimeInterface|null $asOf = null
+    ): float {
+        $query = $this->unlinkedVoucherLinesQuery($supplierId, $branchIds, $asOf);
+        if ($query === null) {
+            return 0.0;
+        }
+
+        $net = round((float) $query->selectRaw('COALESCE(SUM(jl.credit - jl.debit), 0) as bal')->value('bal'), 3);
+
+        return abs($net) < 0.0005 ? 0.0 : $net;
     }
 
     /**
@@ -232,6 +495,53 @@ class ApLedgerService
             ]);
         }
 
+        $unlinkedQuery = $this->unlinkedVoucherLinesQuery($supplierId, $branchIds);
+        if ($unlinkedQuery !== null) {
+            $voucherLines = $unlinkedQuery
+                ->select([
+                    'jl.journal_line_id',
+                    'jl.currency_code',
+                    'jl.exchange_rate',
+                    'jl.foreign_debit',
+                    'jl.foreign_credit',
+                    'jl.debit',
+                    'jl.credit',
+                    'jl.narration as line_narration',
+                    'je.journal_date',
+                    'je.journal_number',
+                    'je.source_type',
+                    'je.narration as entry_narration',
+                    'br.branch_name',
+                ])
+                ->get();
+
+            foreach ($voucherLines as $vl) {
+                $dr = round((float) $vl->debit, 3);
+                $cr = round((float) $vl->credit, 3);
+                if ($dr < 0.0005 && $cr < 0.0005) {
+                    continue;
+                }
+                $src = strtoupper((string) ($vl->source_type ?: 'PAYMENT_VOUCHER'));
+                $desc = trim((string) ($vl->line_narration ?: $vl->entry_narration ?: '')) ?: "Voucher {$vl->journal_number}";
+                $entries->push([
+                    'date' => Carbon::parse($vl->journal_date)->format('Y-m-d'),
+                    'sort_order' => 4,
+                    'sort_id' => (int) $vl->journal_line_id,
+                    'type' => $src === 'REVERSAL' ? 'REVERSAL' : 'PAYMENT_VOUCHER',
+                    'reference' => $vl->journal_number,
+                    'description' => $desc,
+                    'branch_name' => $vl->branch_name ?? '—',
+                    'currency_code' => strtoupper((string) ($vl->currency_code ?: 'OMR')),
+                    'exchange_rate' => round((float) ($vl->exchange_rate ?: 1), 6),
+                    'foreign_amount' => round((float) (($vl->foreign_debit ?? 0) > 0 ? $vl->foreign_debit : ($vl->foreign_credit ?? $dr + $cr)), 3),
+                    'cash_base_amount' => round($dr + $cr, 3),
+                    'fx_gain_loss' => 0.0,
+                    'debit' => $dr,
+                    'credit' => $cr,
+                ]);
+            }
+        }
+
         $sorted = $entries->sort(function (array $a, array $b) {
             return [$a['date'], $a['sort_order'], $a['sort_id']]
                 <=> [$b['date'], $b['sort_order'], $b['sort_id']];
@@ -349,6 +659,53 @@ class ApLedgerService
             $grouped[$sid]['total'] = round($grouped[$sid]['total'] + $balance, 3);
         }
 
+        // Net unlinked supplier payment vouchers (advance/on-account payments) so AP ageing matches supplierBalance & GL AP
+        $unlinkedQuery = $this->unlinkedVoucherLinesQuery($supplierId, $branchIds, $asOfDate);
+        if ($unlinkedQuery !== null) {
+            $unlinkedBySupplier = $unlinkedQuery
+                ->selectRaw('jl.supplier_id, COALESCE(SUM(jl.credit - jl.debit), 0) as net_delta')
+                ->groupBy('jl.supplier_id')
+                ->get();
+
+            $missingIds = $unlinkedBySupplier
+                ->pluck('supplier_id')
+                ->map(fn ($id) => (int) $id)
+                ->filter(fn ($sid) => ! isset($grouped[$sid]))
+                ->values()
+                ->all();
+            $extraSuppliers = ! empty($missingIds)
+                ? Supplier::whereIn('supplier_id', $missingIds)->get()->keyBy('supplier_id')
+                : collect();
+
+            foreach ($unlinkedBySupplier as $uRow) {
+                $sid = (int) $uRow->supplier_id;
+                $delta = round((float) $uRow->net_delta, 3);
+                if (abs($delta) < 0.0005) {
+                    continue;
+                }
+
+                if (! isset($grouped[$sid])) {
+                    $sup = $extraSuppliers->get($sid);
+                    $grouped[$sid] = [
+                        'supplier_id' => $sid,
+                        'supplier_code' => $sup?->supplier_code ?? ('SUP-' . $sid),
+                        'supplier_name' => $sup?->supplier_name ?? 'Unknown Supplier',
+                        'currency_code' => strtoupper((string) ($sup?->currency_code ?: 'OMR')),
+                        'payment_terms_days' => (int) ($sup?->payment_terms_days ?? 0),
+                        'bill_count' => 0,
+                        'current' => 0.0,
+                        'days_1_30' => 0.0,
+                        'days_31_60' => 0.0,
+                        'days_60_plus' => 0.0,
+                        'total' => 0.0,
+                    ];
+                }
+
+                $grouped[$sid]['current'] = round($grouped[$sid]['current'] + $delta, 3);
+                $grouped[$sid]['total'] = round($grouped[$sid]['total'] + $delta, 3);
+            }
+        }
+
         $rows = collect(array_values($grouped))
             ->sort(function (array $a, array $b) {
                 return [$b['total'], $a['supplier_name']] <=> [$a['total'], $b['supplier_name']];
@@ -439,6 +796,50 @@ class ApLedgerService
             $grouped[$sid]['balance'] = round($grouped[$sid]['balance'] + $bal, 3);
             if ($isOverdue) {
                 $grouped[$sid]['overdue'] = round($grouped[$sid]['overdue'] + $bal, 3);
+            }
+        }
+
+        $unlinkedQuery = $this->unlinkedVoucherLinesQuery(null, $branchIds, $asOfDate);
+        if ($unlinkedQuery !== null) {
+            $unlinkedBySupplier = $unlinkedQuery
+                ->selectRaw('jl.supplier_id, COALESCE(SUM(jl.debit - jl.credit), 0) as net_paid')
+                ->groupBy('jl.supplier_id')
+                ->get();
+
+            $missingIds = $unlinkedBySupplier
+                ->pluck('supplier_id')
+                ->map(fn ($id) => (int) $id)
+                ->filter(fn ($sid) => ! isset($grouped[$sid]))
+                ->values()
+                ->all();
+            $extraSuppliers = ! empty($missingIds)
+                ? Supplier::whereIn('supplier_id', $missingIds)->get()->keyBy('supplier_id')
+                : collect();
+
+            foreach ($unlinkedBySupplier as $uRow) {
+                $sid = (int) $uRow->supplier_id;
+                $netPaid = round((float) $uRow->net_paid, 3);
+                if (abs($netPaid) < 0.0005) {
+                    continue;
+                }
+
+                if (! isset($grouped[$sid])) {
+                    $sup = $extraSuppliers->get($sid);
+                    $grouped[$sid] = [
+                        'supplier_id' => $sid,
+                        'supplier_code' => $sup?->supplier_code ?? ("SUP-{$sid}"),
+                        'supplier_name' => $sup?->supplier_name ?? 'Unknown Supplier',
+                        'currency_code' => strtoupper((string) ($sup?->currency_code ?: 'OMR')),
+                        'bill_count' => 0,
+                        'billed' => 0.0,
+                        'paid' => 0.0,
+                        'overdue' => 0.0,
+                        'balance' => 0.0,
+                    ];
+                }
+
+                $grouped[$sid]['paid'] = round($grouped[$sid]['paid'] + $netPaid, 3);
+                $grouped[$sid]['balance'] = round($grouped[$sid]['balance'] - $netPaid, 3);
             }
         }
 

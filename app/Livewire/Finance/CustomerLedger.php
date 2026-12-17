@@ -17,6 +17,7 @@ class CustomerLedger extends Component
 
     public ?int $customer_id = null;
     public string $branch_filter = '';
+    public string $sortDirection = 'desc';
 
     public function mount(): void
     {
@@ -34,10 +35,21 @@ class CustomerLedger extends Component
         $this->resetValidation('customer_id');
     }
 
+    public function setSortDirection(string $direction): void
+    {
+        $this->sortDirection = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+    }
+
+    public function toggleSortDirection(): void
+    {
+        $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+    }
+
     public function clearFilters(): void
     {
         $this->customer_id = null;
         $this->branch_filter = '';
+        $this->sortDirection = 'desc';
         $this->resetValidation();
     }
 
@@ -93,6 +105,15 @@ class CustomerLedger extends Component
             $ledgerBalance = $arLedgerService->customerBalance((int) $customer->customer_id, $branchIds);
             $outstandingInvoices = $arLedgerService->outstandingInvoices((int) $customer->customer_id, $branchIds);
             $statement = $arLedgerService->statement((int) $customer->customer_id, $branchIds);
+
+            $isDesc = $this->sortDirection !== 'asc';
+            $outstandingInvoices = $isDesc
+                ? $outstandingInvoices->sortByDesc(fn ($row) => ($row['invoice_date'] ?? '') . '|' . ($row['invoice_no'] ?? ''))->values()
+                : $outstandingInvoices->sortBy(fn ($row) => ($row['invoice_date'] ?? '') . '|' . ($row['invoice_no'] ?? ''))->values();
+
+            if ($isDesc && ! empty($statement['rows'])) {
+                $statement['rows'] = array_reverse($statement['rows']);
+            }
 
             $termsDays = $customer->getEffectivePaymentTermsDays();
             $termName = $customer->paymentTerm?->term_name;

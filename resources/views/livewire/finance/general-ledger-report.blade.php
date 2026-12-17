@@ -125,6 +125,11 @@
         .gl-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); }
         .gl-panel-head h3 { margin: 0; font-size: .9rem; font-weight: 800; }
         .gl-panel-head span { font-size: .72rem; color: var(--muted); font-weight: 500; }
+        .gl-sort { display: inline-flex; padding: .14rem; gap: .12rem; background: #f1f5f9; border: 1px solid var(--line); border-radius: .5rem; }
+        .gl-sort button { height: 1.65rem; padding: 0 .55rem; border: 0; border-radius: .38rem; background: transparent; font-size: .68rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+        .gl-sort button.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,.08); }
+        .gl-th-sort { cursor: pointer; user-select: none; }
+        .gl-th-sort:hover { color: var(--ink); }
         .gl-scroll { overflow-x: auto; }
         .gl-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
         .gl-table th { padding: .65rem 1rem; text-align: left; font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); background: var(--soft); border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -318,14 +323,20 @@
         <div class="gl-panel">
             <div class="gl-panel-head">
                 <h3 class="font-heading">Transactions</h3>
-                <span>{{ $lineCount }} {{ \Illuminate\Support\Str::plural('movement', $lineCount) }} &middot; {{ \Carbon\Carbon::parse($ledger['from_date'])->format('d M Y') }} to {{ \Carbon\Carbon::parse($ledger['to_date'])->format('d M Y') }}</span>
+                <div style="display: flex; align-items: center; gap: .6rem; flex-wrap: wrap;">
+                    <span>{{ $lineCount }} {{ \Illuminate\Support\Str::plural('movement', $lineCount) }} &middot; {{ \Carbon\Carbon::parse($ledger['from_date'])->format('d M Y') }} to {{ \Carbon\Carbon::parse($ledger['to_date'])->format('d M Y') }}</span>
+                    <div class="gl-sort" role="group" aria-label="Sort direction">
+                        <button type="button" wire:click="setSortDirection('desc')" class="{{ $sortDirection !== 'asc' ? 'is-on' : '' }}" title="Newest first">DESC &darr;</button>
+                        <button type="button" wire:click="setSortDirection('asc')" class="{{ $sortDirection === 'asc' ? 'is-on' : '' }}" title="Oldest first">ASC &uarr;</button>
+                    </div>
+                </div>
             </div>
 
             <div class="gl-scroll">
                 <table class="gl-table">
                     <thead>
                         <tr>
-                            <th style="width: 7rem">Date</th>
+                            <th wire:click="toggleSortDirection" class="gl-th-sort" style="width: 7rem" title="Toggle ASC / DESC">Date {!! $sortDirection === 'asc' ? '&uarr;' : '&darr;' !!}</th>
                             <th style="width: 11rem">Journal number</th>
                             <th>Narration</th>
                             <th class="r" style="width: 9rem">Debit (OMR)</th>
@@ -334,18 +345,20 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {{-- Opening row --}}
-                        <tr class="gl-row-open">
-                            <td class="date">{{ \Carbon\Carbon::parse($ledger['from_date'])->format('d M Y') }}</td>
-                            <td><span class="lbl">Opening balance</span></td>
-                            <td class="it">Balance brought forward</td>
-                            <td class="r"><span class="dash">—</span></td>
-                            <td class="r"><span class="dash">—</span></td>
-                            <td class="r gl-bal num">
-                                {{ number_format(abs($ledger['opening_balance']), 3) }}
-                                <span class="gl-side {{ $ledger['opening_side'] === 'Dr' ? 'is-dr' : 'is-cr' }}">{{ $ledger['opening_side'] }}</span>
-                            </td>
-                        </tr>
+                        @if($sortDirection === 'asc')
+                            {{-- Opening row (top in chronological ASC mode) --}}
+                            <tr class="gl-row-open">
+                                <td class="date">{{ \Carbon\Carbon::parse($ledger['from_date'])->format('d M Y') }}</td>
+                                <td><span class="lbl">Opening balance</span></td>
+                                <td class="it">Balance brought forward</td>
+                                <td class="r"><span class="dash">—</span></td>
+                                <td class="r"><span class="dash">—</span></td>
+                                <td class="r gl-bal num">
+                                    {{ number_format(abs($ledger['opening_balance']), 3) }}
+                                    <span class="gl-side {{ $ledger['opening_side'] === 'Dr' ? 'is-dr' : 'is-cr' }}">{{ $ledger['opening_side'] }}</span>
+                                </td>
+                            </tr>
+                        @endif
 
                         @forelse($ledger['lines'] as $line)
                             <tr>
@@ -390,6 +403,20 @@
                                 <td colspan="6" class="gl-empty-row">No posted journal movements in this date range.</td>
                             </tr>
                         @endforelse
+                        @if($sortDirection !== 'asc')
+                            {{-- Opening row (bottom in DESC newest-first mode) --}}
+                            <tr class="gl-row-open">
+                                <td class="date">{{ \Carbon\Carbon::parse($ledger['from_date'])->format('d M Y') }}</td>
+                                <td><span class="lbl">Opening balance</span></td>
+                                <td class="it">Balance brought forward</td>
+                                <td class="r"><span class="dash">—</span></td>
+                                <td class="r"><span class="dash">—</span></td>
+                                <td class="r gl-bal num">
+                                    {{ number_format(abs($ledger['opening_balance']), 3) }}
+                                    <span class="gl-side {{ $ledger['opening_side'] === 'Dr' ? 'is-dr' : 'is-cr' }}">{{ $ledger['opening_side'] }}</span>
+                                </td>
+                            </tr>
+                        @endif
                     </tbody>
                     <tfoot>
                         <tr class="tot">

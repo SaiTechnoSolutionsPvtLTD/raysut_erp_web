@@ -488,7 +488,7 @@ class FinancialStatementsService
             'GOODS_RECEIPT' => route('purchase-import.grns'),
             'SUPPLIER_BILL', 'SUPPLIER_PAYMENT' => route('finance.supplier-bills'),
             'CUSTOMER_PAYMENT' => route('finance.customer-ledger'),
-            'CASH_PAYMENT', 'BANK_PAYMENT', 'CONTRA', 'PETTY_CASH' => route('finance.vouchers', ['search' => $journalNumber ?: $journalId]),
+            'CASH_PAYMENT', 'BANK_PAYMENT', 'CASH_RECEIPT', 'BANK_RECEIPT', 'CONTRA', 'PETTY_CASH' => route('finance.vouchers', ['search' => $journalNumber ?: $journalId]),
             default => route('finance.journal-entries', ['search' => $journalNumber ?: $journalId]),
         };
     }
@@ -546,7 +546,7 @@ class FinancialStatementsService
             $typeCode = strtoupper((string) ($acc->accountType?->type_code ?? ''));
             $section = $this->classifyPnlSection($acc, $byId, $typeCode);
 
-            // Credit-normal net (positive = gain/income) for INCOME & OTHER; Debit-normal net (positive = cost) for COGS & OPEX
+            // Credit-normal net (positive = gain/income) for INCOME & OTHER; Debit-normal net (positive = cost) for COGS (DIRECT) & OPEX (INDIRECT)
             $amount = in_array($section, ['INCOME', 'OTHER'], true)
                 ? $this->cleanZero(round($cr - $dr, 3))
                 : $this->cleanZero(round($dr - $cr, 3));
@@ -578,6 +578,7 @@ class FinancialStatementsService
                     'account_id' => (int) $acc->account_id,
                     'account_code' => $acc->account_code,
                     'account_name' => $acc->account_name,
+                    'cost_nature' => $section === 'COGS' ? 'DIRECT' : ($section === 'OPEX' ? 'INDIRECT' : null),
                     'amount' => $amount,
                 ];
             }
@@ -609,24 +610,85 @@ class FinancialStatementsService
                 ->values();
         };
 
+        $incomeGroups = $attachPct($incomeBuckets);
+        $directGroups = $attachPct($cogsBuckets);
+        $indirectGroups = $attachPct($opexBuckets);
+        $otherGroups = $attachPct($otherBuckets);
+
+        $flattenAccounts = fn (Collection $groups): array => $groups
+            ->flatMap(fn (array $g) => $g['accounts'])
+            ->values()
+            ->all();
+
+        $totalAllIncome = $this->cleanZero(round($totalIncome + $totalOther, 3));
+        $totalExpenses = $this->cleanZero(round($totalCogs + $totalOpex, 3));
+        $tradingSideTotal = $this->cleanZero(round($totalCogs + ($grossProfit > 0 ? $grossProfit : 0.0), 3));
+        $pnlLeftSideTotal = $this->cleanZero(round(($grossProfit < 0 ? abs($grossProfit) : 0.0) + $totalOpex + ($netProfit > 0 ? $netProfit : 0.0), 3));
+        $tLeftTotal = $this->cleanZero(round($totalExpenses + ($netProfit > 0 ? $netProfit : 0.0), 3));
+        $tRightTotal = $this->cleanZero(round($totalAllIncome + ($netProfit < 0 ? abs($netProfit) : 0.0), 3));
+
         return [
             'date_from' => $from,
             'date_to' => $to,
-            'income_groups' => $attachPct($incomeBuckets),
-            'cogs_groups' => $attachPct($cogsBuckets),
-            'opex_groups' => $attachPct($opexBuckets),
-            'other_groups' => $attachPct($otherBuckets),
+            'income_groups' => $incomeGroups,
+            'cogs_groups' => $directGroups,
+            'opex_groups' => $indirectGroups,
+            'other_groups' => $otherGroups,
+            'income' => [
+                'operating_groups' => $incomeGroups,
+                'other_groups' => $otherGroups,
+                'accounts' => array_merge($flattenAccounts($incomeGroups), $flattenAccounts($otherGroups)),
+                'operating_total' => $totalIncome,
+                'other_total' => $totalOther,
+                'total' => $totalAllIncome,
+                'pct_of_income' => abs($totalIncome) >= 0.0005 ? 100.00 : null,
+            ],
+            'direct_costs' => [
+                'groups' => $directGroups,
+                'accounts' => $flattenAccounts($directGroups),
+                'total' => $totalCogs,
+                'pct_of_income' => $this->pctOfIncome($totalCogs, $totalIncome),
+            ],
+            'gross_profit' => [
+                'amount' => $grossProfit,
+                'is_loss' => $grossProfit < 0,
+                'carried_amount' => abs($grossProfit),
+                'pct_of_income' => $this->pctOfIncome($grossProfit, $totalIncome),
+            ],
+            'indirect_costs' => [
+                'groups' => $indirectGroups,
+                'accounts' => $flattenAccounts($indirectGroups),
+                'total' => $totalOpex,
+                'pct_of_income' => $this->pctOfIncome($totalOpex, $totalIncome),
+            ],
+            'net_profit' => [
+                'amount' => $netProfit,
+                'is_loss' => $netProfit < 0,
+                'display_amount' => abs($netProfit),
+                'pct_of_income' => $this->pctOfIncome($netProfit, $totalIncome),
+            ],
             'totals' => [
                 'income' => $totalIncome,
                 'income_pct' => abs($totalIncome) >= 0.0005 ? 100.00 : null,
                 'cogs' => $totalCogs,
                 'cogs_pct' => $this->pctOfIncome($totalCogs, $totalIncome),
+                'direct_costs' => $totalCogs,
+                'direct_costs_pct' => $this->pctOfIncome($totalCogs, $totalIncome),
                 'gross_profit' => $grossProfit,
                 'gross_profit_pct' => $this->pctOfIncome($grossProfit, $totalIncome),
                 'opex' => $totalOpex,
                 'opex_pct' => $this->pctOfIncome($totalOpex, $totalIncome),
+                'indirect_costs' => $totalOpex,
+                'indirect_costs_pct' => $this->pctOfIncome($totalOpex, $totalIncome),
                 'other' => $totalOther,
                 'other_pct' => $this->pctOfIncome($totalOther, $totalIncome),
+                'total_income' => $totalAllIncome,
+                'total_expenses' => $totalExpenses,
+                'trading_side_total' => $tradingSideTotal,
+                'pnl_side_total' => $pnlLeftSideTotal,
+                't_left_total' => $tLeftTotal,
+                't_right_total' => $tRightTotal,
+                't_is_balanced' => abs($tLeftTotal - $tRightTotal) < 0.0005,
                 'net_profit' => $netProfit,
                 'net_profit_pct' => $this->pctOfIncome($netProfit, $totalIncome),
             ],
@@ -835,7 +897,8 @@ class FinancialStatementsService
                 ->selectRaw('COALESCE(SUM(ccn.total_amount), 0) as total')
                 ->value('total');
 
-            $subAr = $this->cleanZero(round($arInvSum - $arPmtSum - $arCnSum, 3));
+            $arVoucherNet = app(ArLedgerService::class)->unlinkedVoucherNetBalance(null, $branchIds, $asOf);
+            $subAr = $this->cleanZero(round($arInvSum - $arPmtSum - $arCnSum + $arVoucherNet, 3));
 
             // AP sub-ledger as of $asOfDate (posted supplier bills minus settled supplier payments and debit notes up to $asOfDate)
             $apBillSum = (float) DB::table('supplier_bills as sb')
@@ -861,11 +924,14 @@ class FinancialStatementsService
                 ->selectRaw('COALESCE(SUM(sdn.total_amount), 0) as total')
                 ->value('total');
 
-            $subAp = $this->cleanZero(round($apBillSum - $apPmtSum - $apDnSum, 3));
+            $apVoucherNet = app(ApLedgerService::class)->unlinkedVoucherNetBalance(null, $branchIds, $asOf);
+            $subAp = $this->cleanZero(round($apBillSum - $apPmtSum - $apDnSum + $apVoucherNet, 3));
         }
 
         $arDiff = $this->cleanZero(round($glAr - $subAr, 3));
         $apDiff = $this->cleanZero(round($glAp - $subAp, 3));
+        $arReconciled = abs($arDiff) <= 0.0010001;
+        $apReconciled = abs($apDiff) <= 0.0010001;
 
         $rows = [
             [
@@ -877,7 +943,7 @@ class FinancialStatementsService
                 'gl_balance' => $glAr,
                 'subledger_total' => $subAr,
                 'difference' => $arDiff,
-                'is_reconciled' => abs($arDiff) < 0.001,
+                'is_reconciled' => $arReconciled,
                 'ageing_route' => 'finance.ar-ageing',
                 'ageing_label' => 'AR Ageing',
                 'ledger_route' => 'finance.customer-ledger',
@@ -892,7 +958,7 @@ class FinancialStatementsService
                 'gl_balance' => $glAp,
                 'subledger_total' => $subAp,
                 'difference' => $apDiff,
-                'is_reconciled' => abs($apDiff) < 0.001,
+                'is_reconciled' => $apReconciled,
                 'ageing_route' => 'finance.ap-ageing',
                 'ageing_label' => 'AP Ageing',
                 'ledger_route' => 'finance.supplier-ledger',
@@ -903,7 +969,7 @@ class FinancialStatementsService
         return [
             'as_of' => $asOf,
             'rows' => $rows,
-            'all_reconciled' => abs($arDiff) < 0.001 && abs($apDiff) < 0.001,
+            'all_reconciled' => $arReconciled && $apReconciled,
         ];
     }
 
@@ -934,8 +1000,8 @@ class FinancialStatementsService
      */
     protected function classifyPnlSection(ChartOfAccount $acc, Collection $byId, string $typeCode): string
     {
-        $chainCodes = [$acc->account_code];
         $chainNames = [strtolower((string) $acc->account_name), strtolower((string) ($acc->group?->group_name ?? ''))];
+        $resolvedCostNature = $acc->cost_nature ? strtoupper((string) $acc->cost_nature) : null;
 
         $curr = $acc;
         $guard = 0;
@@ -944,35 +1010,44 @@ class FinancialStatementsService
             if (! $parent) {
                 break;
             }
-            $chainCodes[] = $parent->account_code;
+            if ($resolvedCostNature === null && $parent->cost_nature) {
+                $resolvedCostNature = strtoupper((string) $parent->cost_nature);
+            }
             $chainNames[] = strtolower((string) $parent->account_name);
+            if ($parent->group?->group_name) {
+                $chainNames[] = strtolower((string) $parent->group->group_name);
+            }
             $curr = $parent;
         }
 
         $joinedNames = implode(' ', $chainNames);
 
-        if (in_array('4200', $chainCodes, true)
-            || str_starts_with((string) $acc->account_code, '42')
-            || str_contains($joinedNames, 'other gains')
+        if ($typeCode === 'EXPENSE') {
+            if ($resolvedCostNature === 'DIRECT') {
+                return 'COGS';
+            }
+            if ($resolvedCostNature === 'INDIRECT') {
+                return 'OPEX';
+            }
+
+            if (str_contains($joinedNames, 'cost of goods')
+                || str_contains($joinedNames, 'cost of sales')
+                || str_contains($joinedNames, 'direct cost')
+                || str_contains($joinedNames, 'cogs')) {
+                return 'COGS';
+            }
+
+            return 'OPEX';
+        }
+
+        if (str_contains($joinedNames, 'other gains')
             || str_contains($joinedNames, 'other income')
             || str_contains($joinedNames, 'other expense')
             || str_contains($joinedNames, 'exchange gain')) {
             return 'OTHER';
         }
 
-        if ($typeCode === 'INCOME') {
-            return 'INCOME';
-        }
-
-        if (in_array('5100', $chainCodes, true)
-            || str_starts_with((string) $acc->account_code, '51')
-            || str_contains($joinedNames, 'cost of goods')
-            || str_contains($joinedNames, 'cost of sales')
-            || str_contains($joinedNames, 'direct costs')) {
-            return 'COGS';
-        }
-
-        return 'OPEX';
+        return 'INCOME';
     }
 
     /**

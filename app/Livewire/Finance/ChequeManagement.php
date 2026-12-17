@@ -102,6 +102,38 @@ class ChequeManagement extends Component
 
     public string $transition_reason = '';
 
+    // Pre-print warning confirmation modal
+    public bool $showPrintModal = false;
+
+    #[Locked]
+    public ?int $printChequeId = null;
+
+    #[Locked]
+    public string $printChequeNo = '';
+
+    #[Locked]
+    public int $printChequeCount = 0;
+
+    #[Locked]
+    public ?int $printBankAccountId = null;
+
+    #[Locked]
+    public bool $printHasBankAccount = false;
+
+    #[Locked]
+    public bool $printHasTemplate = false;
+
+    #[Locked]
+    public bool $printHasTemplateImage = false;
+
+    public string $printMode = 'LEAF';
+
+    // Read-only View modal
+    public bool $showViewModal = false;
+
+    #[Locked]
+    public ?int $viewChequeId = null;
+
     public function mount(): void
     {
         $this->authorize('viewAny', Cheque::class);
@@ -390,6 +422,73 @@ class ChequeManagement extends Component
         $this->transition_date = now()->format('Y-m-d');
         $this->transition_reason = '';
         $this->showTransitionModal = true;
+    }
+
+    public function openSpoiledModal(int $chequeId): void
+    {
+        $this->openTransitionModal($chequeId, 'CANCEL');
+        if ($this->showTransitionModal) {
+            $this->transition_reason = 'Spoiled cheque leaf — damaged during printing';
+        }
+    }
+
+    public function openPrintModal(int $chequeId): void
+    {
+        $cheque = Cheque::with('bankAccount.chequeTemplate')->findOrFail($chequeId);
+        $this->authorize('print', $cheque);
+
+        if ($cheque->direction !== 'ISSUED' || in_array($cheque->status, ['CANCELLED', 'BOUNCED'], true)) {
+            $this->notifyError('Print Blocked', "Cheque {$cheque->cheque_no} ({$cheque->direction} / {$cheque->status}) cannot be printed.");
+
+            return;
+        }
+
+        $this->printChequeId = $cheque->cheque_id;
+        $this->printChequeNo = $cheque->cheque_no;
+        $this->printChequeCount = (int) ($cheque->print_count ?? 0);
+        $this->printBankAccountId = $cheque->bank_account_id;
+        $this->printHasBankAccount = $cheque->bankAccount !== null;
+        $this->printHasTemplate = $cheque->bankAccount?->chequeTemplate !== null;
+        $this->printHasTemplateImage = ! empty($cheque->bankAccount?->chequeTemplate?->image_path);
+        $this->printMode = strtoupper((string) ($cheque->bankAccount?->chequeTemplate?->default_print_mode ?? 'LEAF'));
+        $this->showPrintModal = true;
+    }
+
+    public function closePrintModal(): void
+    {
+        $this->showPrintModal = false;
+        $this->printChequeId = null;
+        $this->printChequeNo = '';
+        $this->printChequeCount = 0;
+        $this->printBankAccountId = null;
+        $this->printHasBankAccount = false;
+        $this->printHasTemplate = false;
+        $this->printHasTemplateImage = false;
+        $this->printMode = 'LEAF';
+    }
+
+    public function openViewModal(int $chequeId): void
+    {
+        $cheque = Cheque::with(['bankAccount', 'voucher', 'printedBy'])->findOrFail($chequeId);
+        $this->authorize('view', $cheque);
+
+        $this->viewChequeId = $cheque->cheque_id;
+        $this->showViewModal = true;
+    }
+
+    public function closeViewModal(): void
+    {
+        $this->showViewModal = false;
+        $this->viewChequeId = null;
+    }
+
+    public function getViewChequeProperty(): ?Cheque
+    {
+        if (! $this->viewChequeId) {
+            return null;
+        }
+
+        return Cheque::with(['bankAccount', 'voucher', 'printedBy'])->find($this->viewChequeId);
     }
 
     public function closeTransitionModal(): void

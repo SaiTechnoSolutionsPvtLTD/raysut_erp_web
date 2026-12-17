@@ -57,8 +57,8 @@ beforeEach(function () {
     );
 
     $financeView = Permission::where('module_name', 'Finance — Core Accounting')
-        ->where('action', 'VIEW')
-        ->first();
+        ->where('action_code', 'VIEW')
+        ->firstOrFail();
 
     $viewerRole = Role::firstOrCreate(['role_name' => 'AP Export Viewer']);
     if ($financeView) {
@@ -116,6 +116,8 @@ test('supplier ledger screen renders pdf and excel export actions for summary, b
         ->and(method_exists(ApLedgerPrintController::class, 'supplierLedgerCsv'))->toBeFalse()
         ->and(method_exists(ApLedgerPrintController::class, 'supplierLedger'))->toBeFalse();
 
+    $esc = fn (string $url): string => str_replace('&', '&amp;', $url);
+
     Livewire::actingAs($this->admin)
         ->test(SupplierLedger::class)
         ->set('tab', 'summary')
@@ -124,8 +126,9 @@ test('supplier ledger screen renders pdf and excel export actions for summary, b
         ->assertSee('Export Excel')
         ->assertDontSee('Print')
         ->assertDontSee('Export CSV')
-        ->assertSee(route('finance.supplier-ledger.pdf', ['type' => 'balance-summary']), false)
-        ->assertSee(route('finance.supplier-ledger.excel', ['type' => 'balance-summary']), false);
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['type' => 'balance-summary'])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['type' => 'balance-summary', 'download' => 1])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.excel', ['type' => 'balance-summary'])), false);
 
     Livewire::actingAs($this->admin)
         ->test(SupplierLedger::class)
@@ -136,10 +139,12 @@ test('supplier ledger screen renders pdf and excel export actions for summary, b
         ->assertSee('Export Excel')
         ->assertDontSee('Print')
         ->assertDontSee('Export CSV')
-        ->assertSee(route('finance.supplier-ledger.pdf', ['type' => 'bills', 'supplier_id' => $this->supplierUsd->supplier_id]), false)
-        ->assertSee(route('finance.supplier-ledger.excel', ['type' => 'bills', 'supplier_id' => $this->supplierUsd->supplier_id]), false)
-        ->assertSee(route('finance.supplier-ledger.pdf', ['type' => 'statement', 'supplier_id' => $this->supplierUsd->supplier_id]), false)
-        ->assertSee(route('finance.supplier-ledger.excel', ['type' => 'statement', 'supplier_id' => $this->supplierUsd->supplier_id]), false);
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'bills'])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'bills', 'download' => 1])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.excel', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'bills'])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'statement'])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.pdf', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'statement', 'download' => 1])), false)
+        ->assertSee($esc(route('finance.supplier-ledger.excel', ['supplier_id' => $this->supplierUsd->supplier_id, 'type' => 'statement'])), false);
 });
 
 test('supplier ledger pdf and excel exports return valid files for balance-summary, bills, and statement', function () {

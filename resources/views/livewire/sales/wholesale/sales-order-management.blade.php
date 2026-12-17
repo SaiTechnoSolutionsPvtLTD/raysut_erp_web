@@ -218,6 +218,20 @@
                                         @endif
                                     @endcan
 
+                                    @can('update', $o)
+                                        @if($o->status === 'DRAFT')
+                                            <!-- Edit Button -->
+                                            <button type="button"
+                                                wire:click="editOrder({{ $o->order_id }})"
+                                                wire:loading.attr="disabled"
+                                                wire:target="editOrder({{ $o->order_id }})"
+                                                class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition disabled:opacity-50"
+                                                title="Edit Sales Order">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                            </button>
+                                        @endif
+                                    @endcan
+
                                     @can('cancel', $o)
                                         @if(in_array($o->status, ['DRAFT', 'CONFIRMED']))
                                             <!-- Cancel Button -->
@@ -267,8 +281,8 @@
         </div>
     </div>
 
-    <!-- Wide Modal: Create Sales Order (max-w-5xl, scrollable body, sticky footer) -->
-    @if(auth()->user()?->hasPermission('Retail & Wholesale Sales', 'CREATE') || auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin') || auth()->user()?->hasRole('Branch Admin'))
+    <!-- Wide Modal: Create / Edit Sales Order (max-w-5xl, scrollable body, sticky footer) -->
+    @if(auth()->user()?->hasPermission('Retail & Wholesale Sales', 'CREATE') || auth()->user()?->hasPermission('Retail & Wholesale Sales', 'EDIT') || auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin') || auth()->user()?->hasRole('Branch Admin'))
     <template x-teleport="body">
         <div x-show="open"
              x-transition:enter="transition ease-out duration-200"
@@ -286,7 +300,7 @@
                 <!-- Modal Header -->
                 <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between rounded-t-2xl shrink-0">
                     <div>
-                        <h3 class="font-bold text-slate-900 text-base">Create Wholesale Sales Order</h3>
+                        <h3 class="font-bold text-slate-900 text-base">{{ $isEdit ? "Edit Wholesale Sales Order ({$so_no})" : 'Create Wholesale Sales Order' }}</h3>
                         <p class="text-xs text-slate-500 mt-0.5">Direct sales order creation, warehouse fulfillment, and stock reservation</p>
                     </div>
                     <button type="button" @click="open = false; $wire.closeModal()" class="text-slate-400 hover:text-slate-600 transition">
@@ -326,7 +340,7 @@
                         <!-- Customer Select -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Customer *</label>
-                            <x-searchable-select wire:model.live="customer_id" :options="$customerSelectOptions" placeholder="Select Wholesale Customer..." class="w-full h-9 rounded-xl" />
+                            <x-searchable-select wire:model.live="customer_id" :options="$customerSelectOptions" placeholder="Select Wholesale Customer..." emptyText="No matching customers" class="w-full h-9 rounded-xl" />
                             @error('customer_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -334,7 +348,7 @@
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch *</label>
                             @if(auth()->user()?->hasRole('Super Admin') || auth()->user()?->hasRole('HQ Admin'))
-                                <x-searchable-select wire:model.live="branch_id" :options="$branchSelectOptions" placeholder="Select Branch..." class="w-full h-9 rounded-xl" />
+                                <x-searchable-select wire:model.live="branch_id" :options="$branchSelectOptions" placeholder="Select Branch..." emptyText="No matching branches" class="w-full h-9 rounded-xl" />
                             @else
                                 <input type="text" value="{{ auth()->user()?->defaultBranch?->branch_name ?? 'My Branch' }}" readonly class="w-full h-9 rounded-xl border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 cursor-not-allowed">
                             @endif
@@ -344,7 +358,7 @@
                         <!-- Fulfilling Warehouse (Wholesale non-bonded only) -->
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Fulfillment Warehouse *</label>
-                            <x-searchable-select wire:model="warehouse_id" :options="$warehouseSelectOptions" placeholder="Select Warehouse..." class="w-full h-9 rounded-xl" />
+                            <x-searchable-select wire:model="warehouse_id" :options="$warehouseSelectOptions" placeholder="Select Warehouse..." emptyText="No matching warehouses" class="w-full h-9 rounded-xl" />
                             @error('warehouse_id') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -512,8 +526,9 @@
 
                                             <!-- Entered Qty -->
                                             <td class="px-2 py-2 text-right">
-                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.live.debounce.300ms="items.{{ $idx }}.entered_quantity" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="1">
+                                                <input type="number" step="1" min="1" inputmode="numeric" pattern="[0-9]*" data-whole-number wire:model.blur="items.{{ $idx }}.entered_quantity" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="">
                                                 @error("items.{$idx}.entered_quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
+                                                @error("items.{$idx}.quantity") <span class="text-[10px] text-rmsc-red block mt-0.5">{{ $message }}</span> @enderror
                                             </td>
 
                                             <!-- Cartons / Loose (Live Breakdown) -->
@@ -534,7 +549,7 @@
 
                                             <!-- Unit Price (Per Carton if CTN or Per Base Unit) -->
                                             <td class="px-2 py-2 text-right">
-                                                <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="items.{{ $idx }}.entered_unit_price" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0.000">
+                                                <input type="number" step="0.001" min="0" wire:model.blur="items.{{ $idx }}.entered_unit_price" class="w-full text-right font-mono rounded-xl border border-slate-200 focus:border-rmsc-red focus:ring-rmsc-red text-xs py-1.5 font-semibold text-slate-800" placeholder="0.000">
                                                 <div class="text-[10px] text-slate-400 font-mono mt-0.5 flex items-center justify-between">
                                                     <span class="text-slate-500 font-medium">/ {{ $isCarton ? $cartonUomCode : $baseUomCode }}</span>
                                                     @if($counterpartText)
@@ -575,31 +590,46 @@
                         </div>
 
                         <!-- Other Charges (Packing Charge & VAT) - Directly After Products -->
-                        <div class="p-3.5 bg-slate-50/90 rounded-xl border border-slate-200">
-                            <div class="flex items-center justify-between mb-2">
+                        <div class="p-3.5 bg-slate-50/90 rounded-xl border border-slate-200 space-y-3">
+                            <div class="flex items-center justify-between">
                                 <span class="block text-xs font-bold text-slate-800 uppercase tracking-wider">Other Charges</span>
-                                <label class="flex items-center space-x-1.5 text-[10px] text-slate-600 cursor-pointer">
-                                    <input type="checkbox" wire:model.live="is_packing_manual" class="rounded border-slate-300 text-rmsc-red text-xs">
-                                    <span class="font-semibold">Manual Override</span>
-                                </label>
+                                @if($this->canOverridePacking)
+                                    <label class="flex items-center space-x-1.5 text-[10px] text-slate-600 cursor-pointer">
+                                        <input type="checkbox" wire:model.live="is_packing_manual" class="rounded border-slate-300 text-rmsc-red text-xs">
+                                        <span class="font-semibold">Manual Override</span>
+                                    </label>
+                                @else
+                                    <span class="text-[10px] font-medium text-slate-400">Auto-calculated (override requires APPROVE permission)</span>
+                                @endif
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <div class="flex items-center justify-between mb-1">
                                         <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider">Packing charge (OMR)</label>
                                         @if(!$is_packing_manual)
-                                            <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 rounded">Auto (Cartons × Rate)</span>
+                                            <span class="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 rounded">Auto (Per Product &times; Qty)</span>
                                         @endif
                                     </div>
-                                    <input type="number" step="0.001" min="0" wire:model.live.debounce.300ms="packing_charge" @if(!$is_packing_manual) readonly @endif placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 @if(!$is_packing_manual) bg-slate-100/70 @else bg-white focus:border-rmsc-red focus:ring-rmsc-red @endif">
+                                    <input type="number" step="0.001" min="0" wire:model.blur="packing_charge" @if(!$this->canOverridePacking) readonly @endif placeholder="0.000" class="w-full h-9 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 {{ !$this->canOverridePacking ? 'bg-slate-100/70' : 'bg-white focus:border-rmsc-red focus:ring-rmsc-red' }}">
                                     @error('packing_charge') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <label class="block text-[10px] font-semibold text-slate-600 uppercase tracking-wider mb-1">VAT on Packing Charges (%)</label>
-                                    <input type="number" step="0.01" min="0" wire:model.live.debounce.300ms="packing_vat_rate" placeholder="5.00" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
+                                    <input type="number" step="0.01" min="0" wire:model.blur="packing_vat_rate" placeholder="5.00" class="w-full h-9 rounded-xl border border-slate-200 bg-white focus:border-rmsc-red focus:ring-rmsc-red text-xs font-mono text-slate-800">
                                     @error('packing_vat_rate') <span class="text-xs text-rmsc-red mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                             </div>
+                            @if(!$is_packing_manual && !empty($this->packingBreakdown['lines']))
+                                <div class="pt-2 border-t border-slate-200/70 space-y-1">
+                                    <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Per-Line Packing Breakdown</div>
+                                    @foreach($this->packingBreakdown['lines'] as $pLine)
+                                        <div class="flex items-center justify-between text-[11px] font-mono text-slate-600">
+                                            <span class="truncate pr-2">{{ $pLine['product_name'] }} ({{ rtrim(rtrim(number_format($pLine['quantity'], 2, '.', ''), '0'), '.') }} &divide; {{ rtrim(rtrim(number_format($pLine['carton_factor'], 2, '.', ''), '0'), '.') }} &times; {{ number_format($pLine['rate_per_carton'], 3) }})</span>
+                                            <span class="font-semibold text-slate-800 shrink-0">{{ number_format($pLine['packing_charge'], 3) }} OMR</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
 
                         <!-- Live Totals Summary Card -->
@@ -642,7 +672,7 @@
                         Cancel
                     </button>
                     <button type="submit" form="salesOrderForm" wire:loading.attr="disabled" wire:target="saveSalesOrder" class="px-5 py-2 text-xs font-semibold text-white bg-rmsc-red hover:bg-rmsc-red-dark rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50">
-                        Create Sales Order
+                        {{ $isEdit ? 'Save Changes' : 'Create Sales Order' }}
                     </button>
                 </div>
             </div>

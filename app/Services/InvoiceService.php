@@ -70,7 +70,21 @@ class InvoiceService
             $billedPacking = (float) SalesInvoice::where('sales_order_id', $order->order_id)
                 ->where('status', '!=', 'VOIDED')
                 ->sum('packing_charge');
-            $unbilledPacking = max(0.0, round($orderPacking - $billedPacking, 3));
+            $remainingOrderPacking = max(0.0, round($orderPacking - $billedPacking, 3));
+
+            if ($order->is_packing_manual) {
+                $unbilledPacking = $remainingOrderPacking;
+            } else {
+                $dnPackingItems = $dn->items->map(fn ($dnItem) => [
+                    'product_id' => $dnItem->product_id,
+                    'quantity' => (float) $dnItem->quantity_dispatched,
+                ])->all();
+                $dnCalculatedPacking = app(LandedCostService::class)->autoPackingChargeFromItems($dnPackingItems);
+                $unbilledPacking = $orderPacking > 0
+                    ? min($dnCalculatedPacking, $remainingOrderPacking)
+                    : $dnCalculatedPacking;
+            }
+
             $packingVatAmount = 0.0;
             if ($unbilledPacking > 0) {
                 $packingVatAmount = round($unbilledPacking * ($orderPackingVatRate / 100), 3);
@@ -447,7 +461,11 @@ class InvoiceService
         }
 
         return DB::transaction(function () use ($invoice, $data, $amount, $user) {
+            $branchId = (int) ($invoice->branch_id ?: $user->default_branch_id ?: 1);
+            $receiptNo = app(DocumentSequenceService::class)->generateVoucherNumber('RCT', $branchId);
+
             $payment = CustomerPayment::create([
+                'receipt_no' => $receiptNo,
                 'invoice_id' => $invoice->invoice_id,
                 'customer_id' => $invoice->customer_id,
                 'amount' => $amount,
@@ -476,6 +494,7 @@ class InvoiceService
                 'record_table' => 'customer_payments',
                 'record_id' => $payment->payment_id,
                 'details_json' => [
+                    'receipt_no' => $receiptNo,
                     'invoice_no' => $invoice->invoice_no,
                     'amount' => $amount,
                     'method' => $payment->method,
@@ -484,19 +503,24 @@ class InvoiceService
                 'ip_address' => request()->ip(),
             ]);
 
-            // Auto-post customer payment receipt to General Ledger (guarded: never blocks payment)
+            // Auto-post customer payment receipt to General Ledger (guarded unless strict_posting is requested)
             $financePosting = app(FinancePostingService::class);
-            $financePosting->guard(
-                fn () => $financePosting->postCustomerPayment($payment),
-                [
-                    'event' => 'customer_payment_post',
-                    'record_table' => 'customer_payments',
-                    'record_id' => $payment->payment_id,
-                    'invoice_id' => $invoice->invoice_id,
-                    'invoice_no' => $invoice->invoice_no,
-                    'user_id' => $user->user_id,
-                ]
-            );
+            $journalOptions = is_array($data['journal_options'] ?? null) ? $data['journal_options'] : [];
+            if (! empty($data['strict_posting'])) {
+                $financePosting->postCustomerPayment($payment, $journalOptions);
+            } else {
+                $financePosting->guard(
+                    fn () => $financePosting->postCustomerPayment($payment, $journalOptions),
+                    [
+                        'event' => 'customer_payment_post',
+                        'record_table' => 'customer_payments',
+                        'record_id' => $payment->payment_id,
+                        'invoice_id' => $invoice->invoice_id,
+                        'invoice_no' => $invoice->invoice_no,
+                        'user_id' => $user->user_id,
+                    ]
+                );
+            }
 
             return $payment->load(['invoice', 'customer']);
         });

@@ -155,7 +155,7 @@ class SalesOrderManagement extends Component
 
             $user = auth()->user();
             $this->resetValidation();
-            $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'packing_charge', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
+            $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'packing_charge', 'is_packing_manual', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
             $this->isEdit = false;
             $this->payment_terms_days = 30;
             $this->packing_vat_rate = 5.0;
@@ -207,12 +207,12 @@ class SalesOrderManagement extends Component
         }
     }
 
-    public function updatedCustomerId($val): void
+    protected function loadCustomerSummary(?int $customerId, bool $applyTerms = true): void
     {
-        if ($val) {
-            $cust = Customer::with('paymentTerm')->find($val);
+        if ($customerId) {
+            $cust = Customer::with('paymentTerm')->find($customerId);
             if ($cust) {
-                if ($cust->payment_terms_days !== null) {
+                if ($applyTerms && $cust->payment_terms_days !== null) {
                     $this->payment_terms_days = (int) $cust->payment_terms_days;
                 }
                 $this->payment_term_name = $cust->paymentTerm?->term_name ?? ($cust->paymentTerm?->term_code ?? ($cust->payment_terms_days !== null ? "{$cust->payment_terms_days} Days" : ''));
@@ -222,18 +222,24 @@ class SalesOrderManagement extends Component
                 $this->customer_credit_limit = (float) $cust->getEffectiveCreditLimit();
                 $this->customer_available_credit = max(0.0, round($this->customer_credit_limit - $this->customer_outstanding, 3));
                 $this->customer_has_overdue = $creditService->hasOverdueInvoices($cust);
+                return;
             }
-        } else {
-            $this->payment_term_name = '';
-            $this->customer_outstanding = 0.0;
-            $this->customer_credit_limit = 0.0;
-            $this->customer_available_credit = 0.0;
-            $this->customer_has_overdue = false;
         }
+
+        $this->payment_term_name = '';
+        $this->customer_outstanding = 0.0;
+        $this->customer_credit_limit = 0.0;
+        $this->customer_available_credit = 0.0;
+        $this->customer_has_overdue = false;
+    }
+
+    public function updatedCustomerId($val): void
+    {
+        $this->loadCustomerSummary($val ? (int) $val : null, true);
 
         foreach ($this->items as $idx => $item) {
             if (! empty($item['product_id']) && ($item['price_source'] ?? '') !== 'MANUAL') {
-                $this->resolveLinePrice($idx, (int) $item['product_id'], (float) ($item['quantity'] ?? 1));
+                $this->resolveLinePrice($idx, (int) $item['product_id'], max(1.0, (float) ($item['quantity'] ?? 0)));
                 $basePrice = (float) ($this->items[$idx]['unit_price'] ?? 0.0);
                 $factor = (float) ($item['conversion_factor'] ?? 1.0);
                 if ($factor > 1.0) {
@@ -248,13 +254,47 @@ class SalesOrderManagement extends Component
         }
     }
 
-    public function updatedPackingCharge(): void
+    public function getCanOverridePackingProperty(): bool
     {
+        return app(\App\Services\LandedCostService::class)->canOverridePacking(auth()->user());
+    }
+
+    public function getPackingBreakdownProperty(): array
+    {
+        return app(\App\Services\LandedCostService::class)->calculatePackingBreakdown($this->items);
+    }
+
+    public function updatedPackingCharge($val): void
+    {
+        if (! $this->canOverridePacking) {
+            $this->is_packing_manual = false;
+            $this->recalculateTotals();
+            $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: 'You do not have permission to manually override packing charges.');
+            return;
+        }
+
+        $this->packing_charge = ($val === '' || $val === null) ? 0.0 : round((float) $val, 3);
+        $this->is_packing_manual = true;
         $this->recalculateTotals();
     }
 
-    public function updatedPackingVatRate(): void
+    public function updatedIsPackingManual($val): void
     {
+        if ($val && ! $this->canOverridePacking) {
+            $this->is_packing_manual = false;
+            $this->recalculateTotals();
+            $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: 'You do not have permission to manually override packing charges.');
+            return;
+        }
+
+        if (! $val) {
+            $this->recalculateTotals();
+        }
+    }
+
+    public function updatedPackingVatRate($val): void
+    {
+        $this->packing_vat_rate = ($val === '' || $val === null) ? 0.0 : (float) $val;
         $this->recalculateTotals();
     }
 
@@ -265,9 +305,9 @@ class SalesOrderManagement extends Component
             'product_name' => '',
             'sku_code' => '',
             'entered_uom_id' => null,
-            'entered_quantity' => 1,
+            'entered_quantity' => '',
             'conversion_factor' => 1.000000,
-            'quantity' => 1,
+            'quantity' => 0,
             'unit_price' => 0.0,
             'entered_unit_price' => 0.0,
             'price_source' => 'TIER',
@@ -346,9 +386,9 @@ class SalesOrderManagement extends Component
                 'product_name' => '',
                 'sku_code' => '',
                 'entered_uom_id' => null,
-                'entered_quantity' => 1,
+                'entered_quantity' => '',
                 'conversion_factor' => 1.000000,
-                'quantity' => 1,
+                'quantity' => 0,
                 'unit_price' => 0.0,
                 'entered_unit_price' => 0.0,
                 'price_source' => 'TIER',
@@ -371,20 +411,12 @@ class SalesOrderManagement extends Component
             $units = $uomService->getAvailableUnits($product);
             $this->items[$index]['available_units'] = $units;
 
-            // Pick default unit: carton if available, else default_uom, else base_uom
+            // Default to the base UOM ("eaches", e.g. Bottle/Can); Carton stays selectable in available_units.
             $defaultUnit = null;
             foreach ($units as $u) {
-                if ($u['is_carton']) {
+                if (! empty($u['is_base']) || (int) $u['uom_id'] === (int) $product->base_uom_id) {
                     $defaultUnit = $u;
                     break;
-                }
-            }
-            if (! $defaultUnit && $product->default_uom_id) {
-                foreach ($units as $u) {
-                    if ($u['uom_id'] === (int) $product->default_uom_id) {
-                        $defaultUnit = $u;
-                        break;
-                    }
                 }
             }
             if (! $defaultUnit && ! empty($units)) {
@@ -402,19 +434,14 @@ class SalesOrderManagement extends Component
             $this->items[$index]['entered_uom_id'] = $uomId;
             $this->items[$index]['conversion_factor'] = $factor;
 
-            $enteredQty = (int) ($this->items[$index]['entered_quantity'] ?? 0);
-            if ($enteredQty <= 0) {
-                $enteredQty = 1;
-                $this->items[$index]['entered_quantity'] = 1;
-            }
-
-            $baseQty = (int) round($enteredQty * $factor);
-            $this->items[$index]['quantity'] = $baseQty;
+            // Leave Qty empty on product selection; user must explicitly enter a quantity > 0.
+            $this->items[$index]['entered_quantity'] = '';
+            $this->items[$index]['quantity'] = 0;
 
             $this->items[$index]['vat_rate'] = (float) ($product->taxRate?->rate_percent ?? $product->taxRate?->rate_percentage ?? 5.0);
 
             // Unit price from PriceMasterService or wholesale tier
-            $this->resolveLinePrice($index, (int) $productId, (float) $baseQty, force: true);
+            $this->resolveLinePrice($index, (int) $productId, 1.0, force: true);
 
             $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
             if ($factor > 1.0) {
@@ -426,8 +453,7 @@ class SalesOrderManagement extends Component
                 $this->items[$index]['unit_price'] = round($basePrice, 6);
             }
 
-            $bd = $uomService->breakdown($baseQty, $product);
-            $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+            $this->items[$index]['breakdown_formatted'] = '';
 
             $this->calculateLine($index);
         }
@@ -457,7 +483,9 @@ class SalesOrderManagement extends Component
 
                     $oldFactor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
                     $oldPrice = (float) ($this->items[$index]['entered_unit_price'] ?? 0);
-                    $oldQty = (float) ($this->items[$index]['entered_quantity'] ?? 1);
+                    $rawQty = $this->items[$index]['entered_quantity'] ?? '';
+                    $hasQty = $rawQty !== '' && $rawQty !== null && (float) $rawQty > 0;
+                    $oldQty = $hasQty ? (float) $rawQty : 0.0;
 
                     $matched = null;
                     foreach ($units as $u) {
@@ -475,7 +503,12 @@ class SalesOrderManagement extends Component
                     $this->items[$index]['entered_uom_id'] = (int) $value;
 
                     // Switching unit converts displayed price and entered quantity so line total is preserved
-                    if ($oldFactor > 1.0 && $newFactor == 1.0) {
+                    if (! $hasQty) {
+                        $newQty = '';
+                        $newPrice = $oldFactor != $newFactor && $oldFactor > 0
+                            ? round(($oldPrice / $oldFactor) * $newFactor, 3)
+                            : $oldPrice;
+                    } elseif ($oldFactor > 1.0 && $newFactor == 1.0) {
                         // Carton to Base
                         $newQty = (int) round($oldQty * $oldFactor);
                         $newPrice = $oldFactor > 0 ? round($oldPrice / $oldFactor, 3) : $oldPrice;
@@ -491,12 +524,12 @@ class SalesOrderManagement extends Component
                     $this->items[$index]['entered_quantity'] = $newQty;
                     $this->items[$index]['entered_unit_price'] = $newPrice;
 
-                    $baseQty = (int) round($newQty * $newFactor);
+                    $baseQty = $hasQty ? (int) round((float) $newQty * $newFactor) : 0;
                     $this->items[$index]['quantity'] = $baseQty;
                     $this->items[$index]['unit_price'] = $newFactor > 0 ? round($newPrice / $newFactor, 6) : $newPrice;
 
                     if (($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
-                        $this->resolveLinePrice($index, $productId, (float) $baseQty);
+                        $this->resolveLinePrice($index, $productId, max(1.0, (float) $baseQty));
                         $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
                         if ($newFactor > 1.0) {
                             $this->items[$index]['entered_unit_price'] = round($basePrice * $newFactor, 3);
@@ -507,20 +540,26 @@ class SalesOrderManagement extends Component
                         }
                     }
 
-                    $bd = $uomService->breakdown($baseQty, $productId);
-                    $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+                    if ($baseQty > 0) {
+                        $bd = $uomService->breakdown($baseQty, $productId);
+                        $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+                    } else {
+                        $this->items[$index]['breakdown_formatted'] = '';
+                    }
 
                     $this->calculateLine($index);
                 }
             } elseif ($field === 'entered_quantity') {
                 $productId = (int) ($this->items[$index]['product_id'] ?? 0);
                 $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
-                $enteredQty = (float) $value;
-                $baseQty = (int) round($enteredQty * $factor);
+                $isEmpty = $value === '' || $value === null;
+                $enteredQty = $isEmpty ? 0.0 : (float) $value;
+                $baseQty = $enteredQty > 0 ? (int) round($enteredQty * $factor) : 0;
+                $this->items[$index]['entered_quantity'] = $isEmpty ? '' : (int) round($enteredQty);
                 $this->items[$index]['quantity'] = $baseQty;
 
                 if ($productId && ($this->items[$index]['price_source'] ?? '') !== 'MANUAL') {
-                    $this->resolveLinePrice($index, $productId, (float) $baseQty);
+                    $this->resolveLinePrice($index, $productId, max(1.0, (float) $baseQty));
                     $basePrice = (float) ($this->items[$index]['unit_price'] ?? 0.0);
                     if ($factor > 1.0) {
                         $this->items[$index]['entered_unit_price'] = round($basePrice * $factor, 3);
@@ -531,19 +570,21 @@ class SalesOrderManagement extends Component
                     }
                 }
 
-                if ($productId) {
+                if ($productId && $baseQty > 0) {
                     $bd = $uomService->breakdown($baseQty, $productId);
                     $this->items[$index]['breakdown_formatted'] = $bd['formatted'] ?? '';
+                } else {
+                    $this->items[$index]['breakdown_formatted'] = '';
                 }
 
                 $this->calculateLine($index);
             } elseif ($field === 'entered_unit_price') {
-                $price = (float) $value;
+                $price = ($value === '' || $value === null) ? 0.0 : round((float) $value, 3);
                 $factor = (float) ($this->items[$index]['conversion_factor'] ?? 1.0);
                 $this->items[$index]['entered_unit_price'] = $price;
                 $this->items[$index]['price_source'] = 'MANUAL';
                 if ($factor > 1.0) {
-                    $this->items[$index]['unit_price'] = $factor > 0 ? round($price / $factor, 6) : 0;
+                    $this->items[$index]['unit_price'] = $factor > 0 ? round($price / $factor, 6) : 0.0;
                 } else {
                     $this->items[$index]['unit_price'] = round($price, 6);
                 }
@@ -626,21 +667,98 @@ class SalesOrderManagement extends Component
         $this->subtotal = round($sub, 3);
         $packing = (float) ($this->packing_charge ?? 0);
 
-        // Auto packing: recalculate if not manually set
-        if (! $this->is_packing_manual && count($this->items) > 0) {
+        // Auto packing: recalculate from product carton rates unless manually overridden
+        if (! $this->is_packing_manual) {
             /** @var \App\Services\LandedCostService $lcs */
             $lcs = app(\App\Services\LandedCostService::class);
-            $auto = $lcs->autoPackingChargeFromItems($this->items);
-            if ($auto > 0) {
-                $this->packing_charge = $auto;
-                $packing = $auto;
-            }
+            $auto = count($this->items) > 0 ? $lcs->autoPackingChargeFromItems($this->items) : 0.0;
+            $this->packing_charge = $auto;
+            $packing = $auto;
         }
 
         $pVatRate = (float) ($this->packing_vat_rate ?? 0);
         $this->packing_vat_amount = round($packing * ($pVatRate / 100), 3);
         $this->vat_total = round($vat + $this->packing_vat_amount, 3);
         $this->grand_total = round($this->subtotal + $packing + $this->vat_total, 3);
+    }
+
+    public function editOrder(int $id): void
+    {
+        try {
+            $order = SalesOrder::with(['items.product.uom', 'items.product.baseUom', 'items.uom', 'customer.paymentTerm'])->findOrFail($id);
+            $this->authorize('update', $order);
+
+            if ($order->status !== 'DRAFT') {
+                $err = "Sales Order {$order->so_no} is {$order->status} and cannot be edited. Only DRAFT sales orders can be edited.";
+                session()->flash('error', $err);
+                $this->dispatch('notify', type: 'error', title: 'Cannot Edit', message: $err);
+                return;
+            }
+
+            $this->resetValidation();
+            $this->order_id = $order->order_id;
+            $this->so_no = $order->so_no;
+            $this->customer_id = $order->customer_id;
+            $this->branch_id = $order->branch_id;
+            $this->warehouse_id = $order->warehouse_id;
+            $this->payment_terms_days = $order->payment_terms_days;
+            $this->packing_charge = (float) ($order->packing_charge ?? 0);
+            $this->is_packing_manual = (bool) ($order->is_packing_manual ?? false);
+            $this->packing_vat_rate = (float) ($order->packing_vat_rate ?? 5.0);
+            $this->packing_vat_amount = (float) ($order->packing_vat_amount ?? 0);
+            $this->notes = $order->notes ?? '';
+            $this->isEdit = true;
+
+            $this->loadCustomerSummary($order->customer_id, false);
+
+            $uomService = app(\App\Services\UomConversionService::class);
+            $this->items = [];
+            foreach ($order->items as $item) {
+                $product = $item->product;
+                $units = $product ? $uomService->getAvailableUnits($product) : [];
+                $factor = (float) ($item->conversion_factor ?? 1.0);
+                if ($factor <= 0) {
+                    $factor = 1.0;
+                }
+                $enteredUomId = $item->entered_uom_id ?? ($item->uom_id ?? $product?->base_uom_id);
+                $rawEnteredQty = (float) ($item->entered_quantity ?? ($factor > 0 ? round($item->quantity / $factor, 2) : $item->quantity));
+                $enteredQty = (float) ((int) round($rawEnteredQty)) == $rawEnteredQty ? (int) round($rawEnteredQty) : $rawEnteredQty;
+                $basePrice = (float) $item->unit_price;
+                $enteredPrice = $factor > 1.0 ? round($basePrice * $factor, 3) : round($basePrice, 3);
+                $bd = $product ? $uomService->breakdown((int) round($item->quantity), $product) : ['formatted' => ''];
+
+                $this->items[] = [
+                    'product_id' => $item->product_id,
+                    'product_name' => $product?->product_name ?? '',
+                    'sku_code' => $product?->sku_code ?? '',
+                    'entered_uom_id' => $enteredUomId,
+                    'entered_quantity' => $enteredQty,
+                    'conversion_factor' => $factor,
+                    'quantity' => (int) round($item->quantity),
+                    'unit_price' => $basePrice,
+                    'entered_unit_price' => $enteredPrice,
+                    'price_source' => 'MANUAL',
+                    'vat_rate' => (float) $item->vat_rate,
+                    'uom_id' => $item->uom_id,
+                    'uom_code' => $item->uom?->uom_code ?? $product?->uom?->uom_code ?? 'PCS',
+                    'breakdown_formatted' => $bd['formatted'] ?? '',
+                    'available_units' => $units,
+                    'line_subtotal' => round((float) $item->line_total - (float) $item->vat_amount, 3),
+                    'line_vat' => round((float) $item->vat_amount, 3),
+                    'line_total' => round((float) $item->line_total, 3),
+                ];
+            }
+
+            $this->recalculateTotals();
+            $this->showModal = true;
+        } catch (AuthorizationException $e) {
+            $msg = $e->getMessage() ?: 'You are not authorized to edit this sales order.';
+            session()->flash('error', $msg);
+            $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: $msg);
+        } catch (Exception $e) {
+            session()->flash('error', $e->getMessage());
+            $this->dispatch('notify', type: 'error', title: 'Action Failed', message: $e->getMessage());
+        }
     }
 
     public function saveSalesOrder(SalesOrderService $salesOrderService): void
@@ -660,25 +778,47 @@ class SalesOrderManagement extends Component
 
         try {
             $user = auth()->user();
-            $this->authorize('create', SalesOrder::class);
 
-            $order = $salesOrderService->create([
-                'customer_id' => $this->customer_id,
-                'branch_id' => $this->branch_id,
-                'warehouse_id' => $this->warehouse_id,
-                'payment_terms_days' => $this->payment_terms_days,
-                'is_packing_manual' => $this->is_packing_manual,
-                'packing_charge' => $this->packing_charge,
-                'packing_vat_rate' => $this->packing_vat_rate,
-                'notes' => $this->notes,
-            ], $this->items, $user);
+            if ($this->isEdit && $this->order_id) {
+                $order = SalesOrder::findOrFail($this->order_id);
+                $this->authorize('update', $order);
+
+                $order = $salesOrderService->update($order, [
+                    'customer_id' => $this->customer_id,
+                    'branch_id' => $this->branch_id,
+                    'warehouse_id' => $this->warehouse_id,
+                    'payment_terms_days' => $this->payment_terms_days,
+                    'is_packing_manual' => $this->is_packing_manual,
+                    'packing_charge' => $this->packing_charge,
+                    'packing_vat_rate' => $this->packing_vat_rate,
+                    'notes' => $this->notes,
+                ], $this->items, $user);
+
+                $msg = "Sales Order {$order->so_no} updated successfully.";
+                $title = 'Sales Order Updated';
+            } else {
+                $this->authorize('create', SalesOrder::class);
+
+                $order = $salesOrderService->create([
+                    'customer_id' => $this->customer_id,
+                    'branch_id' => $this->branch_id,
+                    'warehouse_id' => $this->warehouse_id,
+                    'payment_terms_days' => $this->payment_terms_days,
+                    'is_packing_manual' => $this->is_packing_manual,
+                    'packing_charge' => $this->packing_charge,
+                    'packing_vat_rate' => $this->packing_vat_rate,
+                    'notes' => $this->notes,
+                ], $this->items, $user);
+
+                $msg = "Sales Order {$order->so_no} created successfully.";
+                $title = 'Sales Order Created';
+            }
 
             $this->closeModal();
-            $msg = "Sales Order {$order->so_no} created successfully.";
             session()->flash('message', $msg);
-            $this->dispatch('notify', type: 'success', title: 'Sales Order Created', message: $msg);
+            $this->dispatch('notify', type: 'success', title: $title, message: $msg);
         } catch (AuthorizationException $e) {
-            $msg = $e->getMessage() ?: 'You are not authorized to create sales orders.';
+            $msg = $e->getMessage() ?: 'You are not authorized to save this sales order.';
             session()->flash('error', $msg);
             $this->dispatch('notify', type: 'error', title: 'Unauthorized', message: $msg);
         } catch (Exception $e) {
@@ -691,7 +831,7 @@ class SalesOrderManagement extends Component
     {
         $this->showModal = false;
         $this->resetValidation();
-        $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
+        $this->reset(['order_id', 'so_no', 'customer_id', 'notes', 'items', 'subtotal', 'vat_total', 'grand_total', 'packing_charge', 'is_packing_manual', 'packing_vat_amount', 'payment_term_name', 'customer_outstanding', 'customer_credit_limit', 'customer_available_credit', 'customer_has_overdue']);
         $this->packing_vat_rate = 5.0;
         $this->isEdit = false;
     }
@@ -935,7 +1075,17 @@ class SalesOrderManagement extends Component
                 ->get();
         }
 
-        $products = Product::where('is_active', true)->with(['taxRate', 'uom', 'pricingTiers', 'baseUom', 'defaultUom'])->orderBy('product_name')->get();
+        $products = Product::where('is_active', true)
+            ->where(function ($q) {
+                $q->where('is_duty_free_eligible', false)
+                    ->orWhereNull('is_duty_free_eligible');
+            })
+            ->where('sku_code', 'not like', 'DF%')
+            ->where('sku_code', 'not like', 'DG%')
+            ->whereDoesntHave('productType', fn ($tq) => $tq->whereIn('type_code', ['DF', 'DG']))
+            ->with(['taxRate', 'uom', 'pricingTiers', 'baseUom', 'defaultUom'])
+            ->orderBy('product_name')
+            ->get();
 
         return view('livewire.sales.wholesale.sales-order-management', [
             'orders' => $query->orderBy('order_id', 'desc')->paginate(10),

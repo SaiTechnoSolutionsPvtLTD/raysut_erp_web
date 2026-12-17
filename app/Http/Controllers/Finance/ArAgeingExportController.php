@@ -33,6 +33,8 @@ class ArAgeingExportController extends Controller
             'filtersSummary' => $context['filtersSummary'],
             'customerLabel' => $context['customerLabel'],
             'branchLabel' => $context['branchLabel'],
+            'channel' => $context['channel'],
+            'channelLabel' => $context['channelLabel'],
             'generatedBy' => $request->user()?->full_name ?: $request->user()?->username ?: 'System',
             'generatedAt' => now()->format('Y-m-d H:i:s'),
             'orientation' => 'landscape',
@@ -55,7 +57,7 @@ class ArAgeingExportController extends Controller
         $filename = "ar_ageing_report_{$dateTag}.xlsx";
 
         return Excel::download(
-            new ArAgeingExport($context['report'], $context['filtersSummary']),
+            new ArAgeingExport($context['report'], $context['filtersSummary'], $context['hasCustomerFilter']),
             $filename
         );
     }
@@ -63,7 +65,7 @@ class ArAgeingExportController extends Controller
     /**
      * Resolve filters, branch scope, and ageing report payload shared by PDF and Excel exports.
      *
-     * @return array{report: array, filtersSummary: string, customerLabel: string, branchLabel: string}
+     * @return array{report: array, filtersSummary: string, customerLabel: string, branchLabel: string, channel: string, channelLabel: string, hasCustomerFilter: bool}
      */
     protected function buildAgeingContext(Request $request, ArLedgerService $arLedgerService): array
     {
@@ -71,6 +73,14 @@ class ArAgeingExportController extends Controller
 
         $rawAsOf = trim((string) $request->query('as_of_date', ''));
         $asOf = $rawAsOf !== '' ? $rawAsOf : now()->toDateString();
+
+        $rawChannel = strtoupper(trim((string) $request->query('channel', 'ALL')));
+        $channel = in_array($rawChannel, ['ALL', 'WHOLESALE', 'RETAIL'], true) ? $rawChannel : 'ALL';
+        $channelLabel = match ($channel) {
+            'WHOLESALE' => 'Wholesale',
+            'RETAIL' => 'Retail',
+            default => 'All Channels (Wholesale & Retail)',
+        };
 
         $customerId = $request->filled('customer_id') ? $request->integer('customer_id') : null;
         if ($customerId !== null && $customerId <= 0) {
@@ -83,14 +93,17 @@ class ArAgeingExportController extends Controller
             $customerLabel = $cust ? "{$cust->customer_code} — {$cust->customer_name}" : "Customer #{$customerId}";
         }
 
-        $report = $arLedgerService->ageing($asOf, $customerId, $scope['branchIds']);
-        $filtersSummary = "Customer: {$customerLabel} | Branch: {$scope['branchLabel']}";
+        $report = $arLedgerService->ageing($asOf, $customerId, $scope['branchIds'], $channel);
+        $filtersSummary = "Channel: {$channelLabel} | Customer: {$customerLabel} | Branch: {$scope['branchLabel']}";
 
         return [
             'report' => $report,
             'filtersSummary' => $filtersSummary,
             'customerLabel' => $customerLabel,
             'branchLabel' => $scope['branchLabel'],
+            'channel' => $channel,
+            'channelLabel' => $channelLabel,
+            'hasCustomerFilter' => $customerId !== null,
         ];
     }
 }

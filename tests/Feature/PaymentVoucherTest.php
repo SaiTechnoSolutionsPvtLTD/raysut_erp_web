@@ -4,21 +4,46 @@ declare(strict_types=1);
 
 use App\Livewire\Finance\BankAccountManagement;
 use App\Livewire\Finance\CashBankBook;
+use App\Livewire\Finance\CurrencyManagement;
+use App\Livewire\Finance\CustomerLedger;
 use App\Livewire\Finance\DayBook;
+use App\Livewire\Finance\ExchangeRateManagement;
 use App\Livewire\Finance\AccVouchersReport;
 use App\Livewire\Finance\JournalEntryManagement;
+use App\Livewire\Finance\SupplierLedger;
 use App\Livewire\Finance\VoucherManagement;
 use App\Models\AccountType;
 use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
+use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\CustomerPayment;
 use App\Models\FiscalPeriod;
 use App\Models\JournalEntry;
 use App\Models\Permission;
+use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\ProductPricingTier;
 use App\Models\Role;
+use App\Models\StockBatch;
+use App\Models\Supplier;
+use App\Models\SupplierBill;
+use App\Models\SupplierPayment;
+use App\Models\TaxVatRate;
+use App\Models\Uom;
 use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\ApLedgerService;
+use App\Services\ArLedgerService;
 use App\Services\CashBankDayBookService;
+use App\Services\DeliveryNoteService;
+use App\Services\FinancePostingService;
+use App\Services\FinancialStatementsService;
+use App\Services\InvoiceService;
 use App\Services\JournalService;
+use App\Services\SalesOrderService;
+use App\Services\StockLedgerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -149,7 +174,7 @@ test('bank account validation enforces active posting asset account, unique GL a
     Livewire::actingAs($this->admin)
         ->test(BankAccountManagement::class)
         ->set('bank_name', 'Bad Bank')
-        ->set('account_no', '001')
+        ->set('account_no', '10001')
         ->set('currency_code', 'OMR')
         ->set('gl_account_id', (string) $liabilityHeader->account_id)
         ->call('save')
@@ -158,7 +183,7 @@ test('bank account validation enforces active posting asset account, unique GL a
     Livewire::actingAs($this->admin)
         ->test(BankAccountManagement::class)
         ->set('bank_name', 'Bad Expense Bank')
-        ->set('account_no', '002')
+        ->set('account_no', '10002')
         ->set('currency_code', 'OMR')
         ->set('gl_account_id', (string) $expenseAcc->account_id)
         ->call('save')
@@ -167,7 +192,7 @@ test('bank account validation enforces active posting asset account, unique GL a
     Livewire::actingAs($this->admin)
         ->test(BankAccountManagement::class)
         ->set('bank_name', 'Inactive Asset Bank')
-        ->set('account_no', '003')
+        ->set('account_no', '10003')
         ->set('currency_code', 'OMR')
         ->set('gl_account_id', (string) $inactiveAsset->account_id)
         ->call('save')
@@ -191,7 +216,7 @@ test('bank account validation enforces active posting asset account, unique GL a
     Livewire::actingAs($this->admin)
         ->test(BankAccountManagement::class)
         ->set('bank_name', 'Duplicate Bank GL')
-        ->set('account_no', '9999')
+        ->set('account_no', '99999')
         ->set('currency_code', 'OMR')
         ->set('gl_account_id', (string) $this->accounts['1120'])
         ->call('save')
@@ -450,4 +475,272 @@ test('closed month rejected, AR/AP control accounts blocked, and cancel reverses
         ->and($reversal->source_type)->toBe('REVERSAL')
         ->and((float) $reversal->total_debit)->toBe(40.000)
         ->and((float) $reversal->total_credit)->toBe(40.000);
+});
+
+test('payment voucher with supplier posts to AP control with supplier_id, supports open bill settlement without duplicate posting, appears in Supplier Ledger & AP Ageing, and reconciles GL', function () {
+    $supplier = Supplier::create([
+        'supplier_code' => 'SUP-PV-01',
+        'supplier_name' => 'Muscat Beverages Trading LLC',
+        'country' => 'Oman',
+        'currency_code' => 'OMR',
+        'payment_terms_days' => 30,
+        'is_active' => true,
+    ]);
+
+    $bill = SupplierBill::create([
+        'bill_no' => 'SB-PV-0001',
+        'supplier_bill_ref' => 'INV-SUP-99',
+        'supplier_id' => $supplier->supplier_id,
+        'branch_id' => $this->branch->branch_id,
+        'bill_date' => '2026-12-01',
+        'due_date' => '2026-12-31',
+        'currency_code' => 'OMR',
+        'exchange_rate' => 1.0,
+        'foreign_amount' => 200.000,
+        'base_amount' => 200.000,
+        'paid_amount' => 0.0,
+        'paid_foreign_amount' => 0.0,
+        'status' => 'OPEN',
+        'created_by' => $this->admin->user_id,
+    ]);
+    app(FinancePostingService::class)->postSupplierBill($bill);
+
+    // 1. Settle 120.000 against the open bill using CASH_PAYMENT
+    Livewire::actingAs($this->admin)
+        ->test(VoucherManagement::class)
+        ->call('openCreateModal', 'CASH_PAYMENT')
+        ->set('voucher_date', '2026-12-03')
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('supplier_id', (string) $supplier->supplier_id)
+        ->set('supplier_bill_id', (string) $bill->bill_id)
+        ->set('credit_account_id', (string) $this->accounts['1110'])
+        ->set('lines.0.amount', '120.000')
+        ->set('narration', 'Partial settlement via CPV')
+        ->call('saveVoucher')
+        ->assertHasNoErrors();
+
+    // Must reuse SupplierPayment without creating a second SUPPLIER_PAYMENT journal
+    expect(SupplierPayment::where('bill_id', $bill->bill_id)->count())->toBe(1);
+    expect(JournalEntry::where('source_type', 'CASH_PAYMENT')->count())->toBe(1);
+    expect(JournalEntry::where('source_type', 'SUPPLIER_PAYMENT')->count())->toBe(0);
+
+    $billCpv = JournalEntry::with('lines')->where('source_type', 'CASH_PAYMENT')->firstOrFail();
+    $apLine = $billCpv->lines->firstWhere('account_id', $this->accounts['2110']);
+    expect($apLine)->not->toBeNull()
+        ->and((int) $apLine->supplier_id)->toBe($supplier->supplier_id)
+        ->and((float) $apLine->debit)->toBe(120.000)
+        ->and($bill->fresh()->status)->toBe('PARTIALLY_PAID')
+        ->and((float) $bill->fresh()->balance_amount)->toBe(80.000);
+
+    // 2. Post an unlinked on-account advance CASH_PAYMENT of 30.000 for the same supplier
+    Livewire::actingAs($this->admin)
+        ->test(VoucherManagement::class)
+        ->call('openCreateModal', 'CASH_PAYMENT')
+        ->set('voucher_date', '2026-12-03')
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('supplier_id', (string) $supplier->supplier_id)
+        ->set('credit_account_id', (string) $this->accounts['1110'])
+        ->set('lines.0.amount', '30.000')
+        ->set('narration', 'Advance payment on account')
+        ->call('saveVoucher')
+        ->assertHasNoErrors();
+
+    $advanceCpv = JournalEntry::with('lines')
+        ->where('source_type', 'CASH_PAYMENT')
+        ->whereNull('source_id')
+        ->firstOrFail();
+    expect((int) $advanceCpv->lines->firstWhere('account_id', $this->accounts['2110'])->supplier_id)
+        ->toBe($supplier->supplier_id);
+
+    // Supplier balance (200 - 120 - 30 = 50.000) agrees across AP service, statement, AP ageing, and GL control reconciliation
+    $apService = app(ApLedgerService::class);
+    expect($apService->supplierBalance($supplier->supplier_id))->toBe(50.000);
+
+    $statement = $apService->statement($supplier->supplier_id);
+    expect($statement['closing_balance'])->toBe(50.000)
+        ->and($statement['rows']->pluck('reference')->all())->toContain($advanceCpv->journal_number);
+
+    $ageing = $apService->ageing('2026-12-03', $supplier->supplier_id);
+    expect((float) $ageing['totals']['total'])->toBe(50.000);
+
+    Livewire::actingAs($this->admin)
+        ->test(SupplierLedger::class)
+        ->call('selectSupplier', $supplier->supplier_id)
+        ->assertSee($advanceCpv->journal_number)
+        ->assertSee('50.000');
+
+    $summary = collect(app(FinancialStatementsService::class)->controlAccountSummary('2026-12-03')['rows'])->keyBy('key');
+    expect($summary['PAYABLE']['is_reconciled'])->toBeTrue()
+        ->and((float) $summary['PAYABLE']['gl_balance'])->toBe(50.000)
+        ->and((float) $summary['PAYABLE']['subledger_total'])->toBe(50.000);
+});
+
+test('receipt vouchers CASH_RECEIPT and BANK_RECEIPT generate RCV numbers, link customer to AR control with optional invoice allocation, appear in Customer Ledger & AR Ageing, and reconcile GL', function () {
+    $bank = BankAccount::create([
+        'bank_name' => 'Bank Muscat Receipts',
+        'branch_name' => 'Muscat Main',
+        'account_no' => '0301-998877-01',
+        'currency_code' => 'OMR',
+        'gl_account_id' => $this->accounts['1120'],
+        'is_active' => true,
+    ]);
+
+    $customer = Customer::create([
+        'customer_code' => 'CUST-PV-01',
+        'customer_name' => 'Gulf Horizon Hospitality LLC',
+        'customer_segment' => 'WHOLESALE',
+        'customer_type' => 'WHOLESALE',
+        'payment_terms_days' => 30,
+        'credit_limit' => 5000.000,
+        'credit_status' => 'ACTIVE',
+        'is_active' => true,
+    ]);
+
+    $warehouse = Warehouse::where('branch_id', $this->branch->branch_id)
+        ->where('warehouse_type', '!=', 'DUTY_FREE_BONDED')
+        ->where('is_active', true)
+        ->firstOrFail();
+
+    $vat5 = TaxVatRate::where('rate_percent', 5.00)->firstOrFail();
+    $uom = Uom::firstOrCreate(['uom_code' => 'BTL'], ['uom_name' => 'Bottle', 'is_active' => true]);
+    $cat = ProductCategory::create(['category_code' => 'CAT-PV-RCV', 'category_name' => 'Beverages', 'is_active' => true]);
+    $product = Product::create([
+        'sku_code' => 'PV-RCV-001',
+        'product_name' => 'Wholesale Beverage Case',
+        'category_id' => $cat->category_id,
+        'base_uom_id' => $uom->uom_id,
+        'tax_rate_id' => $vat5->tax_rate_id,
+        'cost_price' => 5.000,
+        'selling_price' => 10.000,
+        'is_permit_required' => false,
+        'is_active' => true,
+        'is_stock_item' => true,
+    ]);
+    ProductPricingTier::create([
+        'product_id' => $product->product_id,
+        'price_tier' => 'WHOLESALE',
+        'min_quantity' => 1,
+        'unit_price' => 10.000,
+        'effective_from' => '2026-01-01',
+    ]);
+    $batch = StockBatch::create([
+        'batch_number' => 'PV-BATCH-01',
+        'product_id' => $product->product_id,
+        'duty_status' => 'DUTY_PAID',
+        'expiry_date' => '2028-12-31',
+    ]);
+    app(StockLedgerService::class)->recordIntake($warehouse->warehouse_id, $product->product_id, $batch->batch_id, 100);
+
+    $so = app(SalesOrderService::class)->create([
+        'order_channel' => 'WHOLESALE',
+        'customer_id' => $customer->customer_id,
+        'branch_id' => $this->branch->branch_id,
+        'warehouse_id' => $warehouse->warehouse_id,
+        'payment_terms_days' => 30,
+    ], [
+        ['product_id' => $product->product_id, 'quantity' => 10, 'unit_price' => 10.000, 'vat_rate' => 5.00],
+    ], $this->admin);
+    app(SalesOrderService::class)->confirm($so, $this->admin);
+    $dn = app(DeliveryNoteService::class)->createAndDispatch($so->fresh(), [
+        ['order_item_id' => $so->items->first()->item_id, 'quantity' => 10],
+    ], ['vehicle_no' => 'OM-PV-1', 'driver_name' => 'Tariq'], $this->admin);
+    $invoice = app(InvoiceService::class)->postFromDeliveryNote($dn, $this->admin, [
+        'invoice_date' => '2026-12-03',
+        'payment_terms_days' => 30,
+    ]);
+    // Invoice grand_total = 105.000
+
+    // Without customer party, AR control 1130 is still blocked on receipt vouchers
+    Livewire::actingAs($this->admin)
+        ->test(VoucherManagement::class)
+        ->call('openCreateModal', 'CASH_RECEIPT')
+        ->set('voucher_date', '2026-12-03')
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('credit_account_id', (string) $this->accounts['1110'])
+        ->set('payee_name', 'No Party Guard')
+        ->set('lines', [['account_id' => (string) $this->accounts['1130'], 'amount' => '25.000', 'narration' => 'Blocked']])
+        ->call('saveVoucher')
+        ->assertHasErrors('lines.0.account_id');
+
+    // 1. CASH_RECEIPT allocated to the open invoice (60.000) -> RCV-... number, reuses CustomerPayment
+    Livewire::actingAs($this->admin)
+        ->test(VoucherManagement::class)
+        ->call('openCreateModal', 'CASH_RECEIPT')
+        ->set('voucher_date', '2026-12-03')
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('customer_id', (string) $customer->customer_id)
+        ->set('invoice_id', (string) $invoice->invoice_id)
+        ->set('credit_account_id', (string) $this->accounts['1110'])
+        ->set('lines.0.amount', '60.000')
+        ->set('narration', 'Cash receipt against invoice')
+        ->call('saveVoucher')
+        ->assertHasNoErrors();
+
+    expect(CustomerPayment::where('invoice_id', $invoice->invoice_id)->count())->toBe(1);
+    expect(JournalEntry::where('source_type', 'CUSTOMER_PAYMENT')->count())->toBe(0);
+
+    $cashRcv = JournalEntry::with('lines')->where('source_type', 'CASH_RECEIPT')->firstOrFail();
+    $arLine = $cashRcv->lines->firstWhere('account_id', $this->accounts['1130']);
+    expect($cashRcv->journal_number)->toStartWith('RCV-')
+        ->and($arLine)->not->toBeNull()
+        ->and((int) $arLine->customer_id)->toBe($customer->customer_id)
+        ->and((float) $arLine->credit)->toBe(60.000)
+        ->and($invoice->fresh()->status)->toBe('PARTIALLY_PAID');
+
+    // 2. BANK_RECEIPT unlinked on-account customer receipt (20.000) -> RCV-... number
+    Livewire::actingAs($this->admin)
+        ->test(VoucherManagement::class)
+        ->call('openCreateModal', 'BANK_RECEIPT')
+        ->set('voucher_date', '2026-12-03')
+        ->set('branch_id', $this->branch->branch_id)
+        ->set('customer_id', (string) $customer->customer_id)
+        ->set('credit_account_id', (string) $bank->gl_account_id)
+        ->set('lines.0.amount', '20.000')
+        ->set('narration', 'On-account bank transfer')
+        ->call('saveVoucher')
+        ->assertHasNoErrors();
+
+    $bankRcv = JournalEntry::with('lines')->where('source_type', 'BANK_RECEIPT')->firstOrFail();
+    expect($bankRcv->journal_number)->toStartWith('RCV-')
+        ->and((int) $bankRcv->lines->firstWhere('account_id', $this->accounts['1130'])->customer_id)->toBe($customer->customer_id);
+
+    // Remaining customer AR = 105.000 - 60.000 - 20.000 = 25.000 across ArLedgerService, CustomerLedger UI, AR Ageing, and controlAccountSummary
+    $arService = app(ArLedgerService::class);
+    expect($arService->customerBalance($customer->customer_id))->toBe(25.000);
+
+    $statement = $arService->statement($customer->customer_id);
+    expect($statement['closing_balance'])->toBe(25.000)
+        ->and(collect($statement['rows'])->pluck('reference')->all())->toContain($bankRcv->journal_number);
+
+    $ageing = $arService->ageing('2026-12-03', $customer->customer_id);
+    expect((float) $ageing['totals']['total'])->toBe(25.000);
+
+    Livewire::actingAs($this->admin)
+        ->test(CustomerLedger::class)
+        ->call('selectCustomer', $customer->customer_id)
+        ->assertSee($bankRcv->journal_number)
+        ->assertSee('25.000');
+
+    $summary = collect(app(FinancialStatementsService::class)->controlAccountSummary('2026-12-03')['rows'])->keyBy('key');
+    expect($summary['RECEIVABLE']['is_reconciled'])->toBeTrue()
+        ->and((float) $summary['RECEIVABLE']['gl_balance'])->toBe(25.000)
+        ->and((float) $summary['RECEIVABLE']['subledger_total'])->toBe(25.000);
+});
+
+test('AED currency is seeded with 2 decimals and is selectable across CurrencyManagement and ExchangeRateManagement', function () {
+    $aed = Currency::find('AED');
+    expect($aed)->not->toBeNull()
+        ->and($aed->currency_name)->toBe('UAE Dirham')
+        ->and($aed->decimal_places)->toBe(2)
+        ->and($aed->is_base)->toBeFalse()
+        ->and($aed->is_active)->toBeTrue();
+
+    Livewire::actingAs($this->admin)
+        ->test(CurrencyManagement::class)
+        ->assertSee('AED')
+        ->assertSee('UAE Dirham');
+
+    $exComp = Livewire::actingAs($this->admin)->test(ExchangeRateManagement::class);
+    expect($exComp->instance()->activeForeignCurrencies->pluck('currency_code')->all())
+        ->toContain('AED');
 });

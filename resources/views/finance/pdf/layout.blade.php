@@ -34,58 +34,6 @@
             line-height: 1.35;
         }
 
-        .header-tbl {
-            width: 100%;
-            border-collapse: collapse;
-            border-bottom: 2px solid #0f172a;
-            margin-bottom: 10px;
-            padding-bottom: 8px;
-        }
-
-        .header-tbl td {
-            vertical-align: middle;
-            padding-bottom: 8px;
-        }
-
-        .brand-logo {
-            width: 44px;
-            height: 44px;
-            border-radius: 6px;
-            border: 1px solid #cbd5e1;
-            object-fit: contain;
-        }
-
-        .company-name {
-            font-size: 13pt;
-            font-weight: bold;
-            color: #0f172a;
-            margin: 0;
-        }
-
-        .company-addr {
-            font-size: 7.5pt;
-            color: #475569;
-            margin: 2px 0 0 0;
-        }
-
-        .report-title-cell {
-            text-align: right;
-        }
-
-        .report-title {
-            font-size: 14pt;
-            font-weight: bold;
-            color: #991b1b;
-            margin: 0;
-            text-transform: uppercase;
-        }
-
-        .report-sub {
-            font-size: 8pt;
-            color: #475569;
-            margin: 2px 0 0 0;
-        }
-
         .meta-box {
             width: 100%;
             border-collapse: collapse;
@@ -197,25 +145,18 @@
     </style>
 </head>
 <body>
-    <table class="header-tbl">
-        <tr>
-            @if(! empty($logoDataUri))
-                <td style="width: 54px;">
-                    <img src="{{ $logoDataUri }}" alt="Company Logo" class="brand-logo">
-                </td>
-            @endif
-            <td>
-                <p class="company-name">{{ $companyName }}</p>
-                @if(! empty($companyAddress))
-                    <p class="company-addr">{{ $companyAddress }}</p>
-                @endif
-            </td>
-            <td class="report-title-cell">
-                <p class="report-title">{{ $title }}</p>
-                <p class="report-sub">As of {{ $asOfDate }}</p>
-            </td>
-        </tr>
-    </table>
+    @hasSection('pdf_header')
+        @yield('pdf_header')
+    @else
+        @include('partials.pdf-document-header', [
+            'includeHeaderStyles' => true,
+            'embedLogoDataUri' => true,
+            'docTitle' => $title ?? '',
+            'docSubtitle' => ! empty($asOfDate)
+                ? (str_contains((string) $asOfDate, ' to ') ? 'Period: ' . $asOfDate : 'As of ' . $asOfDate)
+                : null,
+        ])
+    @endif
 
     @yield('content')
 

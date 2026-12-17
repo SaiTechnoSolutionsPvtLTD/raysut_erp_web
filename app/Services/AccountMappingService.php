@@ -15,7 +15,7 @@ class AccountMappingService
         'RETAIL' => [
             'label' => 'Retail POS',
             'description' => 'Point-of-sale counter sales, cash till, and card/bank settlements',
-            'keys' => ['SALES', 'CASH', 'BANK'],
+            'keys' => ['SALES', 'RECEIVABLE', 'CASH', 'BANK'],
         ],
         'GROCERY' => [
             'label' => 'Grocery & E-Commerce',

@@ -25,6 +25,8 @@ class SupplierLedger extends Component
     #[Url(except: '')]
     public string $branch_filter = '';
 
+    public string $sortDirection = 'desc';
+
     public function mount(ApLedgerService $apLedger): void
     {
         $this->authorize('viewAny', JournalEntry::class);
@@ -54,11 +56,24 @@ class SupplierLedger extends Component
         }
     }
 
+    public function setSortDirection(string $direction): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->sortDirection = strtolower($direction) === 'asc' ? 'asc' : 'desc';
+    }
+
+    public function toggleSortDirection(): void
+    {
+        $this->authorize('viewAny', JournalEntry::class);
+        $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
+    }
+
     public function clearFilters(): void
     {
         $this->authorize('viewAny', JournalEntry::class);
         $this->supplier_id = null;
         $this->branch_filter = '';
+        $this->sortDirection = 'desc';
 
         $accessible = app(ApLedgerService::class)->resolveAccessibleBranchIds(auth()->user());
         if ($accessible !== null && count($accessible) === 1) {
@@ -110,6 +125,16 @@ class SupplierLedger extends Component
         if ($selectedSupplier) {
             $outstandingBills = $apLedger->outstandingBills($selectedSupplier->supplier_id, $branchIds);
             $statement = $apLedger->statement($selectedSupplier->supplier_id, $branchIds);
+
+            $isDesc = $this->sortDirection !== 'asc';
+            $outstandingBills = $isDesc
+                ? $outstandingBills->sortByDesc(fn ($row) => ($row['bill_date'] ?? '') . '|' . str_pad((string) ($row['bill_id'] ?? 0), 10, '0', STR_PAD_LEFT))->values()
+                : $outstandingBills->sortBy(fn ($row) => ($row['bill_date'] ?? '') . '|' . str_pad((string) ($row['bill_id'] ?? 0), 10, '0', STR_PAD_LEFT))->values();
+
+            if ($isDesc && $statement['rows']->isNotEmpty()) {
+                $statement['rows'] = $statement['rows']->reverse()->values();
+            }
+
             $ledgerBalance = $apLedger->supplierBalance($selectedSupplier->supplier_id, $branchIds);
             $ageing = $apLedger->ageing(Carbon::today(), $selectedSupplier->supplier_id, $branchIds);
             $overdueTotal = round(

@@ -208,7 +208,6 @@ test('all finance create modals open cleanly without Livewire errors', function 
         [JournalEntryManagement::class, 'openCreateModal', []],
         [CurrencyManagement::class, 'openCreateModal', []],
         [ExchangeRateManagement::class, 'openCreateModal', []],
-        [SupplierBillManagement::class, 'openCreateModal', []],
         [BankAccountManagement::class, 'openCreateModal', []],
         [FiscalPeriodManagement::class, 'openCreateYearModal', []],
         [VoucherManagement::class, 'openCreateModal', ['CASH_PAYMENT']],

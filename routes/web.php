@@ -239,6 +239,9 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/journal-entries', \App\Livewire\Finance\JournalEntryManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('journal-entries');
+    Route::get('/standard-journal-vouchers', \App\Livewire\Finance\StandardJournalVoucherManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('standard-journal-vouchers');
     Route::get('/general-ledger', \App\Livewire\Finance\GeneralLedgerReport::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('general-ledger');
@@ -260,6 +263,15 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/bank-accounts', \App\Livewire\Finance\BankAccountManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('bank-accounts');
+    Route::get('/bank-accounts/{bankAccount}/cheque-test', [\App\Http\Controllers\Finance\ChequePrintController::class, 'alignmentTest'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('bank-accounts.cheque-test');
+    Route::get('/bank-accounts/{bankAccount}/cheque-test/pdf', [\App\Http\Controllers\Finance\ChequePrintController::class, 'alignmentTestPdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('bank-accounts.cheque-test.pdf');
+    Route::get('/bank-accounts/{bankAccount}/cheque-scan', [\App\Http\Controllers\Finance\ChequePrintController::class, 'previewScan'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('bank-accounts.cheque-scan');
     Route::get('/vouchers', \App\Livewire\Finance\VoucherManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('vouchers');
@@ -269,6 +281,27 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/cheques', \App\Livewire\Finance\ChequeManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('cheques');
+    Route::get('/cheques/{cheque}/print', [\App\Http\Controllers\Finance\ChequePrintController::class, 'print'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheques.print');
+    Route::get('/cheques/{cheque}/pdf', [\App\Http\Controllers\Finance\ChequePrintController::class, 'printPdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheques.pdf');
+    Route::get('/cheques/{cheque}/received-slip', [\App\Http\Controllers\Finance\ChequePrintController::class, 'receivedSlip'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheques.received-slip');
+    Route::get('/cheque-templates', \App\Livewire\Finance\ChequeTemplateManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheque-templates');
+    Route::get('/cheque-templates/{template}/image', [\App\Http\Controllers\Finance\ChequePrintController::class, 'templateImage'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheque-templates.image');
+    Route::get('/cheque-templates/{template}/test', [\App\Http\Controllers\Finance\ChequePrintController::class, 'templateAlignmentTest'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheque-templates.test');
+    Route::get('/cheque-templates/{template}/test/pdf', [\App\Http\Controllers\Finance\ChequePrintController::class, 'templateAlignmentTestPdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('cheque-templates.test.pdf');
     Route::get('/bank-reconciliation', \App\Livewire\Finance\BankReconciliation::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('bank-reconciliation');
@@ -296,6 +329,12 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/ar-ageing/excel', [\App\Http\Controllers\Finance\ArAgeingExportController::class, 'excel'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('ar-ageing.excel');
+    Route::get('/payment-receipts', \App\Livewire\Finance\PaymentReceiptManagement::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('payment-receipts');
+    Route::get('/payment-receipts/{payment}/print', \App\Http\Controllers\Finance\PaymentReceiptPrintController::class)
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('payment-receipts.print');
     Route::get('/credit-notes', \App\Livewire\Finance\CreditNoteManagement::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('credit-notes');
@@ -404,6 +443,12 @@ Route::middleware(['auth'])->prefix('finance')->name('finance.')->group(function
     Route::get('/reports/profit-loss/print', [\App\Http\Controllers\Finance\FinancialStatementPrintController::class, 'profitAndLoss'])
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('reports.profit-loss.print');
+    Route::get('/reports/profit-loss/pdf', [\App\Http\Controllers\Finance\ProfitAndLossExportController::class, 'pdf'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.profit-loss.pdf');
+    Route::get('/reports/profit-loss/excel', [\App\Http\Controllers\Finance\ProfitAndLossExportController::class, 'excel'])
+        ->middleware('permission:Finance — Core Accounting,VIEW')
+        ->name('reports.profit-loss.excel');
     Route::get('/reports/balance-sheet', \App\Livewire\Finance\BalanceSheetReport::class)
         ->middleware('permission:Finance — Core Accounting,VIEW')
         ->name('reports.balance-sheet');

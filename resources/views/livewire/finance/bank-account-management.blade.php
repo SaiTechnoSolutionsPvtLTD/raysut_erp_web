@@ -68,7 +68,18 @@
                             $inUse = isset($inUseGlIds[$b->gl_account_id]);
                         @endphp
                         <tr wire:key="bank-{{ $b->bank_account_id }}" class="hover:bg-slate-50/60 transition">
-                            <td class="py-3 px-4 font-semibold text-slate-900">{{ $b->bank_name }}</td>
+                            <td class="py-3 px-4">
+                                <div class="font-semibold text-slate-900">{{ $b->bank_name }}</div>
+                                @if($b->chequeTemplate)
+                                    <span class="inline-flex items-center mt-0.5 px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-700">
+                                        Template: {{ $b->chequeTemplate->template_name }}
+                                    </span>
+                                @elseif(! empty($b->cheque_layout))
+                                    <span class="inline-flex items-center mt-0.5 px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-semibold text-amber-800">
+                                        Legacy layout
+                                    </span>
+                                @endif
+                            </td>
                             <td class="py-3 px-4 text-slate-600">{{ $b->branch_name ?: '—' }}</td>
                             <td class="py-3 px-4">
                                 <div class="font-mono font-bold text-slate-800">{{ $b->account_no }}</div>
@@ -102,6 +113,20 @@
                             <td class="py-3 px-4 text-right whitespace-nowrap">
                                 <div class="flex items-center justify-end space-x-1">
                                     @can('update', $b)
+                                        @if(! empty($b->cheque_layout) && ! $b->cheque_template_id)
+                                            <button type="button"
+                                                    wire:click="convertToTemplate({{ $b->bank_account_id }})"
+                                                    class="px-2 py-1 text-[10px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition cursor-pointer"
+                                                    title="Convert legacy layout into a reusable Cheque Template">
+                                                Convert to template
+                                            </button>
+                                        @endif
+                                        <button type="button"
+                                                wire:click="openLayoutModal({{ $b->bank_account_id }})"
+                                                class="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition cursor-pointer"
+                                                title="Cheque Print Layout">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                                        </button>
                                         <button type="button"
                                                 wire:click="openEditModal({{ $b->bank_account_id }})"
                                                 class="p-1.5 text-slate-500 hover:text-rmsc-red hover:bg-red-50 rounded-lg transition cursor-pointer"
@@ -153,12 +178,24 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Bank Name *</label>
-                            <input type="text" wire:model="bank_name" placeholder="e.g. Bank Muscat" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
+                            {{-- Letters, spaces and . & ' - ( ) , only --}}
+                            <input type="text" wire:model="bank_name"
+                                   maxlength="100"
+                                   autocomplete="off"
+                                   x-data
+                                   x-on:input="const v = $el.value.replace(/[^A-Za-z\s.&'\-(),]/g, ''); if (v !== $el.value) { $el.value = v; $el.dispatchEvent(new Event('input', { bubbles: true })); }"
+                                   placeholder="e.g. Bank Muscat" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
                             @error('bank_name') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Branch Name</label>
-                            <input type="text" wire:model="branch_name" placeholder="e.g. Ruwi Corporate" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
+                            {{-- Letters, digits, spaces and . & ' - ( ) , only --}}
+                            <input type="text" wire:model="branch_name"
+                                   maxlength="100"
+                                   autocomplete="off"
+                                   x-data
+                                   x-on:input="const v = $el.value.replace(/[^A-Za-z0-9\s.&'\-(),]/g, ''); if (v !== $el.value) { $el.value = v; $el.dispatchEvent(new Event('input', { bubbles: true })); }"
+                                   placeholder="e.g. Ruwi Corporate" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
                             @error('branch_name') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -166,12 +203,29 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">Account No *</label>
-                            <input type="text" wire:model="account_no" placeholder="e.g. 0301-01234567-001" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono font-bold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
+                            {{-- Digits only --}}
+                            <input type="text" wire:model="account_no"
+                                   inputmode="numeric"
+                                   pattern="[0-9]*"
+                                   maxlength="20"
+                                   autocomplete="off"
+                                   x-data
+                                   x-on:keydown="if (event.key.length === 1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()"
+                                   x-on:input="const v = $el.value.replace(/\D/g, ''); if (v !== $el.value) { $el.value = v; $el.dispatchEvent(new Event('input', { bubbles: true })); }"
+                                   placeholder="e.g. 030101234567001" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono font-bold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
                             @error('account_no') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">IBAN</label>
-                            <input type="text" wire:model="iban" placeholder="e.g. OM23..." class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono font-bold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
+                            {{-- Letters + digits only, auto uppercase --}}
+                            <input type="text" wire:model="iban"
+                                   maxlength="34"
+                                   autocomplete="off"
+                                   style="text-transform: uppercase;"
+                                   x-data
+                                   x-on:keydown="if (event.key.length === 1 && !/[A-Za-z0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) event.preventDefault()"
+                                   x-on:input="const v = $el.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase(); if (v !== $el.value) { $el.value = v; $el.dispatchEvent(new Event('input', { bubbles: true })); }"
+                                   placeholder="e.g. OM23..." class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-mono font-bold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
                             @error('iban') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -197,6 +251,20 @@
                                 class="w-full h-9 rounded-xl" />
                             @error('gl_account_id') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                         </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Cheque Print Template</label>
+                            <a href="{{ route('finance.cheque-templates') }}" class="text-[11px] font-semibold text-indigo-600 hover:underline">Manage Templates</a>
+                        </div>
+                        <select wire:model="cheque_template_id" class="w-full h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-900 focus:border-rmsc-red focus:ring-rmsc-red">
+                            <option value="">— No Template Assigned (Legacy / Default) —</option>
+                            @foreach($chequeTemplates as $tpl)
+                                <option value="{{ $tpl->template_id }}">{{ $tpl->template_name }} ({{ $tpl->bank_name }}{{ $tpl->branch_name ? ' - ' . $tpl->branch_name : '' }})</option>
+                            @endforeach
+                        </select>
+                        @error('cheque_template_id') <span class="text-xs text-rose-600 mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
@@ -243,6 +311,7 @@
     </template>
 
     <!-- Status Change Confirmation Modal -->
+    @include('livewire.finance.partials.bank-cheque-layout-modal')
     <template x-teleport="body">
         <div x-show="$wire.showToggleStatusModal"
              x-transition.opacity.duration.150ms

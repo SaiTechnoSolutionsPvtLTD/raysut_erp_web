@@ -105,8 +105,9 @@ test('unbalanced after conversion, missing rate, and inactive currency are rejec
         ->toThrow(DomainException::class, 'No active exchange rate for USD on or before 2026-06-15');
 
     // Inactive currency rejected even if rate override provided
-    Currency::create([
+    Currency::updateOrCreate([
         'currency_code' => 'AED',
+    ], [
         'currency_name' => 'UAE Dirham',
         'symbol' => 'AED',
         'decimal_places' => 2,

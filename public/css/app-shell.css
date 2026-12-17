@@ -34,7 +34,7 @@
         height: 100dvh !important;
         overflow: hidden !important;
     }
-    body:not(:has(.pos-shell)) > div {
+    body:not(:has(.pos-shell)) > div:first-child {
         height: 100vh !important;
         height: 100dvh !important;
     }
@@ -95,6 +95,88 @@ select.h-8, select.h-9 {
     padding-top: 0 !important;
     padding-bottom: 0 !important;
     line-height: normal !important;
+}
+
+/* Global select dropdown arrow and legible option colors (POS terminal excluded) */
+body:not(:has(.pos-shell)) select:not([multiple]):not([size]) {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%23475569' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.75' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.6rem center !important;
+    background-size: 1rem 1rem !important;
+    padding-right: 2.25rem !important;
+    color: #0f172a;
+}
+body:not(:has(.pos-shell)) select:not([multiple]):not([size]) option {
+    background-color: #ffffff;
+    color: #0f172a;
+    font-weight: 500;
+}
+
+/* Normal circular spinner loader (navigation & Livewire) + button spinner */
+#rmsc-page-loader {
+    position: fixed;
+    inset: 0;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 1rem;
+    border: 0;
+    background: rgba(248, 250, 252, 0.68);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    color: #0f172a;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    opacity: 0;
+    visibility: hidden;
+    z-index: 99999;
+    pointer-events: none;
+    transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+#rmsc-page-loader.is-active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+#rmsc-page-loader::before {
+    content: "";
+    display: block;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 3px solid rgba(15, 23, 42, 0.15);
+    border-top-color: #e11d2e;
+    border-radius: 9999px;
+    animation: rmsc-btn-spin 0.65s linear infinite;
+    flex-shrink: 0;
+}
+@keyframes rmsc-btn-spin {
+    to { transform: rotate(360deg); }
+}
+.rmsc-btn-loading {
+    opacity: 0.78 !important;
+    pointer-events: none !important;
+}
+.rmsc-btn-loading::after {
+    content: "";
+    display: inline-block;
+    width: 0.85em;
+    height: 0.85em;
+    margin-left: 0.45rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 9999px;
+    vertical-align: -0.12em;
+    animation: rmsc-btn-spin 0.65s linear infinite;
 }
 
 /* Hide visible scrollbars across all screens, tables, dropdowns, and modals while keeping scrollability */

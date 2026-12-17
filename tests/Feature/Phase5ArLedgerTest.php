@@ -402,3 +402,40 @@ test('branch scoping restricts non-HQ user invoices in CustomerLedger and ArAgei
         ->test(ArAgeingReport::class)
         ->assertViewHas('report', fn ($report) => round((float) $report['totals']['total'], 3) === 21.000);
 });
+
+test('CustomerLedger defaults to DESC order and toggles ASC/DESC while preserving running balance', function () {
+    $customer = Customer::create([
+        'customer_code' => 'CUST-SORT-TEST',
+        'customer_name' => 'Salalah Sort LLC',
+        'customer_segment' => 'WHOLESALE',
+        'customer_type' => 'WHOLESALE',
+        'credit_limit' => 500.000,
+        'payment_terms_days' => 30,
+        'credit_status' => 'ACTIVE',
+        'is_active' => true,
+    ]);
+
+    $invOld = createPostedWholesaleInvoiceForArTest($customer, $this->branch, $this->warehouse, $this->product, $this->superAdmin, 2, '2026-12-01');
+    $invNew = createPostedWholesaleInvoiceForArTest($customer, $this->branch, $this->warehouse, $this->product, $this->superAdmin, 1, '2026-12-03');
+
+    Livewire::actingAs($this->superAdmin)
+        ->test(CustomerLedger::class)
+        ->call('selectCustomer', $customer->customer_id)
+        ->assertSet('sortDirection', 'desc')
+        ->assertViewHas('statement', function ($stmt) use ($invOld, $invNew) {
+            $rows = $stmt['rows'];
+            return count($rows) === 2
+                && $rows[0]['reference'] === $invNew->invoice_no
+                && round((float) $rows[0]['running_balance'], 3) === 31.500
+                && $rows[1]['reference'] === $invOld->invoice_no
+                && round((float) $rows[1]['running_balance'], 3) === 21.000;
+        })
+        ->call('toggleSortDirection')
+        ->assertSet('sortDirection', 'asc')
+        ->assertViewHas('statement', function ($stmt) use ($invOld, $invNew) {
+            $rows = $stmt['rows'];
+            return count($rows) === 2
+                && $rows[0]['reference'] === $invOld->invoice_no
+                && $rows[1]['reference'] === $invNew->invoice_no;
+        });
+});

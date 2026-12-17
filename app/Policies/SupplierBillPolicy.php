@@ -9,7 +9,7 @@ class SupplierBillPolicy
 {
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->hasRole('Super Admin') && ! in_array($ability, ['update', 'delete', 'void'], true)) {
+        if ($user->hasRole('Super Admin') && ! in_array($ability, ['create', 'update', 'delete', 'void'], true)) {
             return true;
         }
 
@@ -28,7 +28,8 @@ class SupplierBillPolicy
 
     public function create(User $user): bool
     {
-        return $user->hasPermission('Finance — Core Accounting', 'CREATE');
+        // Manual supplier bill creation is disabled; bills are auto-created from posted GRNs.
+        return false;
     }
 
     public function update(User $user, SupplierBill $supplierBill): bool

@@ -6,18 +6,22 @@ use App\Livewire\Finance\Concerns\HasFinanceNotifications;
 use App\Models\AuditLog;
 use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
+use App\Models\ChequeTemplate;
 use App\Models\Currency;
 use App\Models\JournalLine;
+use App\Services\ChequePrintService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 class BankAccountManagement extends Component
 {
-    use AuthorizesRequests, HasFinanceNotifications, WithPagination;
+    use AuthorizesRequests, HasFinanceNotifications, WithFileUploads, WithPagination;
 
     public string $search = '';
 
@@ -45,6 +49,8 @@ class BankAccountManagement extends Component
 
     public $gl_account_id = '';
 
+    public $cheque_template_id = '';
+
     // Status change confirmation modal state
     public bool $showToggleStatusModal = false;
 
@@ -67,6 +73,49 @@ class BankAccountManagement extends Component
 
     #[Locked]
     public string $deletingLabel = '';
+
+    // Cheque print layout configurator modal state
+    public bool $showLayoutModal = false;
+
+    #[Locked]
+    public ?int $layoutBankId = null;
+
+    #[Locked]
+    public string $layoutBankLabel = '';
+
+    #[Locked]
+    public ?int $layoutTemplateId = null;
+
+    #[Locked]
+    public ?string $layoutTemplateName = null;
+
+    #[Locked]
+    public string $layoutPrintMode = 'LEAF';
+
+    #[Locked]
+    public bool $layoutHasTemplateImage = false;
+
+    public array $layoutPrintData = [];
+
+    public string $cheque_width_mm = '188.00';
+
+    public string $cheque_height_mm = '80.00';
+
+    public string $layout_amount_mode = 'split';
+
+    public string $layout_date_format = 'd/m/Y';
+
+    public float $nudge_x_mm = 0.0;
+
+    public float $nudge_y_mm = 0.0;
+
+    public bool $layout_is_placeholder = true;
+
+    public array $layout_fields = [];
+
+    public ?string $layout_scan_path = null;
+
+    public $chequeScanUpload = null;
 
     public function mount(): void
     {
@@ -113,6 +162,7 @@ class BankAccountManagement extends Component
         $this->iban = (string) ($bank->iban ?? '');
         $this->currency_code = $bank->currency_code ?: 'OMR';
         $this->gl_account_id = (string) $bank->gl_account_id;
+        $this->cheque_template_id = $bank->cheque_template_id ? (string) $bank->cheque_template_id : '';
         $this->is_active = (bool) $bank->is_active;
         $this->showModal = true;
     }
@@ -145,7 +195,16 @@ class BankAccountManagement extends Component
         $this->validateWithToast([
             'bank_name' => ['required', 'string', 'max:150'],
             'branch_name' => ['nullable', 'string', 'max:150'],
-            'account_no' => ['required', 'string', 'max:100'],
+            'account_no' => [
+                'required',
+                'string',
+                'min:5',
+                'max:34',
+                'regex:/^(?=.*\d)[0-9\-\s]+$/',
+                Rule::unique('bank_accounts', 'account_no')
+                    ->where(fn ($q) => $q->where('bank_name', $this->bank_name))
+                    ->ignore($this->editingId, 'bank_account_id'),
+            ],
             'iban' => ['nullable', 'string', 'max:50'],
             'currency_code' => [
                 'required',
@@ -158,8 +217,13 @@ class BankAccountManagement extends Component
                 'integer',
                 Rule::unique('bank_accounts', 'gl_account_id')->ignore($this->editingId, 'bank_account_id'),
             ],
+            'cheque_template_id' => ['nullable', 'integer', 'exists:cheque_templates,template_id'],
             'is_active' => ['boolean'],
         ], [
+            'account_no.min' => 'Account number must be between 5 and 34 characters.',
+            'account_no.max' => 'Account number must not exceed 34 characters.',
+            'account_no.regex' => 'Account number may only contain digits, hyphens, and spaces (and must include at least one digit).',
+            'account_no.unique' => 'This account number is already registered for the selected bank.',
             'gl_account_id.required' => 'Please select an active posting ASSET GL account.',
             'gl_account_id.unique' => 'This GL account is already linked to another bank account.',
             'currency_code.exists' => 'Selected currency is missing or inactive.',
@@ -182,6 +246,7 @@ class BankAccountManagement extends Component
             'iban' => $this->iban !== '' ? $this->iban : null,
             'currency_code' => $this->currency_code,
             'gl_account_id' => (int) $this->gl_account_id,
+            'cheque_template_id' => $this->cheque_template_id !== '' && $this->cheque_template_id !== null ? (int) $this->cheque_template_id : null,
             'is_active' => (bool) $this->is_active,
         ];
 
@@ -362,6 +427,7 @@ class BankAccountManagement extends Component
         $this->iban = '';
         $this->currency_code = 'OMR';
         $this->gl_account_id = '';
+        $this->cheque_template_id = '';
         $this->is_active = true;
     }
 
@@ -370,7 +436,7 @@ class BankAccountManagement extends Component
         $this->authorize('viewAny', BankAccount::class);
 
         $banks = BankAccount::query()
-            ->with('glAccount:account_id,account_code,account_name')
+            ->with(['glAccount:account_id,account_code,account_name', 'chequeTemplate:template_id,template_name,bank_name,branch_name'])
             ->when(trim($this->search) !== '', function ($q) {
                 $term = '%' . trim($this->search) . '%';
                 $q->where(function ($sub) use ($term) {
@@ -422,11 +488,184 @@ class BankAccountManagement extends Component
             ->flip()
             ->all();
 
+        $chequeTemplates = ChequeTemplate::query()
+            ->active()
+            ->orderBy('bank_name')
+            ->orderBy('template_name')
+            ->get(['template_id', 'template_name', 'bank_name', 'branch_name']);
+
         return view('livewire.finance.bank-account-management', [
             'banks' => $banks,
             'glOptions' => $glOptions,
             'currencies' => $currencies,
             'inUseGlIds' => $inUseGlIds,
+            'chequeTemplates' => $chequeTemplates,
+            'supportedDateFormats' => ChequePrintService::SUPPORTED_DATE_FORMATS,
         ])->layout('layouts.app');
+    }
+
+    public function openLayoutModal(int $id, ChequePrintService $service): void
+    {
+        $bank = BankAccount::with('chequeTemplate')->findOrFail($id);
+        $this->authorize('update', $bank);
+        $this->resetValidation();
+
+        $resolved = $service->resolveLayout($bank);
+        $this->layoutBankId = $bank->bank_account_id;
+        $this->layoutBankLabel = "{$bank->bank_name} ({$bank->account_no})";
+        $this->layoutTemplateId = $resolved['template_id'] ?? null;
+        $this->layoutTemplateName = $resolved['template_name'] ?? null;
+        $this->layoutPrintMode = (string) ($resolved['layout']['default_print_mode'] ?? 'LEAF');
+        $this->layoutHasTemplateImage = ! empty($resolved['layout']['image_path']);
+        $this->layoutPrintData = $this->layoutTemplateId
+            ? $service->buildPrintData($bank, null, true)
+            : [];
+        $this->cheque_width_mm = number_format((float) $resolved['width_mm'], 2, '.', '');
+        $this->cheque_height_mm = number_format((float) $resolved['height_mm'], 2, '.', '');
+        $this->layout_is_placeholder = $resolved['is_placeholder_size'];
+        $this->layout_amount_mode = (string) $resolved['layout']['amount_mode'];
+        $this->layout_date_format = (string) $resolved['layout']['date_format'];
+        $this->nudge_x_mm = (float) $resolved['layout']['nudge_x_mm'];
+        $this->nudge_y_mm = (float) $resolved['layout']['nudge_y_mm'];
+        $this->layout_scan_path = $resolved['layout']['scan_path'] ?? null;
+        $this->layout_fields = $resolved['layout']['fields'];
+        $this->chequeScanUpload = null;
+        $this->showLayoutModal = true;
+    }
+
+    public function closeLayoutModal(): void
+    {
+        $this->showLayoutModal = false;
+        $this->layoutBankId = null;
+        $this->layoutTemplateId = null;
+        $this->layoutTemplateName = null;
+        $this->layoutHasTemplateImage = false;
+        $this->layoutPrintData = [];
+        $this->chequeScanUpload = null;
+        $this->resetValidation();
+    }
+
+    public function convertToTemplate(int $id, ChequePrintService $service): void
+    {
+        $bank = BankAccount::findOrFail($id);
+        $this->authorize('update', $bank);
+
+        try {
+            $template = $service->convertLegacyBankAccountToTemplate($bank, (int) auth()->id());
+            if ($this->showLayoutModal && $this->layoutBankId === $bank->bank_account_id) {
+                $this->openLayoutModal($bank->bank_account_id, $service);
+            }
+            $this->dispatch('notify', type: 'success', title: 'Converted to Template', message: "Created template '{$template->template_name}' and linked it to {$bank->bank_name}.");
+        } catch (\Throwable $e) {
+            $this->notifyError('Conversion Failed', $e->getMessage());
+        }
+    }
+
+    public function nudgeLayout(float $dxMm, float $dyMm): void
+    {
+        $this->nudge_x_mm = round(max(-20.0, min(20.0, $this->nudge_x_mm + $dxMm)), 2);
+        $this->nudge_y_mm = round(max(-20.0, min(20.0, $this->nudge_y_mm + $dyMm)), 2);
+    }
+
+    public function resetNudge(): void
+    {
+        $this->nudge_x_mm = 0.0;
+        $this->nudge_y_mm = 0.0;
+    }
+
+    public function removeLayoutScan(): void
+    {
+        if ($this->layoutBankId && $this->layout_scan_path) {
+            $bank = BankAccount::findOrFail($this->layoutBankId);
+            $this->authorize('update', $bank);
+
+            if (Storage::disk('local')->exists($this->layout_scan_path)) {
+                Storage::disk('local')->delete($this->layout_scan_path);
+            }
+
+            $layout = is_array($bank->cheque_layout) ? $bank->cheque_layout : [];
+            $layout['scan_path'] = null;
+            $bank->update(['cheque_layout' => $layout]);
+            $this->layout_scan_path = null;
+            $this->dispatch('notify', type: 'success', title: 'Scan Removed', message: 'Preview scan removed.');
+        }
+    }
+
+    public function saveLayout(ChequePrintService $service): void
+    {
+        if (! $this->layoutBankId) {
+            return;
+        }
+
+        $bank = BankAccount::findOrFail($this->layoutBankId);
+        $this->authorize('update', $bank);
+
+        $this->validateWithToast([
+            'cheque_width_mm' => ['required', 'numeric', 'min:80', 'max:350'],
+            'cheque_height_mm' => ['required', 'numeric', 'min:40', 'max:200'],
+            'layout_amount_mode' => ['required', Rule::in(['split', 'single'])],
+            'layout_date_format' => ['required', Rule::in(array_keys(ChequePrintService::SUPPORTED_DATE_FORMATS))],
+            'nudge_x_mm' => ['numeric', 'min:-20', 'max:20'],
+            'nudge_y_mm' => ['numeric', 'min:-20', 'max:20'],
+            'chequeScanUpload' => ['nullable', 'image', 'max:4096'],
+        ]);
+
+        $scanPath = $this->layout_scan_path;
+        if ($this->chequeScanUpload) {
+            if ($scanPath && Storage::disk('local')->exists($scanPath)) {
+                Storage::disk('local')->delete($scanPath);
+            }
+            $scanPath = $this->chequeScanUpload->store("cheque-scans/bank-{$bank->bank_account_id}", 'local');
+            $this->layout_scan_path = $scanPath;
+            $this->chequeScanUpload = null;
+        }
+
+        $fields = $this->layout_fields;
+        if ($this->layout_amount_mode === 'single') {
+            $fields['amount_figures']['enabled'] = true;
+            $fields['amount_rials']['enabled'] = false;
+            $fields['amount_baisa']['enabled'] = false;
+        } else {
+            $fields['amount_figures']['enabled'] = false;
+            $fields['amount_rials']['enabled'] = true;
+            $fields['amount_baisa']['enabled'] = true;
+        }
+
+        $layoutPayload = [
+            'amount_mode' => $this->layout_amount_mode,
+            'date_format' => $this->layout_date_format,
+            'nudge_x_mm' => round((float) $this->nudge_x_mm, 2),
+            'nudge_y_mm' => round((float) $this->nudge_y_mm, 2),
+            'scan_path' => $scanPath,
+            'fields' => $fields,
+        ];
+
+        DB::transaction(function () use ($bank, $layoutPayload) {
+            $bank->update([
+                'cheque_width_mm' => round((float) $this->cheque_width_mm, 2),
+                'cheque_height_mm' => round((float) $this->cheque_height_mm, 2),
+                'cheque_layout' => $layoutPayload,
+            ]);
+
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'module_name' => 'Finance — Core Accounting',
+                'action' => 'UPDATE_BANK_CHEQUE_LAYOUT',
+                'record_table' => 'bank_accounts',
+                'record_id' => $bank->bank_account_id,
+                'details_json' => [
+                    'width_mm' => (float) $this->cheque_width_mm,
+                    'height_mm' => (float) $this->cheque_height_mm,
+                    'amount_mode' => $this->layout_amount_mode,
+                    'nudge_x_mm' => $this->nudge_x_mm,
+                    'nudge_y_mm' => $this->nudge_y_mm,
+                ],
+                'ip_address' => request()?->ip() ?? '127.0.0.1',
+            ]);
+        });
+
+        $this->layout_fields = $service->resolveLayout($bank->fresh())['layout']['fields'];
+        $this->layout_is_placeholder = false;
+        $this->dispatch('notify', type: 'success', title: 'Cheque Layout Saved', message: "Cheque print coordinates updated for {$bank->bank_name}.");
     }
 }

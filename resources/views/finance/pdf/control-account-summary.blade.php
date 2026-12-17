@@ -1,5 +1,14 @@
 @extends('finance.pdf.layout')
 
+@section('pdf_header')
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title,
+        'docSubtitle' => 'As of ' . $asOfDate,
+    ])
+@endsection
+
 @section('content')
     @php
         $rows = collect($report['rows'] ?? []);

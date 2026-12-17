@@ -28,17 +28,30 @@ class BankAccount extends Model
         'iban',
         'currency_code',
         'gl_account_id',
+        'cheque_template_id',
         'is_active',
+        'cheque_width_mm',
+        'cheque_height_mm',
+        'cheque_layout',
     ];
 
     protected $casts = [
         'gl_account_id' => 'integer',
+        'cheque_template_id' => 'integer',
         'is_active' => 'boolean',
+        'cheque_width_mm' => 'decimal:2',
+        'cheque_height_mm' => 'decimal:2',
+        'cheque_layout' => 'array',
     ];
 
     public function glAccount(): BelongsTo
     {
         return $this->belongsTo(ChartOfAccount::class, 'gl_account_id', 'account_id');
+    }
+
+    public function chequeTemplate(): BelongsTo
+    {
+        return $this->belongsTo(ChequeTemplate::class, 'cheque_template_id', 'template_id');
     }
 
     public function currency(): BelongsTo

@@ -207,25 +207,10 @@ test('phase 5 AP and AR exit scenario reconciles USD PO, GRN, landed cost, suppl
         ->and((float) $lcJv->lines->firstWhere('account_id', $this->accounts['1140'])?->debit)->toBe($expectedLandedTotal)
         ->and((float) $lcJv->lines->firstWhere('account_id', $this->accounts['2130'])?->credit)->toBe($expectedLandedTotal);
 
-    // 4. Create & post GRN-linked USD Supplier Bill for $1,000.000 @ 0.385000 = 385.000 OMR
-    Livewire::actingAs($this->admin)
-        ->test(SupplierBillManagement::class)
-        ->call('openCreateModal')
-        ->set('supplier_id', (string) $supplier->supplier_id)
-        ->set('po_id', (string) $po->po_id)
-        ->set('grn_id', (string) $grn->grn_id)
-        ->set('branch_id', (string) $this->branch->branch_id)
-        ->set('supplier_bill_ref', 'VND-EXIT-1001')
-        ->set('bill_date', '2026-12-02')
-        ->set('due_date', '2027-01-01')
-        ->set('currency_code', 'USD')
-        ->set('exchange_rate', '0.385000')
-        ->set('foreign_amount', '1000.000')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $bill = SupplierBill::where('supplier_id', $supplier->supplier_id)->firstOrFail();
+    // 4. Verify auto-created GRN-linked USD Supplier Bill for $1,000.000 @ 0.385000 = 385.000 OMR
+    $bill = SupplierBill::where('grn_id', $grn->grn_id)->where('status', '!=', 'VOID')->firstOrFail();
     expect($bill->status)->toBe('OPEN')
+        ->and((float) $bill->foreign_amount)->toBe(1000.000)
         ->and((float) $bill->base_amount)->toBe(385.000);
 
     $apLedger = app(ApLedgerService::class);

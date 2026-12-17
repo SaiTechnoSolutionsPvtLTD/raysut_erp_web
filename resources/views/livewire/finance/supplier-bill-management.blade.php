@@ -61,13 +61,14 @@
         .apb-note.is-bad { color: #e11d48; font-weight: 700; }
 
         /* ---------- Filters ---------- */
-        .apb-filters { background: #fff; border: 1px solid var(--line); border-radius: .9rem; padding: .9rem 1.1rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; animation: apb-rise .42s ease both .03s; }
+        /* position + z-index lifts the filter card (and its supplier dropdown) above the table panel below it */
+        .apb-filters { position: relative; z-index: 20; background: #fff; border: 1px solid var(--line); border-radius: .9rem; padding: .9rem 1.1rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; animation: apb-rise .42s ease both .03s; }
         .apb-f { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
         .apb-f.grow { flex: 1 1 15rem; }
         .apb-lbl { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); }
-        .apb-in, .apb-sel { height: 2.4rem; padding: 0 .75rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); font-size: .78rem; font-weight: 500; color: var(--ink); outline: none; width: 100%; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
-        .apb-in:hover, .apb-sel:hover { background: #fff; }
-        .apb-in:focus, .apb-sel:focus { background: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
+        .apb-in, .apb-sel { height: 2.25rem; padding: 0 .75rem; border: 1px solid var(--line); border-radius: .75rem; background-color: var(--soft); font-size: .75rem; font-weight: 500; color: var(--ink); outline: none; width: 100%; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+        .apb-in:hover, .apb-sel:hover { background-color: #fff; }
+        .apb-in:focus, .apb-sel:focus { background-color: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
         .apb-in::placeholder { color: var(--faint); }
         .apb-in.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
         .apb-in[readonly], .apb-sel:disabled { background: #f1f5f9; color: var(--muted); cursor: not-allowed; }
@@ -76,8 +77,8 @@
         .apb-search svg { position: absolute; left: .75rem; top: 50%; width: .9rem; height: .9rem; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
         .apb-search .apb-in { padding-left: 2.15rem; }
 
-        .apb-pick { position: relative; width: 15rem; max-width: 100%; }
-        .apb-pick-btn { width: 100%; height: 2.4rem; padding: 0 .85rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--soft); font-size: .78rem; font-weight: 500; color: var(--ink); cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+        .apb-pick { position: relative; width: 16rem; max-width: 100%; }
+        .apb-pick-btn { width: 100%; height: 2.25rem; padding: 0 .85rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; border: 1px solid var(--line); border-radius: .75rem; background-color: var(--soft); font-size: .75rem; font-weight: 500; color: var(--ink); cursor: pointer; transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease; }
         .apb-pick-btn:hover { background: #fff; }
         .apb-pick-btn.is-open { background: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgba(225,29,46,.1); }
         .apb-pick-btn .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -199,19 +200,14 @@
         @media (prefers-reduced-motion: reduce) { .apb *, .apb *::before, .apb *::after { animation: none !important; transition: none !important; } }
     </style>
 
-    {{-- ============ Masthead ============ --}}
+    {{-- ============ Masthead (List-only: bills are auto-created from GRNs) ============ --}}
     <div class="apb-mast">
         <div>
             <h1 class="apb-title font-heading">Supplier bills (AP)</h1>
-            <p class="apb-sub">Vendor invoices, GRN variance reconciliation, multi-currency AP accrual, payments, and void tracking in {{ $baseCurrencyCode }}</p>
+            <p class="apb-sub">Auto-generated vendor bills from posted GRNs, multi-currency AP accrual, payments, and void tracking in {{ $baseCurrencyCode }}</p>
         </div>
 
-        @can('create', \App\Models\SupplierBill::class)
-            <button type="button" wire:click="openCreateModal" class="apb-btn">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-                <span>New supplier bill</span>
-            </button>
-        @endcan
+        <span class="apb-tag is-open">Auto-Generated from PO / GRN</span>
     </div>
 
     {{-- ============ Summary strip ============ --}}
@@ -320,10 +316,12 @@
             </div>
         @endif
 
-        <button type="button" wire:click="clearFilters" class="apb-ghost" title="Reset filters">
-            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
-            <span>Reset</span>
-        </button>
+        <div class="apb-f" style="flex: none;">
+            <button type="button" wire:click="clearFilters" class="apb-ghost" style="height: 2.25rem; border-radius: .75rem;" title="Reset filters">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                <span>Reset</span>
+            </button>
+        </div>
     </div>
 
     {{-- ============ Bills table ============ --}}
@@ -467,6 +465,7 @@
     </div>
 
     {{-- ============ Create / Edit modal ============ --}}
+    {{-- ============ Edit Due Date & Notes Modal (Manual create removed) ============ --}}
     <div x-data="{ open: @entangle('showModal') }"
          x-show="open"
          x-cloak
@@ -478,8 +477,8 @@
             <div class="apb-dialog">
                 <div class="apb-dialog-head">
                     <div>
-                        <h2 class="font-heading">{{ $isEdit ? "Edit supplier bill ({$editingBillNo})" : 'New supplier bill' }}</h2>
-                        <p>Record vendor bill with optional PO / GRN reconciliation and auto GL posting</p>
+                        <h2 class="font-heading">Edit supplier bill ({{ $editingBillNo }})</h2>
+                        <p>Only due date and notes can be modified after auto-creation from GRN</p>
                     </div>
                     <button type="button" wire:click="closeModal" class="apb-x" aria-label="Close">
                         <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -488,106 +487,26 @@
 
                 <form wire:submit="save" class="apb-form">
                     <div class="apb-grid2">
-                        <div class="apb-f">
-                            <label class="apb-lbl">Supplier <span class="apb-req">*</span></label>
-                            <select wire:model.live="supplier_id" class="apb-sel">
-                                <option value="">Select supplier...</option>
-                                @foreach($suppliers as $s)
-                                    <option value="{{ $s->supplier_id }}">{{ $s->supplier_name }} ({{ $s->supplier_code }} — {{ $s->currency_code }})</option>
-                                @endforeach
-                            </select>
-                            @error('supplier_id') <p class="apb-err">{{ $message }}</p> @enderror
+                        <div class="apb-stat-box">
+                            <div class="k">Vendor Reference &amp; Bill Date</div>
+                            <div class="v apb-mono" style="font-size: .8rem;">{{ $supplier_bill_ref }} &middot; {{ $bill_date }}</div>
                         </div>
 
-                        <div class="apb-f">
-                            <label class="apb-lbl">Branch <span class="apb-req">*</span></label>
-                            <select wire:model="branch_id" class="apb-sel">
-                                <option value="">Select branch...</option>
-                                @foreach($branches as $br)
-                                    <option value="{{ $br->branch_id }}">{{ $br->branch_code }} — {{ $br->branch_name }}</option>
-                                @endforeach
-                            </select>
-                            @error('branch_id') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Purchase order (optional)</label>
-                            <select wire:model.live="po_id" @disabled($supplier_id === '') class="apb-sel">
-                                <option value="">No Purchase Order</option>
-                                @foreach($poOptions as $po)
-                                    <option value="{{ $po->po_id }}">{{ $po->po_number }} ({{ $po->currency_code }})</option>
-                                @endforeach
-                            </select>
-                            @error('po_id') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Goods receipt note (optional)</label>
-                            <select wire:model.live="grn_id" @disabled($supplier_id === '') class="apb-sel">
-                                <option value="">No GRN (Direct Bill)</option>
-                                @foreach($grnOptions as $grn)
-                                    <option value="{{ $grn->grn_id }}">{{ $grn->grn_number }} — {{ $grn->received_date?->format('d M Y') }} (PO {{ $grn->purchaseOrder?->po_number }})</option>
-                                @endforeach
-                            </select>
-                            @error('grn_id') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Supplier invoice ref <span class="apb-req">*</span></label>
-                            <input type="text" wire:model="supplier_bill_ref" placeholder="Vendor invoice number" class="apb-in">
-                            @error('supplier_bill_ref') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-grid2" style="gap: .5rem">
-                            <div class="apb-f">
-                                <label class="apb-lbl">Bill date <span class="apb-req">*</span></label>
-                                <input type="date" wire:model.live="bill_date" class="apb-in">
-                                @error('bill_date') <p class="apb-err">{{ $message }}</p> @enderror
-                            </div>
-
-                            <div class="apb-f">
-                                <label class="apb-lbl">Due date <span class="apb-req">*</span></label>
-                                <input type="date" wire:model="due_date" class="apb-in">
-                                @error('due_date') <p class="apb-err">{{ $message }}</p> @enderror
-                            </div>
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Currency <span class="apb-req">*</span></label>
-                            <select wire:model.live="currency_code" class="apb-sel">
-                                @foreach($currencies as $cur)
-                                    <option value="{{ $cur->currency_code }}">{{ $cur->currency_code }} — {{ $cur->currency_name }}</option>
-                                @endforeach
-                            </select>
-                            @error('currency_code') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Exchange rate to {{ $baseCurrencyCode }} <span class="apb-req">*</span></label>
-                            <input type="number" step="0.000001" wire:model.live="exchange_rate"
-                                   @readonly(strtoupper($currency_code) === $baseCurrencyCode)
-                                   class="apb-in mono">
-                            @error('exchange_rate') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">Bill amount ({{ strtoupper($currency_code) }}) <span class="apb-req">*</span></label>
-                            <input type="number" step="0.001" min="0.001" wire:model.live="foreign_amount" placeholder="0.000" class="apb-in mono">
-                            @error('foreign_amount') <p class="apb-err">{{ $message }}</p> @enderror
-                        </div>
-
-                        <div class="apb-f">
-                            <label class="apb-lbl">{{ $baseCurrencyCode }} equivalent preview</label>
-                            <div class="apb-preview">
-                                <span>{{ $baseCurrencyCode }}</span>
-                                <span>{{ number_format($this->baseEquivalent, 3) }}</span>
-                            </div>
+                        <div class="apb-stat-box">
+                            <div class="k">Bill Amount</div>
+                            <div class="v apb-mono" style="font-size: .8rem;">{{ strtoupper($currency_code) }} {{ number_format((float) $foreign_amount, 3) }} ({{ $baseCurrencyCode }} {{ number_format($this->baseEquivalent, 3) }})</div>
                         </div>
                     </div>
 
                     <div class="apb-f">
+                        <label class="apb-lbl">Due date <span class="apb-req">*</span></label>
+                        <input type="date" wire:model="due_date" class="apb-in">
+                        @error('due_date') <p class="apb-err">{{ $message }}</p> @enderror
+                    </div>
+
+                    <div class="apb-f">
                         <label class="apb-lbl">Notes</label>
-                        <textarea wire:model="notes" rows="2" placeholder="Optional notes..." class="apb-in"></textarea>
+                        <textarea wire:model="notes" rows="3" placeholder="Optional notes..." class="apb-in"></textarea>
                         @error('notes') <p class="apb-err">{{ $message }}</p> @enderror
                     </div>
 
@@ -597,7 +516,7 @@
                                 wire:loading.attr="disabled"
                                 wire:target="save"
                                 class="apb-btn">
-                            <span wire:loading.remove wire:target="save">{{ $isEdit ? 'Update bill' : 'Create bill' }}</span>
+                            <span wire:loading.remove wire:target="save">Update due date &amp; notes</span>
                             <span wire:loading wire:target="save">Saving...</span>
                         </button>
                     </div>
@@ -1043,6 +962,26 @@
                             </div>
                         </div>
 
+                        @if(isset($viewingBillLandedCosts) && $viewingBillLandedCosts->isNotEmpty())
+                            <div class="apb-stat-box">
+                                <div class="k">Linked Landed Cost &amp; Duty Charges (Import Charges Payable)</div>
+                                <div style="margin-top: .35rem; display: flex; flex-direction: column; gap: .3rem;">
+                                    @foreach($viewingBillLandedCosts as $lcAssessment)
+                                        <div style="display: flex; justify-content: space-between; font-size: .75rem; border-bottom: 1px dashed #e2e8f0; padding-bottom: .25rem;">
+                                            <span>
+                                                <strong>{{ $lcAssessment->shipment?->shipment_ref ?: 'Shipment #' . $lcAssessment->shipment_id }}</strong>
+                                                &mdash; Duty {{ number_format((float) $lcAssessment->duty_amount, 3) }},
+                                                Charges {{ number_format((float) $lcAssessment->other_charges, 3) }} {{ $baseCurrencyCode }}
+                                            </span>
+                                            <span class="apb-mono" style="font-weight: 700;">
+                                                {{ number_format((float) $lcAssessment->duty_amount + (float) $lcAssessment->other_charges, 3) }} {{ $baseCurrencyCode }}
+                                            </span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
+
                         @if($viewingBill->notes)
                             <div class="apb-stat-box">
                                 <div class="k">Notes</div>
@@ -1051,6 +990,12 @@
                         @endif
 
                         <div class="apb-dialog-foot">
+                            @if(Route::has('finance.debit-notes'))
+                                <a href="{{ route('finance.debit-notes') }}" class="apb-ghost" style="text-decoration: none;">Debit Notes</a>
+                            @endif
+                            @if(Route::has('finance.supplier-ledger'))
+                                <a href="{{ route('finance.supplier-ledger', ['supplier_id' => $viewingBill->supplier_id]) }}" class="apb-ghost" style="text-decoration: none;">Supplier Ledger</a>
+                            @endif
                             @if($viewingBill->isPayable() && auth()->user()?->can('create', \App\Models\SupplierPayment::class))
                                 <button type="button" wire:click="openPayModal({{ $viewingBill->bill_id }})" class="apb-btn is-pay">Record Payment</button>
                             @endif

@@ -1,5 +1,14 @@
 @extends('finance.pdf.layout')
 
+@section('pdf_header')
+    @include('partials.pdf-document-header', [
+        'includeHeaderStyles' => true,
+        'embedLogoDataUri' => true,
+        'docTitle' => $title,
+        'docSubtitle' => 'Period: ' . $asOfDate,
+    ])
+@endsection
+
 @section('content')
     @php $t = $report['totals']; @endphp
 
